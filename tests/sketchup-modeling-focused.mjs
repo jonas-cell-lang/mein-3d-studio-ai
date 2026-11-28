@@ -118,7 +118,7 @@ try {
   await page.locator('#pickFaceSketchPlane').evaluate(el => el.click());
   await page.mouse.click(facePoint.x, facePoint.y);
   let faceFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.());
-  console.log('FLÄCHENFANG-DIAGNOSE', JSON.stringify({ facePoint, faceFrame, camera: await page.evaluate(() => ({ position: camera.position.toArray(), target: controls.target.toArray() })) }));
+  console.log('FLÄCHENFANG-DIAGNOSE', JSON.stringify({ facePoint, faceFrame }));
   assert.equal(faceFrame?.active, true, 'Seitliche Modellfläche wurde nicht als Zeichenebene übernommen');
   assert.ok(Math.max(Math.abs(faceFrame.normal[0]), Math.abs(faceFrame.normal[1])) > 0.5, 'Flächennormale zeigt nicht auf eine seitliche Fläche: ' + JSON.stringify(faceFrame));
   const quaternionAxis = await page.evaluate(() => {
