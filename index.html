@@ -3584,17 +3584,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height || size.x <= 0.001) return null;
 
-    // Deterministische Testansicht direkt auf die positive X-Seite.
-    // Die echte Flächenauswahl wird danach weiterhin über Maus-Raycasts
-    // des normalen Werkzeugs geprüft; diese Hilfe liefert nur den Klickpunkt.
+    // Deterministische Testansicht direkt auf die positive X-Seite des
+    // tatsächlich ausgewählten Körpers. Die Kamera muss auch dessen Zentrum
+    // fokussieren; ein alter Szenenfokus kann den Klickpunkt sonst verschieben.
+    focus.copy(center);
     rx = targetRX = 0.3;
     ry = targetRY = Math.PI / 2;
     camera.position.set(
-      focus.x + distance * Math.sin(ry) * Math.cos(rx),
-      focus.y + distance * Math.cos(ry) * Math.cos(rx),
-      focus.z + distance * Math.sin(rx)
+      center.x + distance * Math.sin(ry) * Math.cos(rx),
+      center.y + distance * Math.cos(ry) * Math.cos(rx),
+      center.z + distance * Math.sin(rx)
     );
-    camera.lookAt(focus);
+    camera.lookAt(center);
     camera.updateMatrixWorld(true);
 
     const world = center.clone().add(new THREE.Vector3(size.x * 0.49, 0, 0));
