@@ -3583,33 +3583,31 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const size = bounds.getSize(new THREE.Vector3());
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
-    // Prüfe alle vier seitlichen Würfelflächen anhand des echten Kamerastrahls.
-    // Eine nur projizierte Seitenposition kann bei schräger Kamera sonst von der
-    // Oberseite verdeckt sein und im Test fälschlich eine Z-Normale treffen.
-    const candidates = [
-      { axis: 'x', direction: -1, amount: size.x },
-      { axis: 'x', direction: 1, amount: size.x },
-      { axis: 'y', direction: -1, amount: size.y },
-      { axis: 'y', direction: 1, amount: size.y }
-    ].filter(face => face.amount > 0.001);
-    for (const face of candidates) {
-      const world = center.clone();
-      world[face.axis] += face.direction * face.amount * 0.49;
-      const projected = world.clone().project(camera);
-      if (projected.z < -1 || projected.z > 1) continue;
-      const x = rect.left + (projected.x + 1) * rect.width / 2;
-      const y = rect.top + (1 - projected.y) * rect.height / 2;
-      const ndc = new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
-      raycaster.setFromCamera(ndc, camera);
-      const hit = raycaster.intersectObjects(objects, true)[0];
-      if (!hit || !hit.face) continue;
-      // Modellobjekte können Gruppen mit untergeordneten Meshes sein. Die
-      // Trefferprüfung muss deshalb die gesamte Elternkette berücksichtigen.
-      let hitRoot = hit.object;
-      while (hitRoot && hitRoot !== object) hitRoot = hitRoot.parent;
-      if (hitRoot !== object) continue;
-      const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
-      if (Math.abs(normal[face.axis]) > 0.5) return { x, y };
+    // Suche direkt im sichtbaren Canvas nach einem echten Raycast-Treffer
+    // auf einer seitlichen Fläche des Zielobjekts. Das ist unabhängig davon,
+    // ob das Objekt ein einzelnes Mesh oder eine Gruppe aus mehreren Meshes ist.
+    const isDescendantOfTarget = candidate => {
+      let current = candidate;
+      while (current && current !== object) current = current.parent;
+      return current === object;
+    };
+    const steps = 28;
+    for (let row = 2; row < steps - 2; row++) {
+      for (let column = 2; column < steps - 2; column++) {
+        const x = rect.left + rect.width * column / (steps - 1);
+        const y = rect.top + rect.height * row / (steps - 1);
+        const ndc = new THREE.Vector2(
+          (x - rect.left) / rect.width * 2 - 1,
+          1 - (y - rect.top) / rect.height * 2
+        );
+        raycaster.setFromCamera(ndc, camera);
+        const hit = raycaster.intersectObjects(objects, true).find(item => isDescendantOfTarget(item.object));
+        if (!hit || !hit.face) continue;
+        const normal = hit.face.normal.clone()
+          .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+          .normalize();
+        if (Math.max(Math.abs(normal.x), Math.abs(normal.y)) > 0.5) return { x, y };
+      }
     }
     return null;
   };
