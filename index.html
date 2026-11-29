@@ -3602,8 +3602,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const ndc = new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
       raycaster.setFromCamera(ndc, camera);
       const hit = raycaster.intersectObjects(objects, true)[0];
-      if (!hit || hit.object !== object || !hit.face) continue;
-      const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(object.matrixWorld)).normalize();
+      if (!hit || !hit.face) continue;
+      // Modellobjekte können Gruppen mit untergeordneten Meshes sein. Die
+      // Trefferprüfung muss deshalb die gesamte Elternkette berücksichtigen.
+      let hitRoot = hit.object;
+      while (hitRoot && hitRoot !== object) hitRoot = hitRoot.parent;
+      if (hitRoot !== object) continue;
+      const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
       if (Math.abs(normal[face.axis]) > 0.5) return { x, y };
     }
     return null;
