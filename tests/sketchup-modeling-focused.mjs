@@ -186,10 +186,12 @@ try {
   // Separater Test für Kantenmitten: Eckpunktfang aus, Kantenmittefang an.
   await page.locator('#sketchEndpointSnapEnabled').uncheck();
   await page.locator('#sketchMidpointSnapEnabled').check();
-  const midpointTarget = await page.evaluate(() => window.__silmoEndpointSnapTestPoint?.('midpoint'));
-  assert.ok(midpointTarget, 'Keine sichtbare scharfe Kantenmitte auf der Zeichenfläche gefunden: ' + JSON.stringify(await page.evaluate(() => window.__silmoEndpointSnapSnapshot?.())));
+  // Die aktive Zeichenebene und der Snap-Cache werden beim Start neu gesetzt.
+  // Deshalb das Ziel erst nach dem Start aus der aktuellen Laufzeit bestimmen.
   await page.locator('#startSketch').click();
   await page.waitForTimeout(300);
+  const midpointTarget = await page.evaluate(() => window.__silmoEndpointSnapTestPoint?.('midpoint'));
+  assert.ok(midpointTarget, 'Keine sichtbare scharfe Kantenmitte auf der Zeichenfläche gefunden: ' + JSON.stringify(await page.evaluate(() => window.__silmoEndpointSnapSnapshot?.())));
   await page.mouse.move(midpointTarget.x + 4, midpointTarget.y + 3);
   await page.mouse.down();
   const midpointState = await page.evaluate(() => window.__silmoEndpointSnapSnapshot?.());
