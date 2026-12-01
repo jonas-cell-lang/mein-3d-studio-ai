@@ -4204,6 +4204,29 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const target = candidates.find(candidate => candidate.kind === kind && endpointSnapCandidateIsVisible(candidate, rect));
     return target ? { x: target.screenX, y: target.screenY, world: target.world, objectId: target.objectId } : null;
   };
+  window.__silmoEndpointSnapTestVisibilityBatch = (limit = 12) => {
+    const { rect, candidates } = projectEndpointSnapCandidates();
+    const safeLimit = Math.max(1, Math.min(32, Math.floor(limit)));
+    const sampleCount = Math.min(safeLimit, candidates.length);
+    const sampled = [];
+    for (let index = 0; index < sampleCount; index++) {
+      const candidateIndex = sampleCount <= 1 ? 0 :
+        Math.round(index * (candidates.length - 1) / (sampleCount - 1));
+      const candidate = candidates[candidateIndex];
+      sampled.push({
+        x: candidate.screenX,
+        y: candidate.screenY,
+        world: candidate.world,
+        objectId: candidate.objectId,
+        visible: endpointSnapCandidateIsVisible(candidate, rect)
+      });
+    }
+    return {
+      testedCount: sampled.length,
+      visibleCount: sampled.filter(candidate => candidate.visible).length,
+      firstVisible: sampled.find(candidate => candidate.visible) || null
+    };
+  };
   window.__silmoEndpointSnapTestSegment = () => {
     const { rect, segments } = projectEndpointSnapCandidates();
     const projected = segments.map((segment, index) => {
