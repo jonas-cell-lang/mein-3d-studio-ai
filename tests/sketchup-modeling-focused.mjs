@@ -60,6 +60,27 @@ try {
   assert.ok(Math.abs(axisEnd[1] - axisStart[1]) < 1e-5, 'Shift-Achsenfang hat die Linie nicht auf der X-Achse gehalten: ' + JSON.stringify(axisDraftDuringDrag));
   await page.locator('#cancelSketch').click();
 
+  // Ohne gedrückte Shift-Taste muss eine neue Linie wieder frei diagonal sein.
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  const freeDrag = await page.evaluate(() => ({
+    start: window.__silmoSketchPointForTest(0.15, 0.15, 0),
+    end: window.__silmoSketchPointForTest(0.75, 0.25, 0)
+  }));
+  assert.ok(freeDrag.start && freeDrag.end, 'Freier Kontrolltest hat keine Zeichenpunkte erhalten');
+  await page.mouse.move(freeDrag.start.x, freeDrag.start.y);
+  await page.mouse.down();
+  await page.mouse.move(freeDrag.end.x, freeDrag.end.y, { steps: 8 });
+  await page.mouse.up();
+  const freeDraft = await page.evaluate(() => window.__silmoSketchDraftPointsSnapshot?.());
+  assert.equal(freeDraft?.type, 'line2d', 'Kontrolltest ohne Shift hat keine 2D-Linie gezeichnet');
+  assert.equal(freeDraft?.points?.length, 2, 'Freie Kontrolllinie enthält nicht genau zwei Endpunkte');
+  assert.ok(Math.abs(freeDraft.points[1][0] - freeDraft.points[0][0]) > 0.2,
+    'Freie Kontrolllinie hat keine X-Bewegung: ' + JSON.stringify(freeDraft));
+  assert.ok(Math.abs(freeDraft.points[1][1] - freeDraft.points[0][1]) > 0.02,
+    'Shift-Achsenfang blieb fälschlich aktiv, obwohl Shift losgelassen wurde: ' + JSON.stringify(freeDraft));
+  await page.locator('#cancelSketch').click();
+
   await page.locator('[data-tab="create"]').click();
   assert.equal((await page.locator('[data-tab="create"]').innerText()).trim(), 'Modellieren', 'Hauptreiter ist nicht als Modellieren beschriftet');
   assert.equal(await page.locator('#pane-create-left #booleanUnion').count(), 0, 'Boolesche CAD-Funktion befindet sich noch im normalen Modellierbereich');
