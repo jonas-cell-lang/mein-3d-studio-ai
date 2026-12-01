@@ -4105,6 +4105,70 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     candidateCount: collectEndpointSnapWorldCandidates().length,
     debug: { ...endpointSnapDebug }
   });
+  window.__silmoCreateOcclusionSnapFixture = () => {
+    const target = new THREE.Mesh(
+      new THREE.BoxGeometry(mmToWorldUnits(6), mmToWorldUnits(6), mmToWorldUnits(0.6)),
+      new THREE.MeshStandardMaterial({ color: '#6f9fd0', roughness: 0.8 })
+    );
+    target.position.set(0, 0, -mmToWorldUnits(0.3));
+    target.userData = { label: 'Sichtbarkeitstest-Ziel', baseDimensions: { x: 6, y: 6, z: 0.6 },
+      percent: { x: 100, y: 100, z: 100 } };
+    const occluder = new THREE.Mesh(
+      new THREE.BoxGeometry(mmToWorldUnits(2.5), mmToWorldUnits(2.5), mmToWorldUnits(1)),
+      new THREE.MeshStandardMaterial({ color: '#c68b55', roughness: 0.8 })
+    );
+    occluder.position.set(mmToWorldUnits(3), mmToWorldUnits(3), mmToWorldUnits(2.5));
+    occluder.userData = { label: 'Verdeckender Testkörper', baseDimensions: { x: 2.5, y: 2.5, z: 1 },
+      percent: { x: 100, y: 100, z: 100 } };
+    scene.add(target, occluder);
+    objects.push(target, occluder);
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    camera.updateMatrixWorld(true);
+    updateObjects();
+    return {
+      ids: [target.uuid, occluder.uuid],
+      hiddenWorld: [mmToWorldUnits(3), mmToWorldUnits(3), 0],
+      visibleWorld: [-mmToWorldUnits(3), -mmToWorldUnits(3), 0]
+    };
+  };
+  window.__silmoEndpointSnapOcclusionSnapshot = fixture => {
+    const { rect, candidates } = projectEndpointSnapCandidates();
+    const inspect = world => {
+      const candidate = candidates
+        .filter(item => item.kind === 'vertex')
+        .map(item => ({ item, distance: Math.hypot(
+          item.world[0] - world[0], item.world[1] - world[1], item.world[2] - world[2]
+        ) }))
+        .sort((a, b) => a.distance - b.distance)[0];
+      if (!candidate || candidate.distance > 1e-5) return { found: false, visible: false };
+      return {
+        found: true,
+        visible: endpointSnapCandidateIsVisible(candidate.item, rect),
+        distance: candidate.distance,
+        objectId: candidate.item.objectId
+      };
+    };
+    return {
+      hidden: inspect(fixture.hiddenWorld),
+      visible: inspect(fixture.visibleWorld)
+    };
+  };
+  window.__silmoRemoveOcclusionSnapFixture = ids => {
+    for (const id of ids || []) {
+      const index = objects.findIndex(object => object.uuid === id);
+      if (index < 0) continue;
+      const [object] = objects.splice(index, 1);
+      scene.remove(object);
+      object.geometry?.dispose?.();
+      if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
+      else object.material?.dispose?.();
+    }
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateEndpointSnapMarker(null);
+    updateObjects();
+  };
   window.__silmoCreateMultiMeshSnapFixture = (count = 16) => {
     const ids = [];
     const normal = sketchPlane.normal.clone().normalize();
