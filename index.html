@@ -3928,11 +3928,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           };
         }
         totalHits += hits.length;
-        for (const hit of hits) {
-          const distance = hit.point.distanceTo(world);
+        // Raycaster liefert die Treffer nach Entfernung sortiert. Für die
+        // Sichtbarkeit zählt ausschliesslich die erste Oberfläche: Treffer
+        // dahinter gehören zu verdeckter Geometrie und dürfen den Fangpunkt
+        // nicht künstlich als sichtbar markieren.
+        const firstHit = hits[0] || null;
+        if (firstHit) {
+          const distance = firstHit.point.distanceTo(world);
           if (distance < bestDistance) {
             bestDistance = distance;
-            bestHit = hit;
+            bestHit = firstHit;
           }
         }
       }
