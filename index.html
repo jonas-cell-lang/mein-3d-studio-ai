@@ -4112,24 +4112,29 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
   window.__silmoCreateOcclusionSnapFixture = () => {
     const target = new THREE.Mesh(
-      new THREE.BoxGeometry(mmToWorldUnits(6), mmToWorldUnits(6), mmToWorldUnits(0.6)),
-      new THREE.MeshStandardMaterial({ color: '#6f9fd0', roughness: 0.8 })
+      new THREE.PlaneGeometry(mmToWorldUnits(6), mmToWorldUnits(6)),
+      new THREE.MeshStandardMaterial({ color: '#6f9fd0', roughness: 0.8, side: THREE.DoubleSide })
     );
-    target.position.set(0, 0, -mmToWorldUnits(0.3));
-    target.userData = { label: 'Sichtbarkeitstest-Ziel', baseDimensions: { x: 6, y: 6, z: 0.6 },
+    target.position.set(0, 0, 0);
+    target.userData = { label: 'Sichtbarkeitstest-Ziel', baseDimensions: { x: 6, y: 6, z: 0 },
       percent: { x: 100, y: 100, z: 100 } };
+    camera.updateMatrixWorld(true);
+    const towardCamera = new THREE.Vector3().copy(camera.position).sub(new THREE.Vector3(
+      mmToWorldUnits(3), mmToWorldUnits(3), 0
+    )).normalize();
     const occluder = new THREE.Mesh(
       new THREE.BoxGeometry(mmToWorldUnits(2.5), mmToWorldUnits(2.5), mmToWorldUnits(1)),
       new THREE.MeshStandardMaterial({ color: '#c68b55', roughness: 0.8 })
     );
-    occluder.position.set(mmToWorldUnits(3), mmToWorldUnits(3), mmToWorldUnits(2.5));
+    occluder.position.set(mmToWorldUnits(3), mmToWorldUnits(3), 0)
+      .addScaledVector(towardCamera, mmToWorldUnits(2.5));
+    occluder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), towardCamera);
     occluder.userData = { label: 'Verdeckender Testkörper', baseDimensions: { x: 2.5, y: 2.5, z: 1 },
       percent: { x: 100, y: 100, z: 100 } };
     scene.add(target, occluder);
     objects.push(target, occluder);
     endpointSnapWorldCandidates = null;
     endpointSnapWorldSegments = null;
-    camera.updateMatrixWorld(true);
     updateObjects();
     return {
       ids: [target.uuid, occluder.uuid],
