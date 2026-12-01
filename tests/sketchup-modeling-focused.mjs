@@ -406,28 +406,30 @@ try {
 
   // Mehrfach-Mesh-Laufzeittest: Kandidaten aus vielen getrennten Körpern
   // sammeln, in den Bildschirm projizieren und per Raycast auf Sichtbarkeit prüfen.
-  const multiMeshFixture = await page.evaluate(() => window.__silmoCreateMultiMeshSnapFixture?.(16));
-  assert.ok(multiMeshFixture?.ids?.length === 16,
+  const multiMeshFixture = await page.evaluate(() => window.__silmoCreateMultiMeshSnapFixture?.(36));
+  assert.ok(multiMeshFixture?.ids?.length === 36,
     'Mehrfach-Mesh-Testkörper konnten nicht vollständig erstellt werden: ' + JSON.stringify(multiMeshFixture));
   const multiMeshSnap = await page.evaluate(() => {
-    const target = window.__silmoEndpointSnapTestPoint?.('vertex');
+    const visibilityBatch = window.__silmoEndpointSnapTestVisibilityBatch?.(12);
+    const target = visibilityBatch?.firstVisible || null;
     const snapshot = window.__silmoEndpointSnapSnapshot?.();
-    return { target, snapshot };
+    return { target, visibilityBatch, snapshot };
   });
   console.log('SILMO-MEHRFACH-MESH-FANGTEST', JSON.stringify({
     fixture: multiMeshFixture,
     target: multiMeshSnap.target,
     debug: multiMeshSnap.snapshot?.debug
   }));
-  assert.ok(multiMeshSnap.snapshot?.debug?.meshCount >= 16,
+  assert.ok(multiMeshSnap.snapshot?.debug?.meshCount >= 36,
     'Kandidaten-Sammlung hat nicht alle getrennten Meshes verarbeitet: ' + JSON.stringify(multiMeshSnap.snapshot?.debug));
   assert.ok(multiMeshSnap.snapshot?.candidateCount > 60,
     'Aus den getrennten Körpern wurden zu wenige Fangpunkte gesammelt: ' + JSON.stringify(multiMeshSnap.snapshot));
   assert.ok(multiMeshSnap.target,
     'Kein sichtbarer projizierter Eckpunkt aus der Mehrfach-Mesh-Szene gefunden: ' + JSON.stringify(multiMeshSnap.snapshot));
-  assert.ok(multiMeshSnap.snapshot.debug.visibilityChecks > 0 &&
+  assert.ok(multiMeshSnap.visibilityBatch?.testedCount >= 8 &&
+    multiMeshSnap.snapshot.debug.visibilityChecks >= 8 &&
     multiMeshSnap.snapshot.debug.visibleCount > 0,
-    'Raycast-Sichtbarkeitsprüfung hat keinen sichtbaren Kandidaten bestätigt: ' + JSON.stringify(multiMeshSnap.snapshot.debug));
+    'Raycast-Sichtbarkeitsprüfung hat nicht mindestens acht Kandidaten geprüft oder keinen sichtbaren Kandidaten bestätigt: ' + JSON.stringify({ batch: multiMeshSnap.visibilityBatch, debug: multiMeshSnap.snapshot.debug }));
   const snapTimings = multiMeshSnap.snapshot.debug;
   for (const key of ['collectionDurationMs', 'projectionDurationMs', 'visibilityDurationMs']) {
     assert.ok(Number.isFinite(snapTimings[key]) && snapTimings[key] >= 0 && snapTimings[key] < 5000,
@@ -442,6 +444,7 @@ try {
     projectedCount: snapTimings.projectedCount,
     visibilityChecks: snapTimings.visibilityChecks,
     visibleCount: snapTimings.visibleCount,
+    visibilityBatchTested: multiMeshSnap.visibilityBatch.testedCount,
     collectionDurationMs: snapTimings.collectionDurationMs,
     projectionDurationMs: snapTimings.projectionDurationMs,
     visibilityDurationMs: snapTimings.visibilityDurationMs
