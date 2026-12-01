@@ -451,6 +451,30 @@ try {
   }));
   await page.evaluate(ids => window.__silmoRemoveMultiMeshSnapFixture?.(ids), multiMeshFixture.ids);
 
+  // Sichtbarkeitstest: Ein vorderer Körper verdeckt genau einen Fangpunkt.
+  // Der verdeckte Punkt darf nicht als Fangziel gelten; ein freier Punkt
+  // desselben Ziel-Meshes muss weiterhin sichtbar bleiben.
+  const occlusionFixture = await page.evaluate(() => window.__silmoCreateOcclusionSnapFixture?.());
+  assert.ok(occlusionFixture?.ids?.length === 2,
+    'Sichtbarkeitstest-Körper konnten nicht erstellt werden: ' + JSON.stringify(occlusionFixture));
+  const occlusionSnapshot = await page.evaluate(fixture =>
+    window.__silmoEndpointSnapOcclusionSnapshot?.(fixture), occlusionFixture);
+  console.log('SILMO-FANGSICHTBARKEIT-VERDECKUNG', JSON.stringify({
+    fixture: occlusionFixture,
+    result: occlusionSnapshot
+  }));
+  assert.equal(occlusionSnapshot?.hidden?.found, true,
+    'Der gezielt verdeckte Fangpunkt wurde in der Szene nicht gefunden: ' + JSON.stringify(occlusionSnapshot));
+  assert.equal(occlusionSnapshot.hidden.visible, false,
+    'Ein durch einen vorderen Mesh-Körper verdeckter Fangpunkt wurde fälschlich als sichtbar bewertet: ' +
+      JSON.stringify(occlusionSnapshot));
+  assert.equal(occlusionSnapshot?.visible?.found, true,
+    'Der freie Vergleichs-Fangpunkt wurde nicht gefunden: ' + JSON.stringify(occlusionSnapshot));
+  assert.equal(occlusionSnapshot.visible.visible, true,
+    'Ein nicht verdeckter Vergleichs-Fangpunkt wurde fälschlich als unsichtbar bewertet: ' +
+      JSON.stringify(occlusionSnapshot));
+  await page.evaluate(ids => window.__silmoRemoveOcclusionSnapFixture?.(ids), occlusionFixture.ids);
+
   // Belastungstest für die Kantenanalyse: ein dicht trianguliertes, flaches
   // Gitter enthält viele Dreiecke, aber nur seinen äusseren Rand als Feature-Kanten.
   const edgeLoad = await page.evaluate(() => {
