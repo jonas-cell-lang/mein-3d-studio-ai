@@ -3743,11 +3743,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   function collectEndpointSnapWorldCandidates() {
     if (endpointSnapWorldCandidates) return endpointSnapWorldCandidates;
+    const collectionStarted = performance.now();
     const candidates = [];
     const segments = [];
     const seen = new Set();
     const maxCandidates = 6000;
-    endpointSnapDebug = { objectCount: objects.length, meshCount: 0, vertexCount: 0, planeMatches: 0, projectedCount: 0, visibilityChecks: 0, visibleCount: 0, minPlaneDistance: null, samples: [], projectionSamples: [], raycastSamples: [], featureEdgeCount: 0, edgePlaneMatches: 0, edgeSamples: [] };
+    endpointSnapDebug = { objectCount: objects.length, meshCount: 0, vertexCount: 0, planeMatches: 0, projectedCount: 0, visibilityChecks: 0, visibleCount: 0, minPlaneDistance: null, samples: [], projectionSamples: [], raycastSamples: [], featureEdgeCount: 0, edgePlaneMatches: 0, edgeSamples: [], collectionDurationMs: 0, projectionDurationMs: 0, visibilityDurationMs: 0 };
     for (const root of objects) {
       if (candidates.length >= maxCandidates) break;
       root.updateMatrixWorld(true);
@@ -3815,12 +3816,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         }
       });
     }
+    endpointSnapDebug.collectionDurationMs = performance.now() - collectionStarted;
     endpointSnapWorldCandidates = candidates;
     endpointSnapWorldSegments = segments;
     return candidates;
   }
 
   function projectEndpointSnapCandidates() {
+    const projectionStarted = performance.now();
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return { rect, candidates: [] };
     camera.updateMatrixWorld(true);
@@ -3881,10 +3884,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         kind: 'edge'
       });
     }
+    endpointSnapDebug.projectionDurationMs = performance.now() - projectionStarted;
     return { rect, candidates, segments };
   }
 
   function endpointSnapCandidateIsVisible(candidate, rect) {
+    const visibilityStarted = performance.now();
     const world = new THREE.Vector3(...candidate.world);
     const tolerance = mmToWorldUnits(1.5);
     camera.updateMatrixWorld(true);
@@ -3946,6 +3951,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       objectRoots: objects.map(root => ({ id: root.uuid, type: root.type, visible: root.visible, children: root.children?.length ?? 0 }))
     });
     if (visible) endpointSnapDebug.visibleCount++;
+    endpointSnapDebug.visibilityDurationMs = (endpointSnapDebug.visibilityDurationMs || 0) + performance.now() - visibilityStarted;
     return visible;
   }
 
