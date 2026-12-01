@@ -4110,11 +4110,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     candidateCount: collectEndpointSnapWorldCandidates().length,
     debug: { ...endpointSnapDebug }
   });
-  let intersectionSnapVisibilityBackup = null;
-  let occlusionSnapVisibilityBackup = null;
+  let intersectionSnapObjectsBackup = null;
+  let occlusionSnapObjectsBackup = null;
   window.__silmoCreateOcclusionSnapFixture = () => {
-    occlusionSnapVisibilityBackup = objects.map(object => ({ object, visible: object.visible }));
-    for (const entry of occlusionSnapVisibilityBackup) entry.object.visible = false;
+    occlusionSnapObjectsBackup = objects.splice(0, objects.length);
     const target = new THREE.Mesh(
       new THREE.PlaneGeometry(mmToWorldUnits(6), mmToWorldUnits(6)),
       new THREE.MeshStandardMaterial({ color: '#6f9fd0', roughness: 0.8, side: THREE.DoubleSide })
@@ -4178,8 +4177,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
       else object.material?.dispose?.();
     }
-    for (const entry of occlusionSnapVisibilityBackup || []) entry.object.visible = entry.visible;
-    occlusionSnapVisibilityBackup = null;
+    if (occlusionSnapObjectsBackup) objects.push(...occlusionSnapObjectsBackup);
+    occlusionSnapObjectsBackup = null;
     endpointSnapWorldCandidates = null;
     endpointSnapWorldSegments = null;
     updateEndpointSnapMarker(null);
@@ -4235,8 +4234,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
   };
   window.__silmoCreateIntersectionSnapFixture = () => {
-    intersectionSnapVisibilityBackup = objects.map(object => ({ object, visible: object.visible }));
-    for (const entry of intersectionSnapVisibilityBackup) entry.object.visible = false;
+    intersectionSnapObjectsBackup = objects.splice(0, objects.length);
     const makeBar = rotationZ => {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(mmToWorldUnits(40), mmToWorldUnits(4), mmToWorldUnits(2)),
@@ -4276,8 +4274,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
       else object.material?.dispose?.();
     }
-    for (const entry of intersectionSnapVisibilityBackup || []) entry.object.visible = entry.visible;
-    intersectionSnapVisibilityBackup = null;
+    if (intersectionSnapObjectsBackup) objects.push(...intersectionSnapObjectsBackup);
+    intersectionSnapObjectsBackup = null;
     endpointSnapWorldCandidates = null;
     endpointSnapWorldSegments = null;
     updateEndpointSnapMarker(null);
