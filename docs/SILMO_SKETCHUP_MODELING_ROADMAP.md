@@ -289,3 +289,12 @@ Als Nächstes folgt ein Laufzeittest mit mehreren verschieden geformten Meshes u
 ## Nächster Umsetzungsschritt
 
 Als Nächstes wird die Fangpipeline mit einer anspruchsvolleren Szene geprüft: mehr unterschiedlich geformte Meshes, höhere Kantenanzahl und mehrere Kandidaten im Maus-Toleranzbereich. Dabei sollen Kandidatensammlung, Projektion und Sichtbarkeitsprüfung unter stärkerer Konkurrenz gemessen werden. Danach folgt die nächste Inferenzfunktion aus dem SketchUp-Workflow. Das aktuelle Fangsystem bleibt ein Teil des vollständigen Inferenzsystems.
+
+### Erweiterter Mehrfach-Mesh- und Sichtbarkeitstest – 1. Dezember 2026
+
+- Der Belastungstest wurde von 16 auf 36 zusätzliche Mesh-Körper erweitert. Zusammen mit sechs vorhandenen Modellkörpern verarbeitete die Szene **42 Meshes**.
+- **Messwerte im Chromium-CI-Lauf:** 1'020 Mesh-Vertices, 432 Kandidaten auf der aktiven Zeichenebene, 440 projizierte Kandidaten, davon 12 einzeln auf Sichtbarkeit geprüft und alle 12 als sichtbar bestätigt.
+- **Gemessene Laufzeiten:** Kandidatensammlung 2,9 ms; Bildschirmprojektion 5,3 ms; Sichtbarkeitsprüfungen für zwölf Kandidaten zusammen 0,7 ms.
+- Der separate dichte Kanten-Benchmark erkannte erneut alle 320 äusseren Feature-Kanten eines Gitters mit 6'561 Vertices und 12'800 Dreiecken; Laufzeit in diesem Lauf rund 25,8 ms.
+- **Verifiziert:** Code-Prüfungen, isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit erfolgreich (Workflow 46658211638 und 46658211660).
+- Einordnung: Die zwölf geprüften Kandidaten waren in dieser Testszene sichtbar. Der nächste Test soll ausdrücklich verdeckte Kandidaten und überlagerte Geometrie einbeziehen. Die Messwerte sind keine allgemeine Leistungszusage für beliebig grosse Modelle.
