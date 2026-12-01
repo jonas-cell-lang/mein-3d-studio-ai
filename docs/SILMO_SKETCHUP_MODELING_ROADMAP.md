@@ -267,3 +267,25 @@ Der Ende-zu-Ende-Test mit zwei realen Mesh-Körpern ist erfolgreich abgeschlosse
 - Der Test ist ein gezielter Algorithmus-Benchmark auf einem flachen synthetischen Gitter. Er beweist noch keine gleichbleibende Leistung bei beliebig grossen oder komplexen realen Modellen.
 
 Als Nächstes folgt ein Laufzeittest mit mehreren verschieden geformten Meshes und vielen Kanten, um Kandidatensammlung, Projektion und Sichtbarkeitsprüfung gemeinsam zu belasten. Danach wird die Achsenbindung (Richtungs-Lock) als weiterer zentraler SketchUp-Inferenzbaustein umgesetzt. Das aktuelle Fangsystem ist weiterhin nur ein Teil des vollständigen Inferenzsystems.
+
+### Mehrfach-Mesh-Fangpipeline – Laufzeitmessung, 1. Dezember 2026
+
+- Der Browser-Test erstellt 16 getrennte Mesh-Körper und misst die Fangpipeline gemeinsam mit den bereits vorhandenen Szenenobjekten.
+- Im Messlauf waren 22 Mesh-Körper in der Szene; 200 Fangpunkt-Kandidaten wurden gesammelt und projiziert.
+- **Gemessen im Chromium-CI-Lauf:** Kandidatensammlung 3,2 ms, Bildschirmprojektion 3,5 ms, Sichtbarkeitsprüfung 0,1 ms. In diesem konkreten Maus-/Kandidatenfall wurde ein Sichtbarkeits-Ray-Test ausgeführt.
+- Der vollständige Browser-Workflow ist erfolgreich abgeschlossen: isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden. Die Code-Prüfungen sind ebenfalls erfolgreich.
+- Einordnung: Dies ist eine erste kombinierte Laufzeitmessung mit mehreren getrennten Meshes, kein allgemeiner Benchmark für beliebig komplexe Szenen. Weitere Messungen mit dichterer Geometrie und mehr tatsächlich konkurrierenden Sichtbarkeitskandidaten bleiben sinnvoll.
+- Branch bleibt in Draft-PR #74; kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Achsenbindung (Shift-Richtungs-Lock) – 1. Dezember 2026
+
+- Beim Zeichnen einer Skizzenlinie kann die Shift-Taste die Bewegung auf eine Achse der aktiven Zeichenebene beschränken.
+- Die reine Geometriefunktion wird für XY-, XZ- und YZ-Ebenen durch Unit-Tests geprüft.
+- Ein Browser-Ende-zu-Ende-Test zeichnet eine Linie mit gedrückter Shift-Taste und prüft, dass nur die gewünschte Achsenrichtung verändert wird.
+- Ein zusätzlicher Regressionstest lässt Shift los und prüft anschliessend eine freie diagonale Linie. Damit wird verhindert, dass die Achsenbindung nach dem Loslassen aktiv bleibt.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 46650984830); vollständige Browserinteraktionen in Chromium und Safari-kompatiblem WebKit erfolgreich (Workflow 46650984826).
+- Die neue Mehrfach-Mesh-Laufzeitmessung und die Achsenbindung sind getrennte geprüfte Bausteine; sie bedeuten noch nicht, dass das gesamte SketchUp-Inferenzsystem fertig ist.
+
+## Nächster Umsetzungsschritt
+
+Als Nächstes wird die Fangpipeline mit einer anspruchsvolleren Szene geprüft: mehr unterschiedlich geformte Meshes, höhere Kantenanzahl und mehrere Kandidaten im Maus-Toleranzbereich. Dabei sollen Kandidatensammlung, Projektion und Sichtbarkeitsprüfung unter stärkerer Konkurrenz gemessen werden. Danach folgt die nächste Inferenzfunktion aus dem SketchUp-Workflow. Das aktuelle Fangsystem bleibt ein Teil des vollständigen Inferenzsystems.
