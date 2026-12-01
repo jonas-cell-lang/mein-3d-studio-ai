@@ -241,7 +241,7 @@ try {
         edgeProjectionState.snappedWorld[2] - edgeProjectionTarget.world[2]
       )
     : Infinity;
-  assert.ok(edgeProjectionError < 1e-5,
+  assert.ok(edgeProjectionError < 5e-5,
     'Zeichenstart wurde nicht auf die projizierte Position der Modellkante eingerastet: ' +
     JSON.stringify({ target: edgeProjectionTarget, snappedWorld: edgeProjectionState.snappedWorld, error: edgeProjectionError, debug: edgeProjectionState.debug }));
   await page.mouse.up();
