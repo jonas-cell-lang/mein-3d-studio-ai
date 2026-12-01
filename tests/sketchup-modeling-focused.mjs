@@ -428,6 +428,24 @@ try {
   assert.ok(multiMeshSnap.snapshot.debug.visibilityChecks > 0 &&
     multiMeshSnap.snapshot.debug.visibleCount > 0,
     'Raycast-Sichtbarkeitsprüfung hat keinen sichtbaren Kandidaten bestätigt: ' + JSON.stringify(multiMeshSnap.snapshot.debug));
+  const snapTimings = multiMeshSnap.snapshot.debug;
+  for (const key of ['collectionDurationMs', 'projectionDurationMs', 'visibilityDurationMs']) {
+    assert.ok(Number.isFinite(snapTimings[key]) && snapTimings[key] >= 0 && snapTimings[key] < 5000,
+      'Mehrfach-Mesh-Fangpipeline hat eine ungültige oder zu hohe Laufzeit für ' + key + ': ' + JSON.stringify(snapTimings));
+  }
+  assert.ok(snapTimings.collectionDurationMs > 0 && snapTimings.projectionDurationMs > 0 &&
+    snapTimings.visibilityDurationMs > 0,
+    'Nicht alle drei Fangphasen wurden tatsächlich zeitlich erfasst: ' + JSON.stringify(snapTimings));
+  console.log('SILMO-FANGPIPELINE-LAUFZEIT', JSON.stringify({
+    meshCount: snapTimings.meshCount,
+    candidateCount: multiMeshSnap.snapshot.candidateCount,
+    projectedCount: snapTimings.projectedCount,
+    visibilityChecks: snapTimings.visibilityChecks,
+    visibleCount: snapTimings.visibleCount,
+    collectionDurationMs: snapTimings.collectionDurationMs,
+    projectionDurationMs: snapTimings.projectionDurationMs,
+    visibilityDurationMs: snapTimings.visibilityDurationMs
+  }));
   await page.evaluate(ids => window.__silmoRemoveMultiMeshSnapFixture?.(ids), multiMeshFixture.ids);
 
   // Belastungstest für die Kantenanalyse: ein dicht trianguliertes, flaches
