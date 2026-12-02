@@ -36,6 +36,37 @@
     return start.slice(0, 3).map((value, index) => value + chosen[index]);
   }
 
+  function inferPointToPlaneAxis(start, end, axisU, axisV, maxAngleDegrees = 3) {
+    const validVector = value => Array.isArray(value) && value.length >= 3 &&
+      value.slice(0, 3).every(Number.isFinite);
+    if (!validVector(start) || !validVector(end) || !validVector(axisU) || !validVector(axisV) ||
+        !Number.isFinite(maxAngleDegrees) || maxAngleDegrees < 0 || maxAngleDegrees >= 90) return null;
+    const normalize = axis => {
+      const length = Math.hypot(...axis.slice(0, 3));
+      return length > 1e-12 ? axis.slice(0, 3).map(value => value / length) : null;
+    };
+    const u = normalize(axisU), v = normalize(axisV);
+    if (!u || !v) return null;
+    const delta = end.slice(0, 3).map((value, index) => value - start[index]);
+    const du = delta.reduce((sum, value, index) => sum + value * u[index], 0);
+    const dv = delta.reduce((sum, value, index) => sum + value * v[index], 0);
+    const length = Math.hypot(du, dv);
+    if (length <= 1e-12) return null;
+    const angleU = Math.atan2(Math.abs(dv), Math.abs(du)) * 180 / Math.PI;
+    const angleV = Math.atan2(Math.abs(du), Math.abs(dv)) * 180 / Math.PI;
+    const axis = angleU <= angleV ? 'u' : 'v';
+    const angleDegrees = Math.min(angleU, angleV);
+    if (angleDegrees > maxAngleDegrees) return null;
+    const direction = axis === 'u' ? u : v;
+    const distance = axis === 'u' ? du : dv;
+    return {
+      point: start.slice(0, 3).map((value, index) => value + direction[index] * distance),
+      axis,
+      angleDegrees,
+      distance: Math.abs(distance)
+    };
+  }
+
   function chooseBestSnapCandidate(candidates, tieTolerancePx = 0.35) {
     if (!Array.isArray(candidates) || !Number.isFinite(tieTolerancePx) || tieTolerancePx < 0) return null;
     const priority = { vertex: 0, intersection: 1, midpoint: 2, edge: 3 };
@@ -240,7 +271,7 @@
     return result;
   }
 
-  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis });
+  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis, inferPointToPlaneAxis });
   if (typeof window !== 'undefined') window.SILMOInference = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
