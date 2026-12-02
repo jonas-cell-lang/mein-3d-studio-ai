@@ -81,6 +81,74 @@ try {
     'Shift-Achsenfang blieb fälschlich aktiv, obwohl Shift losgelassen wurde: ' + JSON.stringify(freeDraft));
   await page.locator('#cancelSketch').click();
 
+  // Automatische Achsen-Ausrichtung: nahe an der U-Achse wird die Linie
+  // ausgerichtet und grün markiert; ausserhalb des Winkelfensters bleibt sie frei.
+  const snapSettings = await page.evaluate(() => {
+    const ids = ['sketchSnapEnabled', 'sketchEndpointSnapEnabled', 'sketchMidpointSnapEnabled',
+      'sketchEdgeProjectionSnapEnabled', 'sketchIntersectionSnapEnabled'];
+    return Object.fromEntries(ids.map(id => [id, document.getElementById(id)?.checked ?? false]));
+  });
+  await page.evaluate(() => {
+    for (const id of ['sketchSnapEnabled', 'sketchEndpointSnapEnabled', 'sketchMidpointSnapEnabled',
+      'sketchEdgeProjectionSnapEnabled', 'sketchIntersectionSnapEnabled']) {
+      const element = document.getElementById(id);
+      if (element) { element.checked = false; element.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+  });
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  const inferredDrag = await page.evaluate(() => ({
+    start: window.__silmoSketchPointForTest(0.15, 0.15, 0),
+    end: window.__silmoSketchPointForTest(0.75, 0.17, 0)
+  }));
+  assert.ok(inferredDrag.start && inferredDrag.end, 'Automatische Achsen-Ausrichtung hat keine Testpunkte erhalten');
+  await page.mouse.move(inferredDrag.start.x, inferredDrag.start.y);
+  await page.mouse.down();
+  await page.mouse.move(inferredDrag.end.x, inferredDrag.end.y, { steps: 8 });
+  await page.mouse.up();
+  const inferredDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.()
+  }));
+  assert.equal(inferredDraft.draft?.type, 'line2d', 'Automatische Achsen-Ausrichtung hat keine 2D-Linie erzeugt');
+  assert.ok(Math.abs(inferredDraft.draft.points[1][0] - inferredDraft.draft.points[0][0]) > 0.2,
+    'Automatische Achsen-Ausrichtung hat die U-Bewegung blockiert: ' + JSON.stringify(inferredDraft));
+  assert.ok(Math.abs(inferredDraft.draft.points[1][1] - inferredDraft.draft.points[0][1]) < 1e-5,
+    'Eine fast horizontale Linie wurde nicht auf die U-Achse ausgerichtet: ' + JSON.stringify(inferredDraft));
+  assert.equal(inferredDraft.inference.axis, 'u', 'Die Laufzeit hat die erkannte U-Achse nicht gemeldet');
+  assert.equal(inferredDraft.inference.previewColor, 0x22c55e,
+    'Die automatische Achsenausrichtung wird nicht durch die grüne Vorschau angezeigt');
+  await page.locator('#cancelSketch').click();
+
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  const unalignedDrag = await page.evaluate(() => ({
+    start: window.__silmoSketchPointForTest(0.15, 0.15, 0),
+    end: window.__silmoSketchPointForTest(0.75, 0.25, 0)
+  }));
+  assert.ok(unalignedDrag.start && unalignedDrag.end, 'Freier Winkel-Kontrolltest hat keine Testpunkte erhalten');
+  await page.mouse.move(unalignedDrag.start.x, unalignedDrag.start.y);
+  await page.mouse.down();
+  await page.mouse.move(unalignedDrag.end.x, unalignedDrag.end.y, { steps: 8 });
+  await page.mouse.up();
+  const unalignedDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.()
+  }));
+  assert.equal(unalignedDraft.inference.axis, undefined,
+    'Eine deutlich diagonale Linie wurde fälschlich auf eine Achse ausgerichtet: ' + JSON.stringify(unalignedDraft));
+  assert.ok(Math.abs(unalignedDraft.draft.points[1][1] - unalignedDraft.draft.points[0][1]) > 0.05,
+    'Eine freie diagonale Linie wurde unerwartet verändert: ' + JSON.stringify(unalignedDraft));
+  assert.equal(unalignedDraft.inference.previewColor, 0x53d8e8,
+    'Die freie Linienvorschau hat nach Ende der Achsennähe nicht zur Standardfarbe zurückgeschaltet');
+  await page.locator('#cancelSketch').click();
+  await page.evaluate(settings => {
+    for (const [id, checked] of Object.entries(settings)) {
+      const element = document.getElementById(id);
+      if (element) { element.checked = checked; element.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+  }, snapSettings);
+
   await page.locator('[data-tab="create"]').click();
   assert.equal((await page.locator('[data-tab="create"]').innerText()).trim(), 'Modellieren', 'Hauptreiter ist nicht als Modellieren beschriftet');
   assert.equal(await page.locator('#pane-create-left #booleanUnion').count(), 0, 'Boolesche CAD-Funktion befindet sich noch im normalen Modellierbereich');
