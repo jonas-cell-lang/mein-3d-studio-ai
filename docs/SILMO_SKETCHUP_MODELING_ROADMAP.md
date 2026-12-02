@@ -290,11 +290,19 @@ Als Nächstes folgt ein Laufzeittest mit mehreren verschieden geformten Meshes u
 
 Als Nächstes wird die Fangpipeline mit einer anspruchsvolleren Szene geprüft: mehr unterschiedlich geformte Meshes, höhere Kantenanzahl und mehrere Kandidaten im Maus-Toleranzbereich. Dabei sollen Kandidatensammlung, Projektion und Sichtbarkeitsprüfung unter stärkerer Konkurrenz gemessen werden. Danach folgt die nächste Inferenzfunktion aus dem SketchUp-Workflow. Das aktuelle Fangsystem bleibt ein Teil des vollständigen Inferenzsystems.
 
-### Erweiterter Mehrfach-Mesh- und Sichtbarkeitstest – 1. Dezember 2026
+### Erweiterter Mehrfach-Mesh- und Sichtbarkeitstest – 2. Dezember 2026
 
-- Der Belastungstest wurde von 16 auf 36 zusätzliche Mesh-Körper erweitert. Zusammen mit sechs vorhandenen Modellkörpern verarbeitete die Szene **42 Meshes**.
-- **Messwerte im Chromium-CI-Lauf:** 1'020 Mesh-Vertices, 432 Kandidaten auf der aktiven Zeichenebene, 440 projizierte Kandidaten, davon 12 einzeln auf Sichtbarkeit geprüft und alle 12 als sichtbar bestätigt.
-- **Gemessene Laufzeiten:** Kandidatensammlung 2,9 ms; Bildschirmprojektion 5,3 ms; Sichtbarkeitsprüfungen für zwölf Kandidaten zusammen 0,7 ms.
-- Der separate dichte Kanten-Benchmark erkannte erneut alle 320 äusseren Feature-Kanten eines Gitters mit 6'561 Vertices und 12'800 Dreiecken; Laufzeit in diesem Lauf rund 25,8 ms.
-- **Verifiziert:** Code-Prüfungen, isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit erfolgreich (Workflow 46658211638 und 46658211660).
-- Einordnung: Die zwölf geprüften Kandidaten waren in dieser Testszene sichtbar. Der nächste Test soll ausdrücklich verdeckte Kandidaten und überlagerte Geometrie einbeziehen. Die Messwerte sind keine allgemeine Leistungszusage für beliebig grosse Modelle.
+- Der Browser-Test erstellt 36 zusätzliche Mesh-Körper. Zusammen mit sechs bereits vorhandenen Modellkörpern verarbeitet die Fangpipeline **42 Meshes**.
+- Im bestätigten Chromium-CI-Lauf wurden **440 Kandidaten gesammelt und projiziert**. Zwölf Kandidaten wurden gezielt einzeln auf Sichtbarkeit geprüft; alle zwölf waren in dieser Stichprobe sichtbar.
+- **Gemessene Laufzeiten im bestätigten Chromium-Lauf:** Kandidatensammlung 5,9 ms; Bildschirmprojektion 6,9 ms; Sichtbarkeitsprüfungen für zwölf Kandidaten zusammen 1,8 ms.
+- Ein zusätzlicher Verdeckungstest erzeugt einen Zielkörper und einen davorliegenden Körper. Der verdeckte Fangpunkt wird weiterhin gefunden, aber korrekt als **nicht sichtbar** eingestuft; ein freier Punkt desselben Zielkörpers bleibt sichtbar.
+- Die Sichtbarkeitsprüfung berücksichtigt jetzt den **ersten beziehungsweise nächstgelegenen Raycast-Treffer**. Ein weiter hinten liegender Treffer darf einen davorliegenden verdeckenden Körper nicht überstimmen.
+- Die Testszene wird für die isolierten Schnittpunkt- und Verdeckungstests von anderen Raycast-Zielen getrennt; die zuvor vorhandenen Objekte werden anschliessend wieder in die Liste aufgenommen.
+- **Verifiziert:** Code-Prüfungen und vollständiger Browser-Workflow erfolgreich. Isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden (Browser-Workflow 46665044380; Code-Workflow 46665044519).
+- Einordnung: Die Messwerte gelten für diese konkrete Testszene und die geprüfte Kandidatenstichprobe. Sie sind keine allgemeine Leistungszusage für beliebig grosse oder komplexe Modelle. Weitere Lasttests bleiben sinnvoll.
+
+### Nächster Umsetzungsschritt
+
+Die Shift-Achsenbindung ist bereits umgesetzt und getestet. Als nächster Inferenzbaustein folgt eine **automatische Achsen-Ausrichtungshilfe** beim Skizzieren: Sie soll nahe an horizontalen oder vertikalen Richtungen der aktiven Zeichenebene eine klare Vorschau geben, ohne die freie Bewegung dauerhaft zu sperren. Die bestehende Shift-Achsenbindung und alle bisherigen Fangarten müssen dabei unverändert weiter funktionieren.
+
+Der Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
