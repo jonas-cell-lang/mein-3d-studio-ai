@@ -5954,7 +5954,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       setPointerRay(e);
       if (intersectSketchPlane(e, sketchPoint)) {
         snapSketchPoint(sketchPoint);
-        if (e.shiftKey) constrainSketchPointToAxis(sketchPoint);
+        if (e.shiftKey) {
+          sketchAxisInference = null;
+          constrainSketchPointToAxis(sketchPoint);
+        } else inferSketchPointOnAxis(sketchPoint);
         const tool = document.getElementById('sketchTool').value;
         if (tool === 'line3d' || tool === 'curve2d') {
           const points = sketchDraft?.type === tool ? sketchDraft.points : [sketchStart.clone()];
