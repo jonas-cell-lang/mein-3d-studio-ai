@@ -219,6 +219,35 @@ test('constrains a point to the dominant axis of an arbitrary sketch plane', () 
   );
 });
 
+test('infers near-axis sketch movement on XY, XZ and YZ planes', () => {
+  const { inferPointToPlaneAxis } = require('../src/inference.js');
+  const xy = inferPointToPlaneAxis([0, 0, 0], [10, 0.2, 0], [1, 0, 0], [0, 1, 0]);
+  assert.equal(xy.axis, 'u');
+  assert.ok(Math.abs(xy.angleDegrees - Math.atan2(0.2, 10) * 180 / Math.PI) < 1e-10);
+  assert.deepEqual(xy.point, [10, 0, 0]);
+
+  const xz = inferPointToPlaneAxis([1, 2, 3], [5, 2, 3.1], [1, 0, 0], [0, 0, 1]);
+  assert.equal(xz.axis, 'u');
+  assert.deepEqual(xz.point, [5, 2, 3]);
+
+  const yz = inferPointToPlaneAxis([1, 2, 3], [1, 7, 3.1], [0, 1, 0], [0, 0, 1]);
+  assert.equal(yz.axis, 'u');
+  assert.deepEqual(yz.point, [1, 7, 3]);
+});
+
+test('does not infer movement outside the angular tolerance or for zero movement', () => {
+  const { inferPointToPlaneAxis } = require('../src/inference.js');
+  assert.equal(inferPointToPlaneAxis([0, 0, 0], [10, 1, 0], [1, 0, 0], [0, 1, 0]), null);
+  assert.equal(inferPointToPlaneAxis([0, 0, 0], [0, 0, 0], [1, 0, 0], [0, 1, 0]), null);
+});
+
+test('rejects malformed axes and invalid angular tolerances', () => {
+  const { inferPointToPlaneAxis } = require('../src/inference.js');
+  assert.equal(inferPointToPlaneAxis([0,0,0], [1,0,0], [0,0,0], [0,1,0]), null);
+  assert.equal(inferPointToPlaneAxis([0,0,0], [1,0,0], [1,0,0], [0,1,0], 90), null);
+  assert.equal(inferPointToPlaneAxis([0,0,0], [1,0,0], [1,0,0], [0,1,0], NaN), null);
+});
+
 test('rejects invalid axes and preserves the start point when movement is zero', () => {
   const { constrainPointToPlaneAxis } = require('../src/inference.js');
   assert.equal(constrainPointToPlaneAxis([0,0,0], [1,1,1], [0,0,0], [0,1,0]), null);
