@@ -430,6 +430,16 @@ try {
   await page.mouse.up();
   await page.locator('#cancelSketch').click();
 
+  // Nach dem vorherigen cancelSketch ist die Flächenbindung absichtlich beendet.
+  // Für den unabhängigen Kantenmitten-Test die Seitenfläche erneut wählen, damit
+  // Kamera und Zeichenebene wieder frontal zur geprüften Modellkante stehen.
+  const midpointFacePoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint?.(id), faceObject);
+  assert.ok(midpointFacePoint, 'Keine Seitenfläche für den Kantenmitten-Test gefunden');
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(midpointFacePoint.x, midpointFacePoint.y);
+  const midpointFaceFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.());
+  assert.equal(midpointFaceFrame?.active, true, 'Seitenfläche wurde für den Kantenmitten-Test nicht aktiviert');
+
   // Separater Test für Kantenmitten: Eckpunktfang aus, Kantenmittefang an.
   await page.locator('#sketchEndpointSnapEnabled').uncheck();
   await page.locator('#sketchMidpointSnapEnabled').check();
