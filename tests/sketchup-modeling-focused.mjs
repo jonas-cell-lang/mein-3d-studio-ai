@@ -198,6 +198,33 @@ try {
   assert.equal(perpendicularEdgeDraft.inference.previewColor, 0x22c55e,
     'Die Senkrecht-Ausrichtung wird nicht grün hervorgehoben');
   await page.locator('#cancelSketch').click();
+  // Verdeckte Referenzkanten dürfen keine automatische Ausrichtung auslösen.
+  const occluderId = await page.evaluate(id => window.__silmoAddAxisReferenceOccluder?.(id), axisReferenceFixture.id);
+  assert.ok(occluderId, 'Verdeckungs-Testfläche konnte nicht erstellt werden');
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  await page.mouse.move(axisReferenceFixture.parallelStart.x, axisReferenceFixture.parallelStart.y);
+  await page.mouse.down();
+  await page.mouse.move(axisReferenceFixture.parallelEnd.x, axisReferenceFixture.parallelEnd.y, { steps: 8 });
+  await page.mouse.up();
+  const hiddenReferenceDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    debug: window.__silmoReferenceEdgeInferenceSnapshot?.()
+  }));
+  console.log('SILMO-HIDDEN-REFERENCE-EDGE', JSON.stringify(hiddenReferenceDraft));
+  assert.ok(hiddenReferenceDraft.debug.visibilityRejected > 0,
+    'Der Test hat keine verdeckten Referenzkanten tatsächlich zurückgewiesen: ' + JSON.stringify(hiddenReferenceDraft));
+  assert.equal(hiddenReferenceDraft.debug.visibleCount, 0,
+    'Mindestens eine vollständig verdeckte Referenzkante wurde als sichtbar akzeptiert: ' + JSON.stringify(hiddenReferenceDraft));
+  assert.notEqual(hiddenReferenceDraft.inference?.source, 'edge',
+    'Eine verdeckte Modellkante hat fälschlich eine Richtungs-Inferenz ausgelöst: ' + JSON.stringify(hiddenReferenceDraft));
+  const hiddenDelta = hiddenReferenceDraft.draft.points[1].map((value, axis) =>
+    value - hiddenReferenceDraft.draft.points[0][axis]);
+  assert.ok(Math.abs(hiddenDelta[0]) > 0.2 && Math.abs(hiddenDelta[1]) > 0.02,
+    'Die freie diagonale Linie wurde trotz verdeckter Referenzkante verändert: ' + JSON.stringify(hiddenReferenceDraft));
+  await page.locator('#cancelSketch').click();
+  await page.evaluate(id => window.__silmoRemoveAxisReferenceOccluder?.(id), occluderId);
   await page.evaluate(id => window.__silmoRemoveAxisReferenceFixture?.(id), axisReferenceFixture.id);
 
   await page.evaluate(settings => {
