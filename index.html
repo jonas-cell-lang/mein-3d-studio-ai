@@ -3604,7 +3604,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
     // Die Testkamera richtet sich an der tatsächlich transformierten Flächennormale aus.
     focus.copy(center);
-    camera.position.copy(world).addScaledVector(worldNormal, distance);
+    rx = targetRX = Math.asin(THREE.MathUtils.clamp(worldNormal.z, -1, 1));
+    ry = targetRY = Math.atan2(worldNormal.x, worldNormal.y);
+    camera.position.copy(center).addScaledVector(worldNormal, distance);
     camera.up.set(0, 1, 0);
     if (Math.abs(camera.up.dot(worldNormal)) > 0.95) camera.up.set(0, 0, 1);
     camera.lookAt(center);
