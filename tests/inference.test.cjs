@@ -254,3 +254,44 @@ test('rejects invalid axes and preserves the start point when movement is zero',
   assert.equal(constrainPointToPlaneAxis([0,0,0], [1,1,1], [1,0,0], [0,1]), null);
   assert.deepEqual(constrainPointToPlaneAxis([2,3,4], [2,3,4], [1,0,0], [0,1,0]), [2,3,4]);
 });
+
+
+test('infers parallel and perpendicular sketch directions from reference segments', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  const reference = [{ start: [0, 0, 0], end: [0, 10, 0] }];
+  const parallel = inferPointToSegmentDirection([2, 3, 0], [7, 13.1, 0], reference,
+    [1, 0, 0], [0, 1, 0], 3);
+  assert.equal(parallel.relation, 'parallel');
+  assert.equal(parallel.segmentIndex, 0);
+  assert.ok(Math.abs(parallel.point[0] - 2) < 1e-10);
+  assert.ok(Math.abs(parallel.point[1] - 13.099504938362077) < 1e-8);
+
+  const perpendicular = inferPointToSegmentDirection([2, 3, 0], [12.1, 8, 0], reference,
+    [1, 0, 0], [0, 1, 0], 3);
+  assert.equal(perpendicular.relation, 'perpendicular');
+  assert.equal(perpendicular.segmentIndex, 0);
+  assert.ok(Math.abs(perpendicular.point[0] - 12.1) < 1e-8);
+  assert.ok(Math.abs(perpendicular.point[1] - 3) < 1e-8);
+});
+
+test('does not infer a reference direction outside tolerance or from degenerate segments', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  assert.equal(inferPointToSegmentDirection([0,0,0], [10,4,0],
+    [{ start: [0,0,0], end: [0,10,0] }], [1,0,0], [0,1,0], 3), null);
+  assert.equal(inferPointToSegmentDirection([0,0,0], [10,0,0],
+    [{ start: [1,1,1], end: [1,1,1] }], [1,0,0], [0,1,0]), null);
+  assert.equal(inferPointToSegmentDirection([0,0,0], [0,0,0],
+    [{ start: [0,0,0], end: [0,10,0] }], [1,0,0], [0,1,0]), null);
+});
+
+test('rejects malformed reference segments, axes and angular tolerances', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  assert.equal(inferPointToSegmentDirection([0,0,0], [1,0,0], null,
+    [1,0,0], [0,1,0]), null);
+  assert.equal(inferPointToSegmentDirection([0,0,0], [1,0,0],
+    [{ start: [0,0], end: [1,0,0] }], [1,0,0], [0,1,0]), null);
+  assert.equal(inferPointToSegmentDirection([0,0,0], [1,0,0],
+    [{ start: [0,0,0], end: [0,1,0] }], [0,0,0], [0,1,0]), null);
+  assert.equal(inferPointToSegmentDirection([0,0,0], [1,0,0],
+    [{ start: [0,0,0], end: [0,1,0] }], [1,0,0], [0,1,0], 90), null);
+});
