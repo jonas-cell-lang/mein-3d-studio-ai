@@ -3034,13 +3034,23 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const ringStart = await page.evaluate(() => window.__silmoTutorialRotationRingPoint('z', 0.45));
   const ringEnd = await page.evaluate(() => window.__silmoTutorialRotationRingPoint('z', 0.95));
   assert.ok(ringStart && ringEnd, 'Test konnte die Position des Z-Drehrings nicht bestimmen');
+  const ringHitDiagnostics = await page.evaluate(({ start, end }) => {
+    const canvas = document.querySelector('#viewport canvas');
+    const rect = canvas?.getBoundingClientRect();
+    const element = start ? document.elementFromPoint(start.x, start.y) : null;
+    window.__silmoTestPointerEvents = [];
+    window.addEventListener('pointerdown', event => window.__silmoTestPointerEvents.push({ type:'pointerdown', x:event.clientX, y:event.clientY, target:event.target?.id || event.target?.tagName, pointerType:event.pointerType, button:event.button }), true);
+    window.addEventListener('pointerup', event => window.__silmoTestPointerEvents.push({ type:'pointerup', x:event.clientX, y:event.clientY, target:event.target?.id || event.target?.tagName, pointerType:event.pointerType, button:event.button }), true);
+    return { start, end, canvasRect:rect ? { left:rect.left, top:rect.top, right:rect.right, bottom:rect.bottom, width:rect.width, height:rect.height } : null, hitTarget:element ? { id:element.id, tag:element.tagName, className:typeof element.className==='string'?element.className:'' } : null, viewportRect:(document.querySelector('#viewport')?.getBoundingClientRect().toJSON() ?? null) };
+  }, { start:ringStart, end:ringEnd });
+  await page.evaluate(info => { window.__silmoTestRingDiagnostics = info; }, ringHitDiagnostics);
   await page.mouse.move(ringStart.x, ringStart.y);
   await page.mouse.down();
   await page.mouse.move(ringEnd.x, ringEnd.y, { steps: 12 });
   const rotationGuide = await page.evaluate(() => window.__silmoRotationGuideSnapshot());
   assert.equal(rotationGuide.labelVisible, true, 'Gradzahl wird während des Drehens nicht angezeigt');
   assert.match(rotationGuide.label, /^-?\d+°$/, 'Drehwinkel wird nicht als Gradzahl angezeigt');
-  assert.equal(rotationGuide.activeAxis, 'z', 'Aktive Drehachse wird nicht erkannt: ' + JSON.stringify(await page.evaluate(() => ({ pointer: window.__silmoLastRotationPointerDown ?? null, history: window.__silmoGizmoModeHistory ?? [] }))));
+  assert.equal(rotationGuide.activeAxis, 'z', 'Aktive Drehachse wird nicht erkannt: ' + JSON.stringify(await page.evaluate(() => ({ pointer: window.__silmoLastRotationPointerDown ?? null, history: window.__silmoGizmoModeHistory ?? [], events: window.__silmoTestPointerEvents ?? [], ring: window.__silmoTestRingDiagnostics ?? null }))));
   assert.ok(rotationGuide.activeLineOpacity > 0.8, 'Drehachse durch den Würfel wird nicht hervorgehoben');
   assert.ok(rotationGuide.activeRingOpacity > 0.95, 'Aktiver Drehring wird nicht deutlich hervorgehoben');
   assert.ok(rotationGuide.inactiveRingOpacity < 0.3, 'Nicht aktive Drehringe werden nicht ausreichend abgedunkelt');
