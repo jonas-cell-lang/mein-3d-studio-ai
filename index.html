@@ -4815,6 +4815,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         axisV = [0, 1, 0];
       }
     }
+    // Globale U-/V-Achsen haben Vorrang. Nur wenn keine globale Achse passt,
+    // werden sichtbare Modellkanten als parallele/senkrechte Referenz verwendet.
+    const inferred = window.SILMOInference?.inferPointToPlaneAxis?.(
+      sketchStart.toArray(), point.toArray(), axisU, axisV, 3
+    );
+    if (inferred) {
+      point.set(inferred.point[0], inferred.point[1], inferred.point[2]);
+      sketchAxisInference = { axis: inferred.axis, angleDegrees: inferred.angleDegrees, source: 'auto' };
+      return point;
+    }
     const edgeInference = inferSketchPointFromReferenceEdges(point, axisU, axisV);
     if (edgeInference) {
       point.set(edgeInference.point[0], edgeInference.point[1], edgeInference.point[2]);
@@ -4824,18 +4834,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         angleDegrees: edgeInference.angleDegrees,
         source: 'edge'
       };
-      return point;
-    }
-    const inferred = window.SILMOInference?.inferPointToPlaneAxis?.(
-      sketchStart.toArray(), point.toArray(), axisU, axisV, 3
-    );
-    if (inferred) {
-      point.set(inferred.point[0], inferred.point[1], inferred.point[2]);
-      sketchAxisInference = { axis: inferred.axis, angleDegrees: inferred.angleDegrees, source: 'auto' };
     }
     return point;
   }
-
   window.__silmoAxisInferenceSnapshot = () => ({
     ...sketchAxisInference,
     previewColor: sketchPreview?.material?.color?.getHex?.() ?? null
