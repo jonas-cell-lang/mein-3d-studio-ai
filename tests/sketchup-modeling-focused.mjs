@@ -536,6 +536,81 @@ try {
     Math.abs(extents[normalAxis] - extruded.extrusionMM) < 0.8,
     'Extrusion verläuft nicht entlang der ausgewählten Flächennormalen: ' + JSON.stringify({ normal: faceFrame.normal, extents, extrusionMM: extruded.extrusionMM, snapshot: extruded, faceFrameAfter: await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.()) })
   );
+  // Gedrehte Seitenfläche: Welt-Normale, Zeichenrahmen und Extrusion müssen
+  // der transformierten Modellfläche folgen (nicht einer globalen XYZ-Achse).
+  await page.evaluate(id => {
+    const state = window.__silmoModelingTestSnapshot();
+    const object = state.objects.find(item => item.id === id);
+    const mesh = window.__silmoGetObjectForTest?.(id);
+    if (mesh) {
+      mesh.rotation.y = Math.PI / 6;
+      mesh.updateMatrixWorld(true);
+    } else {
+      const candidate = window.scene?.children?.find(item => item.uuid === id);
+      if (candidate) { candidate.rotation.y = Math.PI / 6; candidate.updateMatrixWorld(true); }
+    }
+  }, faceObject);
+  const rotatedFacePoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint?.(id), faceObject);
+  assert.ok(rotatedFacePoint, 'Gedrehte Modellfläche konnte nicht für den Test positioniert werden');
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(rotatedFacePoint.x, rotatedFacePoint.y);
+  const rotatedFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.());
+  assert.equal(rotatedFrame?.active, true, 'Gedrehte ebene Modellfläche wurde nicht erkannt');
+  assert.ok(Math.abs(rotatedFrame.normal[0]) > 0.3 && Math.abs(rotatedFrame.normal[2]) > 0.3,
+    'Flächennormale berücksichtigt die 30°-Drehung nicht: ' + JSON.stringify(rotatedFrame));
+  assert.ok(Math.abs(rotatedFrame.normal[0] - rotatedFacePoint.normal[0]) < 1e-4 &&
+    Math.abs(rotatedFrame.normal[2] - rotatedFacePoint.normal[2]) < 1e-4,
+    'Erkannte Flächennormale stimmt nicht mit der transformierten Testfläche überein');
+
+  await page.locator('#sketchTool').selectOption('rectangle');
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(450);
+  const rotatedDrag = await page.evaluate(() => {
+    const half = window.SILMOUnits.mmToWorldUnits(8);
+    return {
+      start: window.__silmoFaceSketchScreenPointForTest(-half, -half),
+      end: window.__silmoFaceSketchScreenPointForTest(half, half)
+    };
+  });
+  assert.ok(rotatedDrag.start && rotatedDrag.end, 'Skizzenpunkte auf der gedrehten Fläche sind nicht sichtbar');
+  await page.mouse.move(rotatedDrag.start.x, rotatedDrag.start.y);
+  await page.mouse.down();
+  await page.mouse.move(rotatedDrag.end.x, rotatedDrag.end.y, { steps: 8 });
+  await page.mouse.up();
+  await page.locator('#createSketchSolid').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#createSketchSolid').isDisabled(), false,
+    'Rechteck auf der gedrehten Fläche wurde nicht abgeschlossen');
+  const countBeforeRotatedExtrusion = await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length);
+  await page.locator('#createSketchSolid').click();
+  await page.waitForFunction(() => !!window.__silmoSketchSnapshot?.());
+  const rotatedExtrusion = await page.evaluate(() => window.__silmoSketchSnapshot?.());
+  assert.ok(rotatedExtrusion, 'Extrusion auf gedrehter Fläche wurde nicht erstellt');
+  const rotatedExtents = [rotatedExtrusion.actualWidthMM, rotatedExtrusion.actualDepthMM, rotatedExtrusion.actualHeightMM];
+  const rotatedNormalAxis = rotatedFrame.normal.reduce((best, value, index, values) =>
+    Math.abs(value) > Math.abs(values[best]) ? index : best, 0);
+  assert.ok(Math.abs(rotatedExtents[rotatedNormalAxis] - rotatedExtrusion.extrusionMM) < 0.8,
+    'Extrusion auf gedrehter Fläche verläuft nicht entlang ihrer Normalen: ' +
+    JSON.stringify({ rotatedFrame, rotatedExtents, extrusionMM: rotatedExtrusion.extrusionMM }));
+
+  // Die Extrusion muss als ein eigener Undo-Schritt entfernt und wiederhergestellt werden.
+  const countAfterRotatedExtrusion = await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length);
+  assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
+    'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count,
+    countBeforeRotatedExtrusion);
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count,
+    countAfterRotatedExtrusion);
+  const restoredExtrusion = await page.evaluate(() => window.__silmoSketchSnapshot?.());
+  assert.ok(restoredExtrusion, 'Wiederholen hat den extrudierten Körper nicht wiederhergestellt');
+  console.log('SILMO-ROTATED-FACE-UNDO-REDO', JSON.stringify({
+    normal: rotatedFrame.normal, extents: rotatedExtents,
+    extrusionMM: rotatedExtrusion.extrusionMM,
+    countBefore: countBeforeRotatedExtrusion,
+    countAfter: countAfterRotatedExtrusion
+  }));
+
   await page.locator('[data-tab="create"]').click();
   // Der folgende Escape-Test beendet den Zeichenmodus und setzt die Flächenauswahl zurück.
 
