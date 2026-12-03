@@ -331,6 +331,37 @@ test('prefers the nearest reference edge when inferred angles are effectively ti
   assert.equal(inferred.distancePx, 10);
 });
 
+test('selects the nearest effectively tied reference edge regardless of candidate order', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  const radians = degrees => degrees * Math.PI / 180;
+  const farther = {
+    start: [0, 0, 0], end: [10, Math.tan(radians(0.05)) * 10, 0], distancePx: 30
+  };
+  const nearer = {
+    start: [0, 0, 0], end: [10, Math.tan(radians(0.1)) * 10, 0], distancePx: 10
+  };
+  for (const candidates of [[farther, nearer], [nearer, farther]]) {
+    const inferred = inferPointToSegmentDirection([0, 0, 0], [10, 0, 0],
+      candidates, [1, 0, 0], [0, 1, 0], 3);
+    assert.equal(inferred?.distancePx, 10);
+    assert.equal(inferred?.segmentIndex, candidates.indexOf(nearer));
+  }
+});
+
+test('prefers a clearly better angular match over a closer but misaligned reference edge', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  const radians = degrees => degrees * Math.PI / 180;
+  const segments = [
+    { start: [0, 0, 0], end: [10, Math.tan(radians(2.5)) * 10, 0], distancePx: 2 },
+    { start: [0, 0, 0], end: [10, Math.tan(radians(0.5)) * 10, 0], distancePx: 40 }
+  ];
+  const inferred = inferPointToSegmentDirection([0, 0, 0], [10, 0, 0],
+    segments, [1, 0, 0], [0, 1, 0], 3);
+  assert.equal(inferred?.segmentIndex, 1);
+  assert.equal(inferred?.distancePx, 40);
+  assert.ok(inferred?.angleDegrees < 0.6);
+});
+
 test('does not infer a reference direction outside tolerance or from degenerate segments', () => {
   const { inferPointToSegmentDirection } = require('../src/inference.js');
   assert.equal(inferPointToSegmentDirection([0,0,0], [10,4,0],
