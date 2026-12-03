@@ -423,3 +423,18 @@ Als Nächstes wird die Flächenskizze auf einem gedrehten Testkörper geprüft. 
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Projekt-Persistenz geprüft: Eine gedrehte Flächenskizze mit ihrem U/V/Normalen-Frame und den OCCT-Metadaten speichern, Projektdatei neu laden und den OCCT-Worker-Handle zuverlässig neu aufbauen. Danach werden weitere Rotationswinkel und Konturen mit Innenlöchern ergänzt.
+
+
+### Gedrehte Flächenskizze: Projekt speichern und wieder öffnen – 3. Dezember 2026
+
+- Der vollständige Browserablauf speichert jetzt ein Projekt mit einem auf einer gedrehten Modellfläche erzeugten OCCT-Rechteckkörper in eine echte JSON-Projektdatei.
+- Der Test prüft, dass Skizzentyp und U/V/Normalen-Frame in der Datei erhalten bleiben und die gespeicherte Normale mit der ausgewählten Flächennormale übereinstimmt.
+- Danach wird die Datei in einem frischen Browserkontext geöffnet. Der Projektimport muss den Skizzenkörper und seine Orientierung wiederherstellen und den OCCT-B-Rep-Worker-Handle neu aufbauen.
+- **Verifiziert:** Der wiederhergestellte Körper ist erneut `occt-wasm`; das OCCT-Volumen beträgt wieder 8 mm³. Keine Browserfehler im Roundtrip.
+- **Gesamter Testlauf erfolgreich:** Code-Checks (Workflow 47179134311), isolierte OCCT-Kernel-/Worker-Prüfung (Workflow 47179134667), vollständiger Browserlauf (Workflow 47179134563) einschliesslich Chromium und Safari-kompatiblem WebKit.
+- Ein anfänglicher Testlauf scheiterte nur daran, dass nach dem Speichern der Test die Zeichen-Unterregisterkarte nicht wieder aktiviert hatte. Der Testablauf wurde korrigiert; der vollständige erneute Lauf ist erfolgreich.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes werden weitere frei gedrehte Flächenwinkel sowie Innenkonturen/Hohlprofile getestet. Danach folgt eine gezielte Prüfung von Flächen-Skizzen auf mehreren gekrümmten oder nicht-planaren Flächen, wobei nicht-planare Flächen nur dann als unterstützt gelten dürfen, wenn eine echte lokale Projektion und gültige B-Rep-Topologie vorhanden ist.
