@@ -2575,7 +2575,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const faceObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), faceBaseId);
   assert.equal(faceObjectIsolated, true, 'Flächenskizzen-Testkörper konnte nicht isoliert werden');
 
-  // Alle sechs Hauptrichtungen eines planaren Körpers müssen eine orthonormale
+  // Der Testkörper wird bewusst gedreht. So werden Flächenauswahl und
+  // Zeichenebenen nicht nur an weltachsenparallelen Seiten geprüft.
+  const rotatedFaceBase = await page.evaluate(id => window.__silmoRotateObjectForTest(id, 'y', Math.PI / 6), faceBaseId);
+  assert.equal(rotatedFaceBase, true, 'Flächenskizzen-Testkörper konnte nicht gedreht werden');
+
+  // Alle sechs Hauptrichtungen eines gedrehten Körpers müssen eine orthonormale
   // lokale Zeichenebene liefern. Die Prüfung wählt jede Seite real im Viewport.
   const faceOrientationCases = [
     [1, 0, 0], [-1, 0, 0],
@@ -2650,7 +2655,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     const model = window.__silmoModelingTestSnapshot();
     const frame = window.__silmoFaceSketchFrameSnapshot();
     const object = model.objects.find(item => item.id === model.selectedId);
-    return { snapshot, position: object?.position || null, origin: frame.origin };
+    return { snapshot, selectedId: model.selectedId, position: object?.position || null, origin: frame.origin };
   });
   assert.equal(faceSketchResult.snapshot.type, 'rectangle', 'Flächenskizze wurde nicht als Rechteck gespeichert');
   assert.ok(Math.abs(faceSketchResult.snapshot.extrusionMM-2)<0.01, 'Flächenskizze hat nicht die eingestellte Extrusionshöhe');
@@ -2669,6 +2674,13 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(facePositionOffset && distanceFromFacePlane < 0.02,
     'Extrudierter Körper liegt nicht auf der gewählten Modellfläche: '+JSON.stringify({
       ...faceSketchResult, facePositionOffset, faceNormal, distanceFromFacePlane
+    }));
+  const rotatedExtrusionExtent = await page.evaluate(({id, normal}) =>
+    window.__silmoObjectExtentAlongDirectionForTest(id, normal),
+    { id: faceSketchResult.selectedId, normal: faceNormal });
+  assert.ok(rotatedExtrusionExtent && Math.abs(rotatedExtrusionExtent.extentMM - 2) < 0.8,
+    'Extrusion auf gedrehter Fläche folgt nicht der Flächennormale: '+JSON.stringify({
+      rotatedExtrusionExtent, faceNormal, faceSketchResult
     }));
   await page.locator('#cancelSketch').click();
 
