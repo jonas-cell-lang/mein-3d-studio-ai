@@ -2104,7 +2104,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!window.__silmoOcctClient) {
         window.__silmoOcctClient = window.SILMOOCCTClient.createClient();
       }
-      result = await window.__silmoOcctClient.createExtrusion(loops, sketchMetadata.extrusionMM);
+      result = await window.__silmoOcctClient.createExtrusion(
+        loops, sketchMetadata.extrusionMM, sketchMetadata.planeFrame || null
+      );
       if (!objects.includes(mesh) || mesh.userData.sketch !== sketchMetadata) {
         await window.__silmoOcctClient.releaseShape(result.shapeId);
         return;
@@ -5711,8 +5713,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         if(exactY!==undefined&&exactY.trim()!==''){const value=Number(exactY);if(!Number.isFinite(value)||Math.abs(value)>2000)throw new Error('Mittelpunkt Y muss zwischen −2000 und 2000 mm liegen.');meshPosition.y=window.SILMOUnits.mmToWorldUnits(value);}
       }
       if (faceSketchPlaneActive) {
-        // Skizzengeometrie entsteht in lokalen U/V-Koordinaten. Vor dem Einfügen
-        // wird sie in die Weltorientierung der gewählten Modellfläche überführt.
+        // Das OCCT-B-Rep muss dieselbe lokale Zeichenebene kennen wie das Vorschau-Mesh.
+        // Die Achsen bleiben relativ zum Körperursprung; die Weltposition wird separat gesetzt.
+        sketchMetadata.planeFrame = {
+          u: faceSketchFrame.u.toArray(),
+          v: faceSketchFrame.v.toArray(),
+          normal: faceSketchFrame.normal.toArray()
+        };
         geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(faceSketchFrame.quaternion));
         meshPosition.copy(sketchPointToWorld(meshPosition));
       }
