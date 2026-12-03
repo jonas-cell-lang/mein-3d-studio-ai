@@ -278,37 +278,36 @@ test('infers parallel and perpendicular reference directions on XY, XZ and YZ pl
   const { inferPointToSegmentDirection } = require('../src/inference.js');
   const cases = [
     {
-      name: 'XY',
-      start: [1, 2, 3], end: [1.1, 12, 3],
+      name: 'XY', start: [1, 2, 3],
+      parallelEnd: [11, 2.1, 3], perpendicularEnd: [1.1, 12, 3],
       reference: { start: [0, 0, 3], end: [10, 0, 3] },
       u: [1, 0, 0], v: [0, 1, 0],
-      expectedParallel: [1, 12, 3], expectedPerpendicular: [11, 2, 3]
+      expectedParallel: [11, 2, 3], expectedPerpendicular: [1, 12, 3]
     },
     {
-      name: 'XZ',
-      start: [1, 2, 3], end: [1.1, 2, 13],
+      name: 'XZ', start: [1, 2, 3],
+      parallelEnd: [11, 2, 3.1], perpendicularEnd: [1.1, 2, 13],
       reference: { start: [0, 2, 0], end: [10, 2, 0] },
       u: [1, 0, 0], v: [0, 0, 1],
-      expectedParallel: [1, 2, 13], expectedPerpendicular: [11, 2, 3]
+      expectedParallel: [11, 2, 3], expectedPerpendicular: [1, 2, 13]
     },
     {
-      name: 'YZ',
-      start: [1, 2, 3], end: [1, 2.1, 13],
+      name: 'YZ', start: [1, 2, 3],
+      parallelEnd: [1, 12, 3.1], perpendicularEnd: [1, 2.1, 13],
       reference: { start: [1, 0, 0], end: [1, 10, 0] },
       u: [0, 1, 0], v: [0, 0, 1],
-      expectedParallel: [1, 2, 13], expectedPerpendicular: [1, 12, 3]
+      expectedParallel: [1, 12, 3], expectedPerpendicular: [1, 2, 13]
     }
   ];
   for (const item of cases) {
-    const parallel = inferPointToSegmentDirection(item.start, item.end,
+    const parallel = inferPointToSegmentDirection(item.start, item.parallelEnd,
       [item.reference], item.u, item.v, 3);
     assert.equal(parallel?.relation, 'parallel', item.name + ': Parallelfall nicht erkannt');
     parallel.point.forEach((value, index) =>
       assert.ok(Math.abs(value - item.expectedParallel[index]) < 1e-7,
         item.name + ': falscher Parallelpunkt ' + JSON.stringify(parallel)));
 
-    const perpendicularEnd = item.expectedPerpendicular;
-    const perpendicular = inferPointToSegmentDirection(item.start, perpendicularEnd,
+    const perpendicular = inferPointToSegmentDirection(item.start, item.perpendicularEnd,
       [item.reference], item.u, item.v, 3);
     assert.equal(perpendicular?.relation, 'perpendicular',
       item.name + ': Senkrechtfall nicht erkannt');
