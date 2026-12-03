@@ -4456,7 +4456,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const geometry = new THREE.BufferGeometry().setFromPoints(points);
       sketchPreview = new THREE.Line(geometry, new THREE.LineBasicMaterial({
         color: sketchDraft.type === 'line3d' ? 0xffd166 :
-          (sketchDraft.type === 'line2d' && sketchAxisInference?.source === 'auto' ? 0x22c55e : 0x53d8e8),
+          (sketchDraft.type === 'line2d' && ['auto', 'edge'].includes(sketchAxisInference?.source) ? 0x22c55e : 0x53d8e8),
         depthTest: false
       }));
     } else if (sketchDraft.type === 'freeform2d') {
@@ -4706,6 +4706,53 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     return point;
   }
 
+  function inferSketchPointFromReferenceEdges(point, axisU, axisV) {
+    if (!window.SILMOInference?.inferPointToSegmentDirection) return null;
+    const { rect, segments } = projectEndpointSnapCandidates();
+    if (!rect.width || !rect.height || !segments.length) return null;
+    const pointer = {
+      x: rect.left + (pointerNDC.x + 1) * rect.width / 2,
+      y: rect.top + (1 - pointerNDC.y) * rect.height / 2
+    };
+    const nearby = [];
+    for (const segment of segments) {
+      const ax = segment.start.screenX, ay = segment.start.screenY;
+      const dx = segment.end.screenX - ax, dy = segment.end.screenY - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      if (lengthSquared <= 1e-8) continue;
+      const t = Math.max(0, Math.min(1,
+        ((pointer.x - ax) * dx + (pointer.y - ay) * dy) / lengthSquared));
+      const distancePx = Math.hypot(pointer.x - (ax + dx * t), pointer.y - (ay + dy * t));
+      if (distancePx > 96) continue;
+      nearby.push({ segment, distancePx });
+    }
+    nearby.sort((a, b) => a.distancePx - b.distancePx);
+    const visibleReferences = [];
+    for (const item of nearby.slice(0, 24)) {
+      const segment = item.segment;
+      const sourceStart = new THREE.Vector3(...segment.sourceStart);
+      const sourceEnd = new THREE.Vector3(...segment.sourceEnd);
+      const sourceMidpoint = sourceStart.clone().add(sourceEnd).multiplyScalar(0.5);
+      const projected = sourceMidpoint.clone().project(camera);
+      if (!Number.isFinite(projected.x + projected.y + projected.z) ||
+          projected.z < -1 || projected.z > 1 ||
+          projected.x < -1 || projected.x > 1 ||
+          projected.y < -1 || projected.y > 1) continue;
+      const screenX = rect.left + (projected.x + 1) * rect.width / 2;
+      const screenY = rect.top + (1 - projected.y) * rect.height / 2;
+      if (!endpointSnapCandidateIsVisible({
+        world: sourceMidpoint.toArray(), objectId: segment.objectId, screenX, screenY
+      }, rect)) continue;
+      visibleReferences.push({
+        start: segment.start.world,
+        end: segment.end.world
+      });
+    }
+    return window.SILMOInference.inferPointToSegmentDirection(
+      sketchStart.toArray(), point.toArray(), visibleReferences, axisU, axisV, 3
+    );
+  }
+
   function inferSketchPointOnAxis(point) {
     sketchAxisInference = null;
     if (document.getElementById('sketchTool')?.value !== 'line2d' || endpointSnapLastKind) return point;
@@ -4725,6 +4772,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         axisU = [1, 0, 0];
         axisV = [0, 1, 0];
       }
+    }
+    const edgeInference = inferSketchPointFromReferenceEdges(point, axisU, axisV);
+    if (edgeInference) {
+      point.set(edgeInference.point[0], edgeInference.point[1], edgeInference.point[2]);
+      sketchAxisInference = {
+        axis: edgeInference.relation,
+        relation: edgeInference.relation,
+        angleDegrees: edgeInference.angleDegrees,
+        source: 'edge'
+      };
+      return point;
     }
     const inferred = window.SILMOInference?.inferPointToPlaneAxis?.(
       sketchStart.toArray(), point.toArray(), axisU, axisV, 3
