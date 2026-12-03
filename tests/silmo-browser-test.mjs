@@ -2682,6 +2682,27 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Extrusion auf gedrehter Fläche folgt nicht der Flächennormale: '+JSON.stringify({
       rotatedExtrusionExtent, faceNormal, faceSketchResult
     }));
+
+  // Undo/Redo muss den auf der gedrehten Fläche erzeugten OCCT-Körper erhalten
+  // und dessen Worker-Handle aus den gespeicherten Skizzenmetadaten neu aufbauen.
+  const faceHistoryBaseline = await page.evaluate(() => ({
+    objectCount: window.__silmoModelingTestSnapshot().objects.length,
+    generation: window.__silmoOcctRestoreGeneration || 0
+  }));
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count - 1,
+    faceHistoryBaseline.objectCount, { timeout: 10000 });
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(count => {
+    const objects = window.__silmoModelingTestSnapshot().objects;
+    return objects.length === count && objects.some(object => object.hasSketch && object.sketch?.type === 'rectangle');
+  }, faceHistoryBaseline.objectCount, { timeout: 10000 });
+  await waitForOcctRestore(faceHistoryBaseline.generation);
+  const faceRedoResult = await page.evaluate(() => window.__silmoSketchSnapshot());
+  assert.equal(faceRedoResult.type, 'rectangle', 'Redo stellt die Flächenskizzen-Metadaten nicht wieder her');
+  assert.equal(faceRedoResult.geometryKernel, 'occt-wasm', 'Redo baut den gedrehten Flächenskizzenkörper nicht als OCCT-Solid wieder auf');
+  assert.ok(Math.abs(faceRedoResult.occtVolumeMM3 - 8) < 1e-5, 'Redo stellt das OCCT-Volumen der Flächenskizze nicht korrekt wieder her');
+
   await page.locator('#cancelSketch').click();
 
   const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
