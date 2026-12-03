@@ -225,6 +225,32 @@ try {
     'Die freie diagonale Linie wurde trotz verdeckter Referenzkante verändert: ' + JSON.stringify(hiddenReferenceDraft));
   await page.locator('#cancelSketch').click();
   await page.evaluate(id => window.__silmoRemoveAxisReferenceOccluder?.(id), occluderId);
+
+  // Zusammenspiel Shift + sichtbare Referenzkante: Shift muss die
+  // automatische Parallel-/Senkrecht-Inferenz bewusst übersteuern.
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  await page.mouse.move(axisReferenceFixture.parallelStart.x, axisReferenceFixture.parallelStart.y);
+  await page.mouse.down();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(axisReferenceFixture.parallelEnd.x, axisReferenceFixture.parallelEnd.y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  const shiftWithReferenceDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.()
+  }));
+  console.log('SILMO-SHIFT-EDGE-INFERENCE-PRIORITY', JSON.stringify(shiftWithReferenceDraft));
+  assert.equal(shiftWithReferenceDraft.draft?.type, 'line2d',
+    'Shift+Referenzkanten-Test hat keine 2D-Linie erzeugt: ' + JSON.stringify(shiftWithReferenceDraft));
+  assert.equal(shiftWithReferenceDraft.inference?.source, undefined,
+    'Die automatische Referenzkanten-Inferenz hat Shift nicht respektiert: ' + JSON.stringify(shiftWithReferenceDraft));
+  const shiftReferenceDelta = shiftWithReferenceDraft.draft.points[1].map((value, axis) =>
+    value - shiftWithReferenceDraft.draft.points[0][axis]);
+  assert.ok(Math.abs(shiftReferenceDelta[0]) > 0.2 &&
+    Math.abs(shiftReferenceDelta[1]) < 1e-5,
+    'Shift hat die Linie nicht auf die dominante U-Achse beschränkt: ' + JSON.stringify(shiftWithReferenceDraft));
+  await page.locator('#cancelSketch').click();
   await page.evaluate(id => window.__silmoRemoveAxisReferenceFixture?.(id), axisReferenceFixture.id);
 
   await page.evaluate(settings => {
