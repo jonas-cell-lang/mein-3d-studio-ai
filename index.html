@@ -5706,6 +5706,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     endpointSnapWorldCandidates = null;
     endpointSnapWorldSegments = null;
     updateEndpointSnapMarker(null);
+    sketchAxisInference = null;
+    sketchReferenceEdgeDebug = null;
     clearSketchPreview();
     sketchDraft = null;
     sketchDrawing = false;
@@ -5764,7 +5766,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   document.getElementById('cancelSketch').addEventListener('click', () => {
     sketchMode = false; sketchDrawing = false; sketchPointerId = null; sketchDraft = null;
     endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
     updateEndpointSnapMarker(null);
+    sketchAxisInference = null;
+    sketchReferenceEdgeDebug = null;
     faceSketchPlaneActive = false;
     faceSketchPlanePickMode = false;
     document.getElementById('sketchPlaneSelect').disabled = false;
@@ -5819,6 +5824,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
   document.getElementById('sketchTool').addEventListener('change', () => {
     sketchDraft = null;
+    sketchAxisInference = null;
+    sketchReferenceEdgeDebug = null;
+    updateEndpointSnapMarker(null);
     clearSketchPreview();
     document.getElementById('createSketchSolid').disabled = true;
     document.getElementById('cancelSketch').disabled = !sketchMode;
@@ -5829,6 +5837,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   document.getElementById('sketchPlaneSelect').addEventListener('change', () => {
     updateSketchPlaneFromUI();
     sketchDraft = null;
+    sketchAxisInference = null;
+    sketchReferenceEdgeDebug = null;
+    updateEndpointSnapMarker(null);
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
     clearSketchPreview();
     document.getElementById('createSketchSolid').disabled = true;
     document.getElementById('cancelSketch').disabled = !sketchMode;
