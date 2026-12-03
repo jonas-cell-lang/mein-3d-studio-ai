@@ -3562,6 +3562,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       position: { x: object.position.x, y: object.position.y, z: object.position.z }
     }))
   });
+  window.__silmoRotateObjectForTest = (objectId, axis = 'y', angle = Math.PI / 6) => {
+    const object = objects.find(item => item.uuid === objectId);
+    if (!object || !['x', 'y', 'z'].includes(axis) || !Number.isFinite(angle)) return false;
+    object.rotation[axis] = angle;
+    object.updateMatrixWorld(true);
+    return true;
+  };
   window.__silmoModelingTestPoint = objectId => {
     const object = objects.find(item => item.uuid === objectId);
     if (!object) return null;
