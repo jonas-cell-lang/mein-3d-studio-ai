@@ -4234,6 +4234,48 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateEndpointSnapMarker(null);
     updateObjects();
   };
+  window.__silmoCreateAxisReferenceFixture = () => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(mmToWorldUnits(12), mmToWorldUnits(4), mmToWorldUnits(0.5)),
+      new THREE.MeshStandardMaterial({ color: '#78a9d8', roughness: 0.8 })
+    );
+    mesh.position.set(0, 0, mmToWorldUnits(0.25));
+    mesh.userData = { label: 'Achsen-Inferenz-Testkörper',
+      baseDimensions: { x: 12, y: 4, z: 0.5 }, percent: { x: 100, y: 100, z: 100 } };
+    scene.add(mesh);
+    objects.push(mesh);
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    camera.updateMatrixWorld(true);
+    const rect = canvas.getBoundingClientRect();
+    const screenPoint = (xMM, yMM) => {
+      const projected = new THREE.Vector3(mmToWorldUnits(xMM), mmToWorldUnits(yMM), 0).project(camera);
+      return { x: rect.left + (projected.x + 1) * rect.width / 2,
+        y: rect.top + (1 - projected.y) * rect.height / 2 };
+    };
+    updateObjects();
+    return {
+      id: mesh.uuid,
+      parallelStart: screenPoint(-4, 0.8),
+      parallelEnd: screenPoint(0, 0.95),
+      perpendicularStart: screenPoint(0, -4),
+      perpendicularEnd: screenPoint(0.15, 4)
+    };
+  };
+  window.__silmoRemoveAxisReferenceFixture = id => {
+    const index = objects.findIndex(object => object.uuid === id);
+    if (index >= 0) {
+      const [object] = objects.splice(index, 1);
+      scene.remove(object);
+      object.geometry?.dispose?.();
+      if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
+      else object.material?.dispose?.();
+    }
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateEndpointSnapMarker(null);
+    updateObjects();
+  };
   window.__silmoCreateIntersectionSnapFixture = () => {
     intersectionSnapObjectsBackup = objects.splice(0, objects.length);
     const makeBar = rotationZ => {
