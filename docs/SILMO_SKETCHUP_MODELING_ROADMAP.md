@@ -407,3 +407,19 @@ Als Nächstes wird die Flächen-Skizze mit dem Drücken/Ziehen-Workflow systemat
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Flächenskizze auf einem gedrehten Testkörper geprüft. Der Browser-Test soll die tatsächliche Welt-Normale einer gedrehten Fläche verwenden, darauf eine Kontur zeichnen, die Extrusion entlang dieser Normalen messen und anschliessend Undo/Redo sowie Speichern/Wiederöffnen prüfen. Die Unterstützung bleibt zunächst auf planare Mesh-Flächen und die bereits vorhandene OCCT-Extrusionspipeline begrenzt.
+
+
+### Gedrehte Flächenskizze: OCCT-B-Rep und Undo/Redo synchronisiert – 3. Dezember 2026
+
+- Der erste Rotations-Browserlauf deckte eine echte Inkonsistenz auf: Das Vorschau-/Three.js-Mesh wurde in die gewählte Flächenorientierung gedreht, während der OCCT-Worker die Kontur weiterhin in der XY-Ebene extrudierte. Dadurch passten die achsenparallelen Begrenzungsabmessungen von Worker-Mesh und Vorschau nicht zusammen; die OCCT-Aufwertung blieb im Fallback.
+- Behoben: Die ausgewählte lokale Zeichenebene (U-, V- und Normalenachse) wird jetzt in den Skizzenmetadaten gespeichert und an `createExtrusion` übergeben. Der Worker erstellt die 3D-Kontur in dieser Ebene und extrudiert entlang der tatsächlichen Flächennormalen. Die Standard-XY-Extrusion bleibt als Rückwärts-kompatibler Standard erhalten.
+- Die Worker-Eingabe validiert die Achsen auf endliche, normierte, orthogonale und rechtshändige Basisvektoren.
+- Der Browser-Test dreht den Testkörper um 30°, wählt alle sechs Seiten, zeichnet ein Rechteck auf der ausgewählten Fläche und misst die resultierende Extrusion entlang der Welt-Flächennormalen.
+- Undo/Redo ist im selben Ablauf geprüft: Undo entfernt den neuen Körper; Redo stellt Skizzenmetadaten und OCCT-B-Rep-Worker-Handle wieder her. Das wiederhergestellte Volumen beträgt erneut 8 mm³.
+- **Verifiziert:** Code-Checks erfolgreich (Workflow 47176316190). Isolierte OCCT-Kernel- und Browser-Worker-Prüfung erfolgreich (Workflow 47176316345). Vollständiger Browser-Workflow erfolgreich (Workflow 47176316269): isolierter Modellier-Kurztest, Chromium und Safari-kompatibles WebKit bestanden.
+- Noch offen: Speichern und erneutes Öffnen eines Projekts mit gedrehter Flächenskizze sowie breitere Tests für beliebige Rotationswinkel und Innenkonturen.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Projekt-Persistenz geprüft: Eine gedrehte Flächenskizze mit ihrem U/V/Normalen-Frame und den OCCT-Metadaten speichern, Projektdatei neu laden und den OCCT-Worker-Handle zuverlässig neu aufbauen. Danach werden weitere Rotationswinkel und Konturen mit Innenlöchern ergänzt.
