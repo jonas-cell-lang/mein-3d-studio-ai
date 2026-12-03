@@ -351,3 +351,17 @@ Als Nächstes wird die Zusammenarbeit der Inferenzfunktionen systematisch geprü
 ### Nächster Umsetzungsschritt
 
 Die Prioritätsregeln zwischen Shift und automatischer Referenzkanten-Inferenz sind nun für den geprüften Fall bestätigt. Als Nächstes wird die gesamte Zeichen-Inferenz über längere, kombinierte Abläufe geprüft: mehrere Linien hintereinander, Werkzeugwechsel, Wechsel der Skizzenebene und Wechsel zwischen Fangarten. Dabei müssen Fangmarker, Vorschaufarbe, Achsenbindung und Abbruchzustände nach jedem Schritt korrekt zurückgesetzt werden. Anschliessend folgt die nächste grössere SketchUp-Kernfunktion auf dem Weg zu «auf Flächen zeichnen → Drücken/Ziehen».
+
+### Kombinierte Zeichen-Inferenz und Modellier-Regressionslauf – 3. Dezember 2026
+
+- Der vollständige Browserlauf auf dem PR-Stand `090d8c074d092651b5fdadf69bc107503b0d757e` wurde erfolgreich abgeschlossen.
+- **Chromium und Safari-kompatibles WebKit bestanden**; auch die isolierten SketchUp-Modellierinteraktionen waren erfolgreich.
+- Der Lauf umfasst die zuvor ergänzten Prüfungen für sichtbare und verdeckte Referenzkanten, Parallel-/Senkrecht-Inferenz, Shift-Achsensperre und deren Priorität sowie konkurrierende Fangarten.
+- Zusätzlich erfolgreich: OCCT-Roundtrip mit fünf zusätzlichen Ladezyklen; Geometrie-Roundtrip mit 24'999 Punkten, bei dem Positionen, Normalen, UV-Koordinaten und Indizes exakt erhalten blieben; Undo/Redo-Stresstest.
+- Der Testjob lud ein Screenshot-Artefakt hoch. Das Artefakt wurde nicht visuell geprüft; daraus wird keine Aussage über eine persönliche UI-Abnahme abgeleitet.
+- Der erfolgreiche Lauf bestätigt die enthaltenen Testfälle, nicht jede denkbare Zeichenfolge oder beliebig komplexe Szene.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird ein gezielter Browser-Ende-zu-Ende-Test für längere Zeichenabläufe ergänzt: mehrere Linien nacheinander, Werkzeugwechsel, Ebenenwechsel, Fangarten umschalten, Skizze abbrechen und direkt neu beginnen. Nach jedem Übergang werden Vorschau, Fangmarker und Inferenzzustand geprüft, damit keine alten Zustände in die nächste Skizze übernommen werden. Erst danach folgt der nächste grössere SketchUp-Kernschritt.
