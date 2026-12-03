@@ -3665,6 +3665,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let sketchDraft = null, sketchPreview = null;
   let sketchAxisInference = null;
   let sketchReferenceEdgeDebug = null;
+  let axisReferenceObjectsBackup = null;
   let clickContourMode = false;
   let clickContourHoleMode = false;
   let clickContourPoints = [];
@@ -4236,6 +4237,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
   };
   window.__silmoCreateAxisReferenceFixture = () => {
+    if (axisReferenceObjectsBackup) return null;
+    axisReferenceObjectsBackup = objects.splice(0, objects.length);
+    for (const object of axisReferenceObjectsBackup) scene.remove(object);
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(mmToWorldUnits(12), mmToWorldUnits(4), mmToWorldUnits(0.5)),
       new THREE.MeshStandardMaterial({ color: '#78a9d8', roughness: 0.8 })
@@ -4275,6 +4279,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       object.geometry?.dispose?.();
       if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
       else object.material?.dispose?.();
+    }
+    if (axisReferenceObjectsBackup) {
+      for (const object of axisReferenceObjectsBackup) {
+        objects.push(object);
+        scene.add(object);
+      }
+      axisReferenceObjectsBackup = null;
     }
     endpointSnapWorldCandidates = null;
     endpointSnapWorldSegments = null;
