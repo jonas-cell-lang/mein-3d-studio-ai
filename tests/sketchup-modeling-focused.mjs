@@ -538,6 +538,11 @@ try {
   );
   // Gedrehte Seitenfläche: Welt-Normale, Zeichenrahmen und Extrusion müssen
   // der transformierten Modellfläche folgen (nicht einer globalen XYZ-Achse).
+  // Andere Szenenobjekte könnten die gedrehte Testfläche überdecken. Für diesen
+  // gezielten Geometrietest bleibt deshalb nur der Testwürfel in der Szene.
+  const rotatedIsolationReady = await page.evaluate(id =>
+    window.__silmoIsolateModelingObjectForTest?.(id) === true, faceObject);
+  assert.equal(rotatedIsolationReady, true, 'Testwürfel konnte nicht für die gedrehte Flächenauswahl isoliert werden');
   const rotatedFixtureReady = await page.evaluate(id =>
     window.__silmoRotateObjectForTest?.(id, 'y', Math.PI / 6) === true, faceObject);
   assert.equal(rotatedFixtureReady, true, 'Testkörper konnte nicht kontrolliert um 30° gedreht werden');
@@ -620,6 +625,9 @@ try {
     'Redo hat den extrudierten Körper nicht wiederhergestellt');
   assert.ok(afterExtrusionRedo.sketch, 'Redo hat die Skizzen-Metadaten des Körpers nicht wiederhergestellt');
   console.log('SILMO-EXTRUSION-UNDO-REDO', JSON.stringify({ extrudedObjectId, afterUndo: afterExtrusionUndo.objects.length, afterRedo: afterExtrusionRedo.model.objects.length, sketchType: afterExtrusionRedo.sketch.type }));
+  const modelingObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest?.() === true);
+  assert.equal(modelingObjectsRestored, true, 'Ursprüngliche Szenenobjekte wurden nach dem Flächentest nicht wiederhergestellt');
+
 
   await page.locator('[data-tab="create"]').click();
   // Der folgende Escape-Test beendet den Zeichenmodus und setzt die Flächenauswahl zurück.
