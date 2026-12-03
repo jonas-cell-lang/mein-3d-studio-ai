@@ -365,3 +365,17 @@ Die Prioritätsregeln zwischen Shift und automatischer Referenzkanten-Inferenz s
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird ein gezielter Browser-Ende-zu-Ende-Test für längere Zeichenabläufe ergänzt: mehrere Linien nacheinander, Werkzeugwechsel, Ebenenwechsel, Fangarten umschalten, Skizze abbrechen und direkt neu beginnen. Nach jedem Übergang werden Vorschau, Fangmarker und Inferenzzustand geprüft, damit keine alten Zustände in die nächste Skizze übernommen werden. Erst danach folgt der nächste grössere SketchUp-Kernschritt.
+
+
+### Zeichenstatus nach Werkzeug-, Abbruch- und Ebenenwechsel – 3. Dezember 2026
+
+- Der neue Browser-Ende-zu-Ende-Test prüft drei Zustandsübergänge: Werkzeugwechsel während einer Skizze, expliziter Skizzenabbruch und Wechsel der aktiven Skizzenebene.
+- Nach jedem Übergang werden alter Entwurf, Inferenzquelle, Vorschaufarbe und Fangmarker geprüft. Alte Zeichen- oder Fangzustände dürfen nicht in den nächsten Schritt übernommen werden.
+- Der Test verwendet für den Ebenenwechsel ein direkt ausgelöstes `change`-Ereignis am vorhandenen Auswahlfeld, weil dieses Feld im betreffenden UI-Zustand visuell verborgen ist. Dadurch wird der tatsächliche Anwendungs-Eventpfad geprüft, ohne eine nicht sichtbare Bedienoberfläche zu erzwingen.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47100103683). Vollständiger Browser-Workflow erfolgreich (Workflow 47100103696): isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden.
+- Damit ist der gezielte Regressionstest für das Zurücksetzen der Zeichen-Inferenz in diesen drei Übergängen bestanden. Das ersetzt keine Prüfung aller möglichen Werkzeug- und Ebenenkombinationen.
+- PR #74 bleibt offen und Draft. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Die Zeichen-Inferenz-Zustandswechsel sind für die geprüften Fälle abgesichert. Als nächster grösserer Modellierschritt wird die vorhandene Flächen-Skizze mit dem Drücken/Ziehen-Workflow weiter geprüft und vervollständigt: zuerst die Grenzen der aktuell unterstützten planaren Mesh-Flächen klar abdecken, danach die Geometrieerzeugung, Ausrichtung und Undo/Redo-Integration in zusammenhängenden Browserabläufen testen. Native OCCT-B-Rep-Flächen und gekrümmte Flächen bleiben separat zu behandeln und dürfen nicht als bereits unterstützt dargestellt werden.
