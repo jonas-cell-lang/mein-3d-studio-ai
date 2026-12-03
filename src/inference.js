@@ -67,6 +67,62 @@
     };
   }
 
+  function inferPointToSegmentDirection(start, end, referenceSegments, axisU, axisV, maxAngleDegrees = 3) {
+    const validVector = value => Array.isArray(value) && value.length >= 3 &&
+      value.slice(0, 3).every(Number.isFinite);
+    if (!validVector(start) || !validVector(end) || !Array.isArray(referenceSegments) ||
+        !validVector(axisU) || !validVector(axisV) ||
+        !Number.isFinite(maxAngleDegrees) || maxAngleDegrees < 0 || maxAngleDegrees >= 90) return null;
+    const normalize = vector => {
+      const length = Math.hypot(...vector);
+      return length > 1e-12 ? vector.map(value => value / length) : null;
+    };
+    const u = normalize(axisU.slice(0, 3)), v = normalize(axisV.slice(0, 3));
+    if (!u || !v) return null;
+    const delta = end.slice(0, 3).map((value, index) => value - start[index]);
+    const du = delta.reduce((sum, value, index) => sum + value * u[index], 0);
+    const dv = delta.reduce((sum, value, index) => sum + value * v[index], 0);
+    const dragLength = Math.hypot(du, dv);
+    if (dragLength <= 1e-12) return null;
+    const dragDirection = [du / dragLength, dv / dragLength];
+    let best = null;
+    referenceSegments.forEach((segment, segmentIndex) => {
+      if (!segment || !validVector(segment.start) || !validVector(segment.end)) return;
+      const edgeDelta = segment.end.slice(0, 3).map((value, index) => value - segment.start[index]);
+      const edgeU = edgeDelta.reduce((sum, value, index) => sum + value * u[index], 0);
+      const edgeV = edgeDelta.reduce((sum, value, index) => sum + value * v[index], 0);
+      const edgeLength = Math.hypot(edgeU, edgeV);
+      if (edgeLength <= 1e-12) return;
+      const edgeDirection = [edgeU / edgeLength, edgeV / edgeLength];
+      const candidates = [
+        { relation: 'parallel', direction: edgeDirection },
+        { relation: 'perpendicular', direction: [-edgeDirection[1], edgeDirection[0]] }
+      ];
+      for (const candidate of candidates) {
+        const dot = dragDirection[0] * candidate.direction[0] +
+          dragDirection[1] * candidate.direction[1];
+        const cross = dragDirection[0] * candidate.direction[1] -
+          dragDirection[1] * candidate.direction[0];
+        const angleDegrees = Math.atan2(Math.abs(cross), Math.abs(dot)) * 180 / Math.PI;
+        if (angleDegrees > maxAngleDegrees || (best && angleDegrees >= best.angleDegrees)) continue;
+        const signedDistance = du * candidate.direction[0] + dv * candidate.direction[1];
+        const direction = candidate.direction[0] === 0 && candidate.direction[1] === 0
+          ? null : candidate.direction;
+        if (!direction) continue;
+        const point = start.slice(0, 3).map((value, index) =>
+          value + (u[index] * direction[0] + v[index] * direction[1]) * signedDistance);
+        best = {
+          point,
+          relation: candidate.relation,
+          angleDegrees,
+          segmentIndex,
+          distance: Math.abs(signedDistance)
+        };
+      }
+    });
+    return best;
+  }
+
   function chooseBestSnapCandidate(candidates, tieTolerancePx = 0.35) {
     if (!Array.isArray(candidates) || !Number.isFinite(tieTolerancePx) || tieTolerancePx < 0) return null;
     const priority = { vertex: 0, intersection: 1, midpoint: 2, edge: 3 };
@@ -271,7 +327,7 @@
     return result;
   }
 
-  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis, inferPointToPlaneAxis });
+  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis, inferPointToPlaneAxis, inferPointToSegmentDirection });
   if (typeof window !== 'undefined') window.SILMOInference = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
