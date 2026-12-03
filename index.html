@@ -3581,6 +3581,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       position: { x: object.position.x, y: object.position.y, z: object.position.z }
     }))
   });
+  window.__silmoHistoryStatsForTest = () => history.getStats();
   let modelingObjectIsolationBackup = null;
   window.__silmoIsolateModelingObjectForTest = objectId => {
     if (modelingObjectIsolationBackup) return false;
