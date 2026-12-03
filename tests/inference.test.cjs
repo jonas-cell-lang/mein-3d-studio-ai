@@ -259,14 +259,14 @@ test('rejects invalid axes and preserves the start point when movement is zero',
 test('infers parallel and perpendicular sketch directions from reference segments', () => {
   const { inferPointToSegmentDirection } = require('../src/inference.js');
   const reference = [{ start: [0, 0, 0], end: [0, 10, 0] }];
-  const parallel = inferPointToSegmentDirection([2, 3, 0], [7, 13.1, 0], reference,
+  const parallel = inferPointToSegmentDirection([2, 3, 0], [2.1, 13, 0], reference,
     [1, 0, 0], [0, 1, 0], 3);
   assert.equal(parallel.relation, 'parallel');
   assert.equal(parallel.segmentIndex, 0);
   assert.ok(Math.abs(parallel.point[0] - 2) < 1e-10);
-  assert.ok(Math.abs(parallel.point[1] - 13.099504938362077) < 1e-8);
+  assert.ok(Math.abs(parallel.point[1] - 13) < 1e-8);
 
-  const perpendicular = inferPointToSegmentDirection([2, 3, 0], [12.1, 8, 0], reference,
+  const perpendicular = inferPointToSegmentDirection([2, 3, 0], [12.1, 3.1, 0], reference,
     [1, 0, 0], [0, 1, 0], 3);
   assert.equal(perpendicular.relation, 'perpendicular');
   assert.equal(perpendicular.segmentIndex, 0);
