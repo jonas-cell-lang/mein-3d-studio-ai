@@ -386,12 +386,18 @@ test("OCCT client forwards sketch loops and extrusion height and releases indivi
     [[0, 0], [40, 0], [40, 30], [0, 30]],
     [[10, 10], [10, 20], [20, 20], [20, 10]]
   ];
-  const result = await client.createExtrusion(loops, 5);
+  const planeFrame = {
+    u: [Math.SQRT1_2, 0, -Math.SQRT1_2],
+    v: [0, 1, 0],
+    normal: [Math.SQRT1_2, 0, Math.SQRT1_2]
+  };
+  const result = await client.createExtrusion(loops, 5, planeFrame);
   assert.equal(result.shapeId, 8);
   assert.equal(result.volumeMM3, 5500);
   assert.equal(result.shapeType, "solid");
   assert.equal(worker.messages.find(message => message.method === "createExtrusion").args.heightMM, 5);
   assert.deepEqual(worker.messages.find(message => message.method === "createExtrusion").args.loops, loops);
+  assert.deepEqual(worker.messages.find(message => message.method === "createExtrusion").args.planeFrame, planeFrame);
   assert.equal(await client.releaseShape(8), true);
   assert.deepEqual(worker.messages.map(message => message.method), ["initialize", "createExtrusion", "releaseShape"]);
   await client.dispose();
