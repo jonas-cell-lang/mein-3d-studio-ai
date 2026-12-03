@@ -4765,7 +4765,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const t = Math.max(0, Math.min(1,
         ((pointer.x - ax) * dx + (pointer.y - ay) * dy) / lengthSquared));
       const distancePx = Math.hypot(pointer.x - (ax + dx * t), pointer.y - (ay + dy * t));
-      if (distancePx > 96) continue;
+      if (distancePx > 64) continue;
       nearby.push({ segment, distancePx });
     }
     nearby.sort((a, b) => a.distancePx - b.distancePx);
