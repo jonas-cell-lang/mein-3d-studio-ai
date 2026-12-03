@@ -138,9 +138,9 @@
         await initialize();
         return send("createBox", { widthMM, depthMM, heightMM });
       },
-      async createExtrusion(loops, heightMM) {
+      async createExtrusion(loops, heightMM, planeFrame = null) {
         await initialize();
-        return send("createExtrusion", { loops, heightMM });
+        return send("createExtrusion", { loops, heightMM, planeFrame });
       },
       async booleanOperation(operation, shapeIds, transforms = [[0, 0, 0], [0, 0, 0]]) {
         if (!["fuse", "cut", "common"].includes(operation)) {
