@@ -156,8 +156,10 @@ try {
   await page.mouse.up();
   const parallelEdgeDraft = await page.evaluate(() => ({
     draft: window.__silmoSketchDraftPointsSnapshot?.(),
-    inference: window.__silmoAxisInferenceSnapshot?.()
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    debug: window.__silmoReferenceEdgeInferenceSnapshot?.()
   }));
+  console.log('SILMO-PARALLEL-EDGE-INFERENCE', JSON.stringify(parallelEdgeDraft));
   assert.equal(parallelEdgeDraft.inference.source, 'edge',
     'Die sichtbare Referenzkante wurde für die Parallel-Inferenz nicht verwendet: ' + JSON.stringify(parallelEdgeDraft));
   assert.equal(parallelEdgeDraft.inference.relation, 'parallel',
@@ -180,8 +182,10 @@ try {
   await page.mouse.up();
   const perpendicularEdgeDraft = await page.evaluate(() => ({
     draft: window.__silmoSketchDraftPointsSnapshot?.(),
-    inference: window.__silmoAxisInferenceSnapshot?.()
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    debug: window.__silmoReferenceEdgeInferenceSnapshot?.()
   }));
+  console.log('SILMO-PERPENDICULAR-EDGE-INFERENCE', JSON.stringify(perpendicularEdgeDraft));
   assert.equal(perpendicularEdgeDraft.inference.source, 'edge',
     'Die sichtbare Referenzkante wurde für die Senkrecht-Inferenz nicht verwendet: ' + JSON.stringify(perpendicularEdgeDraft));
   assert.equal(perpendicularEdgeDraft.inference.relation, 'perpendicular',
