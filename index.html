@@ -2935,10 +2935,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const center = activeRotationAxis ? rotationCenter : getSelectionCenter(targets);
     const projected = center.clone().project(camera);
     const rect = canvas.getBoundingClientRect();
-    const x = (projected.x + 1) * rect.width / 2 + 18;
-    const y = (1 - projected.y) * rect.height / 2;
-    rotationAngleLabel.style.left = Math.max(8, Math.min(viewport.clientWidth - 104, x)) + 'px';
-    rotationAngleLabel.style.top = Math.max(28, Math.min(viewport.clientHeight - 28, y)) + 'px';
+    const centerX = (projected.x + 1) * rect.width / 2;
+    const centerY = (1 - projected.y) * rect.height / 2;
+    // Das Winkel-Eingabefeld liegt ausserhalb des Ringradius, damit es
+    // beim Ziehen der Drehringe keine Canvas-Eingabe abfängt.
+    const labelWidth = 112;
+    const rightCandidate = centerX + 52;
+    const leftCandidate = centerX - labelWidth - 52;
+    const labelX = rightCandidate + labelWidth <= viewport.clientWidth - 8
+      ? rightCandidate
+      : leftCandidate;
+    const labelY = centerY + 70;
+    rotationAngleLabel.style.left = Math.max(8, Math.min(viewport.clientWidth - labelWidth - 8, labelX)) + 'px';
+    rotationAngleLabel.style.top = Math.max(28, Math.min(viewport.clientHeight - 28, labelY)) + 'px';
   }
 
   let suppressRotationAngleChange = false;
