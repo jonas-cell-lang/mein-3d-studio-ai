@@ -172,6 +172,24 @@ try {
     'Die Linienvorschau wurde nicht parallel zur schrägen Referenzkante ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
   assert.equal(parallelEdgeDraft.inference.previewColor, 0x22c55e,
     'Die Referenzkanten-Ausrichtung wird nicht grün hervorgehoben');
+
+  // Werkzeugwechsel während einer aktiven Skizze muss den alten
+  // Inferenzzustand, die Vorschau und einen Fangmarker verwerfen.
+  await page.locator('#sketchTool').selectOption('rectangle');
+  const afterToolChange = await page.evaluate(() => ({
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    snap: window.__silmoEndpointSnapSnapshot?.(),
+    draft: window.__silmoSketchDraftPointsSnapshot?.()
+  }));
+  assert.equal(afterToolChange.inference?.source, undefined,
+    'Werkzeugwechsel hat eine alte Referenzkanten-Inferenz behalten: ' + JSON.stringify(afterToolChange));
+  assert.equal(afterToolChange.inference?.previewColor, null,
+    'Werkzeugwechsel hat eine alte Vorschau-Farbe behalten: ' + JSON.stringify(afterToolChange));
+  assert.equal(afterToolChange.snap?.visible, false,
+    'Werkzeugwechsel hat einen alten Fangmarker sichtbar gelassen: ' + JSON.stringify(afterToolChange));
+  assert.equal(afterToolChange.draft, null,
+    'Werkzeugwechsel hat den alten Skizzenentwurf nicht verworfen: ' + JSON.stringify(afterToolChange));
+  await page.locator('#sketchTool').selectOption('line2d');
   await page.locator('#cancelSketch').click();
 
   await page.locator('#startSketch').click();
@@ -198,6 +216,29 @@ try {
   assert.equal(perpendicularEdgeDraft.inference.previewColor, 0x22c55e,
     'Die Senkrecht-Ausrichtung wird nicht grün hervorgehoben');
   await page.locator('#cancelSketch').click();
+  const afterCancel = await page.evaluate(() => ({
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    snap: window.__silmoEndpointSnapSnapshot?.()
+  }));
+  assert.equal(afterCancel.inference?.source, undefined,
+    'Abbrechen hat den alten Inferenzzustand nicht zurückgesetzt: ' + JSON.stringify(afterCancel));
+  assert.equal(afterCancel.inference?.previewColor, null,
+    'Abbrechen hat eine alte Vorschau-Farbe behalten: ' + JSON.stringify(afterCancel));
+  assert.equal(afterCancel.snap?.visible, false,
+    'Abbrechen hat einen alten Fangmarker sichtbar gelassen: ' + JSON.stringify(afterCancel));
+
+  // Ein Wechsel der Skizzenebene muss alte Fangkandidaten und Diagnosen verwerfen.
+  await page.locator('#sketchPlaneSelect').selectOption('xz');
+  const afterPlaneChange = await page.evaluate(() => ({
+    inference: window.__silmoAxisInferenceSnapshot?.(),
+    snap: window.__silmoEndpointSnapSnapshot?.()
+  }));
+  assert.equal(afterPlaneChange.inference?.source, undefined,
+    'Ebenenwechsel hat eine alte Inferenz behalten: ' + JSON.stringify(afterPlaneChange));
+  assert.equal(afterPlaneChange.snap?.visible, false,
+    'Ebenenwechsel hat einen alten Fangmarker sichtbar gelassen: ' + JSON.stringify(afterPlaneChange));
+  await page.locator('#sketchPlaneSelect').selectOption('xy');
+
   // Verdeckte Referenzkanten dürfen keine automatische Ausrichtung auslösen.
   const occluderId = await page.evaluate(id => window.__silmoAddAxisReferenceOccluder?.(id), axisReferenceFixture.id);
   assert.ok(occluderId, 'Verdeckungs-Testfläche konnte nicht erstellt werden');
