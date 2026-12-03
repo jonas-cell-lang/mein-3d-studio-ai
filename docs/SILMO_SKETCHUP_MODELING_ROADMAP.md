@@ -335,3 +335,19 @@ Als Nächstes wird die Parallel-/Senkrecht-Inferenz in anspruchsvolleren Szenen 
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Zusammenarbeit der Inferenzfunktionen systematisch geprüft: Shift-Achsenbindung zusammen mit automatischer U-/V-Ausrichtung, Parallel-/Senkrecht-Ausrichtung an sichtbaren Modellkanten und den Fangarten. Dabei werden insbesondere Prioritäten, Umschalten während einer laufenden Linie, Loslassen von Shift sowie XY-, XZ- und YZ-Ebenen geprüft. Erst wenn diese Interaktionen zuverlässig funktionieren, wird die nächste Funktion als abgeschlossen dokumentiert.
+
+
+### Priorität von Shift gegenüber automatischer Kanteninferenz – 3. Dezember 2026
+
+- Ein zusätzlicher Ende-zu-Ende-Test prüft die Kombination aus gedrückter Shift-Taste und automatischer Parallel-/Senkrecht-Ausrichtung an sichtbaren Modellkanten.
+- **Ergebnis:** Shift unterdrückt die automatische Referenzkanten-Inferenz zuverlässig und erzwingt die gewählte U-/V-Achse der aktiven Skizzenebene.
+- Der Test prüft die tatsächlich erzeugte 2D-Linie und bestätigt, dass die Bewegung entlang der gesperrten Achse erfolgt. Die Diagnose zeigt eine line2d-Skizze und eine aktive Achsenvorschau.
+- Die vorherigen Tests für sichtbare Parallel-/Senkrecht-Ausrichtung, verdeckte Referenzkanten und freie Zeichnung bleiben Teil desselben vollständigen Browserlaufs.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47095821154). Vollständiger Browser-Workflow erfolgreich (Workflow 47095821147): isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden.
+- Zusätzlich erfolgreich: OCCT-Roundtrip-Stresstest mit fünf zusätzlichen Ladezyklen; Geometrie-Roundtrip mit 24'999 Punkten und exakt erhaltenen Positionen, Normalen, UV-Koordinaten und Indizes; Undo/Redo-Stresstest.
+- Ein Screenshot-Testartefakt wurde hochgeladen. Es wurde hier nicht heruntergeladen und visuell geprüft; daher wird daraus keine Aussage über eine persönliche UI-Abnahme abgeleitet.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Die Prioritätsregeln zwischen Shift und automatischer Referenzkanten-Inferenz sind nun für den geprüften Fall bestätigt. Als Nächstes wird die gesamte Zeichen-Inferenz über längere, kombinierte Abläufe geprüft: mehrere Linien hintereinander, Werkzeugwechsel, Wechsel der Skizzenebene und Wechsel zwischen Fangarten. Dabei müssen Fangmarker, Vorschaufarbe, Achsenbindung und Abbruchzustände nach jedem Schritt korrekt zurückgesetzt werden. Anschliessend folgt die nächste grössere SketchUp-Kernfunktion auf dem Weg zu «auf Flächen zeichnen → Drücken/Ziehen».
