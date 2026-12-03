@@ -3566,6 +3566,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const object = objects.find(item => item.uuid === objectId);
     if (!object || !['x', 'y', 'z'].includes(axis) || !Number.isFinite(angle)) return false;
     object.rotation[axis] = angle;
+    // Testobjekte können eine manuell verwaltete Matrix besitzen.
+    // Rotation zuerst explizit in die lokale Matrix übernehmen.
+    object.updateMatrix();
     object.updateMatrixWorld(true);
     return true;
   };
