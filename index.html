@@ -6095,6 +6095,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     } else {
       const rotationHits = rotationGizmo ? raycaster.intersectObjects(rotationGizmo.children, false) : [];
       const rotationHit = rotationHits.find(hit => hit.object.userData.rotationAxis);
+      window.__silmoLastRotationPointerDown = {
+        x: e.clientX, y: e.clientY,
+        axis: rotationHit?.object.userData.rotationAxis ?? null,
+        hits: rotationHits.slice(0, 8).map(hit => ({ axis: hit.object.userData.rotationAxis ?? null, type: hit.object.type, distance: hit.distance })),
+        gizmoMode, hasSelected: !!selected, selectedCount: getSelectedTargets().length
+      };
       const gizmoHits = moveGizmo ? raycaster.intersectObjects(moveGizmo.children, true) : [];
       const axisHit = gizmoHits.find(hit => hit.object.userData.axis || (hit.object.parent && hit.object.parent.userData.axis));
       if (occtFacePickMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
