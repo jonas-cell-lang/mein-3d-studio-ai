@@ -162,8 +162,12 @@ try {
     'Die sichtbare Referenzkante wurde für die Parallel-Inferenz nicht verwendet: ' + JSON.stringify(parallelEdgeDraft));
   assert.equal(parallelEdgeDraft.inference.relation, 'parallel',
     'Die Linie wurde nicht parallel zur Referenzkante ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
-  assert.ok(Math.abs(parallelEdgeDraft.draft.points[1][1] - parallelEdgeDraft.draft.points[0][1]) < 1e-5,
-    'Die parallele Linienvorschau wurde nicht exakt ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
+  const referenceDirection = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
+  const parallelDelta = parallelEdgeDraft.draft.points[1].map((value, axis) =>
+    value - parallelEdgeDraft.draft.points[0][axis]);
+  assert.ok(Math.abs(parallelDelta[0] * referenceDirection[1] -
+    parallelDelta[1] * referenceDirection[0]) < 1e-5,
+    'Die Linienvorschau wurde nicht parallel zur schrägen Referenzkante ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
   assert.equal(parallelEdgeDraft.inference.previewColor, 0x22c55e,
     'Die Referenzkanten-Ausrichtung wird nicht grün hervorgehoben');
   await page.locator('#cancelSketch').click();
@@ -182,8 +186,11 @@ try {
     'Die sichtbare Referenzkante wurde für die Senkrecht-Inferenz nicht verwendet: ' + JSON.stringify(perpendicularEdgeDraft));
   assert.equal(perpendicularEdgeDraft.inference.relation, 'perpendicular',
     'Die Linie wurde nicht senkrecht zur Referenzkante ausgerichtet: ' + JSON.stringify(perpendicularEdgeDraft));
-  assert.ok(Math.abs(perpendicularEdgeDraft.draft.points[1][0] - perpendicularEdgeDraft.draft.points[0][0]) < 1e-5,
-    'Die senkrechte Linienvorschau wurde nicht exakt ausgerichtet: ' + JSON.stringify(perpendicularEdgeDraft));
+  const perpendicularDelta = perpendicularEdgeDraft.draft.points[1].map((value, axis) =>
+    value - perpendicularEdgeDraft.draft.points[0][axis]);
+  assert.ok(Math.abs(perpendicularDelta[0] * referenceDirection[0] +
+    perpendicularDelta[1] * referenceDirection[1]) < 1e-5,
+    'Die Linienvorschau wurde nicht senkrecht zur schrägen Referenzkante ausgerichtet: ' + JSON.stringify(perpendicularEdgeDraft));
   assert.equal(perpendicularEdgeDraft.inference.previewColor, 0x22c55e,
     'Die Senkrecht-Ausrichtung wird nicht grün hervorgehoben');
   await page.locator('#cancelSketch').click();
