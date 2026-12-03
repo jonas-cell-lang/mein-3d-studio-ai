@@ -3562,6 +3562,35 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       position: { x: object.position.x, y: object.position.y, z: object.position.z }
     }))
   });
+  let modelingObjectIsolationBackup = null;
+  window.__silmoIsolateModelingObjectForTest = objectId => {
+    if (modelingObjectIsolationBackup) return false;
+    const target = objects.find(object => object.uuid === objectId);
+    if (!target) return false;
+    modelingObjectIsolationBackup = objects.filter(object => object !== target);
+    for (const object of modelingObjectIsolationBackup) scene.remove(object);
+    objects.splice(0, objects.length, target);
+    selected = target;
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateEndpointSnapMarker(null);
+    updateObjects();
+    return true;
+  };
+  window.__silmoRestoreModelingObjectsForTest = () => {
+    if (!modelingObjectIsolationBackup) return false;
+    const existing = new Set(objects);
+    for (const object of modelingObjectIsolationBackup) {
+      if (!existing.has(object)) objects.push(object);
+      scene.add(object);
+    }
+    modelingObjectIsolationBackup = null;
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateEndpointSnapMarker(null);
+    updateObjects();
+    return true;
+  };
   window.__silmoRotateObjectForTest = (objectId, axis = 'y', angle = Math.PI / 6) => {
     const object = objects.find(item => item.uuid === objectId);
     if (!object || !['x', 'y', 'z'].includes(axis) || !Number.isFinite(angle)) return false;
