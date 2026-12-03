@@ -4239,6 +4239,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       new THREE.BoxGeometry(mmToWorldUnits(12), mmToWorldUnits(4), mmToWorldUnits(0.5)),
       new THREE.MeshStandardMaterial({ color: '#78a9d8', roughness: 0.8 })
     );
+    const angle = Math.PI / 6;
+    mesh.rotation.z = angle;
     mesh.position.set(0, 0, mmToWorldUnits(0.25));
     mesh.userData = { label: 'Achsen-Inferenz-Testkörper',
       baseDimensions: { x: 12, y: 4, z: 0.5 }, percent: { x: 100, y: 100, z: 100 } };
@@ -4249,17 +4251,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     camera.updateMatrixWorld(true);
     const rect = canvas.getBoundingClientRect();
     const screenPoint = (xMM, yMM) => {
-      const projected = new THREE.Vector3(mmToWorldUnits(xMM), mmToWorldUnits(yMM), 0).project(camera);
+      const local = new THREE.Vector3(mmToWorldUnits(xMM), mmToWorldUnits(yMM), 0);
+      local.applyAxisAngle(new THREE.Vector3(0, 0, 1), angle);
+      const projected = local.project(camera);
       return { x: rect.left + (projected.x + 1) * rect.width / 2,
         y: rect.top + (1 - projected.y) * rect.height / 2 };
     };
     updateObjects();
     return {
       id: mesh.uuid,
-      parallelStart: screenPoint(-4, 0.8),
-      parallelEnd: screenPoint(0, 0.95),
+      parallelStart: screenPoint(-4, 0),
+      parallelEnd: screenPoint(0, 0.15),
       perpendicularStart: screenPoint(0, -4),
-      perpendicularEnd: screenPoint(0.15, 4)
+      perpendicularEnd: screenPoint(0.15, 0)
     };
   };
   window.__silmoRemoveAxisReferenceFixture = id => {
