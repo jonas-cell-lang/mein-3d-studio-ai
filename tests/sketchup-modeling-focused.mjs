@@ -538,18 +538,9 @@ try {
   );
   // Gedrehte Seitenfläche: Welt-Normale, Zeichenrahmen und Extrusion müssen
   // der transformierten Modellfläche folgen (nicht einer globalen XYZ-Achse).
-  await page.evaluate(id => {
-    const state = window.__silmoModelingTestSnapshot();
-    const object = state.objects.find(item => item.id === id);
-    const mesh = window.__silmoGetObjectForTest?.(id);
-    if (mesh) {
-      mesh.rotation.y = Math.PI / 6;
-      mesh.updateMatrixWorld(true);
-    } else {
-      const candidate = window.scene?.children?.find(item => item.uuid === id);
-      if (candidate) { candidate.rotation.y = Math.PI / 6; candidate.updateMatrixWorld(true); }
-    }
-  }, faceObject);
+  const rotatedFixtureReady = await page.evaluate(id =>
+    window.__silmoRotateObjectForTest?.(id, 'y', Math.PI / 6) === true, faceObject);
+  assert.equal(rotatedFixtureReady, true, 'Testkörper konnte nicht kontrolliert um 30° gedreht werden');
   const rotatedFacePoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint?.(id), faceObject);
   assert.ok(rotatedFacePoint, 'Gedrehte Modellfläche konnte nicht für den Test positioniert werden');
   await page.locator('#pickFaceSketchPlane').click();
