@@ -322,3 +322,16 @@ Der Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein 
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Parallel-/Senkrecht-Inferenz in anspruchsvolleren Szenen geprüft: mehrere nahe sichtbare Referenzkanten, unterschiedlich ausgerichtete Flächen und wechselnde Skizzenebenen (XY, XZ, YZ). Dabei wird insbesondere geprüft, dass globale U-/V-Ausrichtung weiterhin Vorrang hat, verdeckte Kanten nicht als Referenz dienen und die Fangarten sowie Shift-Achsenbindung unabhängig voneinander funktionieren.
+
+### Verdeckte Referenzkanten ausschliessen – 3. Dezember 2026
+
+- Ein zusätzlicher Browser-Ende-zu-Ende-Test legt eine grosse Verdeckungsfläche vor den gedrehten Referenzkörper und versucht danach erneut, eine Linie parallel zu dessen verdeckter Kante auszurichten.
+- **Ergebnis:** Die verdeckte Referenzkante wird nicht als Ausrichtungsreferenz verwendet. Im bestätigten Chromium-Protokoll wurden acht nahe Kandidaten geprüft; alle acht wurden als nicht sichtbar verworfen (`visibleCount: 0`, `visibilityRejected: 8`). Die Vorschau blieb frei beweglich und zeigte keine Kanteninferenz.
+- Die bereits bestehenden Tests für sichtbare parallele und senkrechte Referenzkanten liefen im selben Browserlauf ebenfalls erfolgreich.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47093125854). Der vollständige Browser-Workflow 47093125523 ist erfolgreich abgeschlossen: isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden. Die Testprotokolle bestätigen den Verdeckungstest in Chromium; beide Browserläufe beendeten den gesamten Testjob erfolgreich.
+- Ein aktuelles Screenshot-Artefakt wurde für diesen Lauf hochgeladen. Der Testnachweis belegt die geprüften Fälle, nicht jede denkbare Kameraposition oder beliebig komplexe Szene.
+- Branch bleibt in Draft-PR #74; kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Zusammenarbeit der Inferenzfunktionen systematisch geprüft: Shift-Achsenbindung zusammen mit automatischer U-/V-Ausrichtung, Parallel-/Senkrecht-Ausrichtung an sichtbaren Modellkanten und den Fangarten. Dabei werden insbesondere Prioritäten, Umschalten während einer laufenden Linie, Loslassen von Shift sowie XY-, XZ- und YZ-Ebenen geprüft. Erst wenn diese Interaktionen zuverlässig funktionieren, wird die nächste Funktion als abgeschlossen dokumentiert.
