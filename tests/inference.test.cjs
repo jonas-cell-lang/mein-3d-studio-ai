@@ -274,6 +274,20 @@ test('infers parallel and perpendicular sketch directions from reference segment
   assert.ok(Math.abs(perpendicular.point[1] - 3) < 1e-8);
 });
 
+test('prefers the nearest reference edge when inferred angles are effectively tied', () => {
+  const { inferPointToSegmentDirection } = require('../src/inference.js');
+  const radians = degrees => degrees * Math.PI / 180;
+  const segments = [
+    { start: [0, 0, 0], end: [10, Math.tan(radians(0.05)) * 10, 0], distancePx: 30 },
+    { start: [0, 0, 0], end: [10, Math.tan(radians(0.1)) * 10, 0], distancePx: 10 }
+  ];
+  const inferred = inferPointToSegmentDirection([0, 0, 0], [10, 0, 0],
+    segments, [1, 0, 0], [0, 1, 0], 3);
+  assert.equal(inferred.relation, 'parallel');
+  assert.equal(inferred.segmentIndex, 1);
+  assert.equal(inferred.distancePx, 10);
+});
+
 test('does not infer a reference direction outside tolerance or from degenerate segments', () => {
   const { inferPointToSegmentDirection } = require('../src/inference.js');
   assert.equal(inferPointToSegmentDirection([0,0,0], [10,4,0],
