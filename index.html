@@ -3553,6 +3553,25 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   // Eng begrenzte Browser-Testhilfen für die isolierte Modellierprüfung.
   // Sie lesen den Zustand aus, verändern aber keine Geometrie.
+  window.__silmoObjectExtentAlongDirectionForTest = (objectId, direction) => {
+    const object = objects.find(item => item.uuid === objectId);
+    if (!object || !Array.isArray(direction) || direction.length !== 3) return null;
+    const axis = new THREE.Vector3(...direction);
+    if (!Number.isFinite(axis.lengthSq()) || axis.lengthSq() < 1e-12) return null;
+    axis.normalize();
+    object.updateMatrixWorld(true);
+    const position = object.geometry?.getAttribute('position');
+    if (!position || position.count < 1) return null;
+    let min = Infinity, max = -Infinity;
+    const point = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i).applyMatrix4(object.matrixWorld);
+      const projected = point.dot(axis);
+      min = Math.min(min, projected);
+      max = Math.max(max, projected);
+    }
+    return { extentMM: worldUnitsToMm(max - min), minWorld: min, maxWorld: max };
+  };
   window.__silmoModelingTestSnapshot = () => ({
     selectedId: selected?.uuid || null,
     sketchMode: !!sketchMode,
