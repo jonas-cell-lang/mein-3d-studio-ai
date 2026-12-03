@@ -2705,6 +2705,68 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
 
   await page.locator('#cancelSketch').click();
 
+  // Projekt-Roundtrip: Die gedrehte Zeichenebene muss in der JSON-Datei bleiben
+  // und beim Öffnen erneut einen echten OCCT-B-Rep-Körper erzeugen.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const faceProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const faceProjectDownload = await faceProjectDownloadPromise;
+  const faceProjectPath = await faceProjectDownload.path();
+  assert.ok(faceProjectPath && statSync(faceProjectPath).size > 1000,
+    'Projekt mit gedrehter Flächenskizze wurde nicht gespeichert');
+  const faceSavedProject = JSON.parse(readFileSync(faceProjectPath, 'utf8'));
+  const savedFaceSketch = faceSavedProject.objects.at(-1)?.sketch;
+  assert.equal(savedFaceSketch?.type, 'rectangle', 'Gespeicherte Projektdatei enthält die gedrehte Flächenskizze nicht');
+  assert.ok(savedFaceSketch?.planeFrame?.u?.length === 3 &&
+    savedFaceSketch?.planeFrame?.v?.length === 3 &&
+    savedFaceSketch?.planeFrame?.normal?.length === 3,
+    'U/V/Normalen-Frame fehlt in der gespeicherten Projektdatei');
+  const savedNormalAlignment = savedFaceSketch.planeFrame.normal.reduce((sum, value, index) =>
+    sum + value * faceNormal[index], 0);
+  assert.ok(savedNormalAlignment > 0.999,
+    'Gespeicherte Flächennormale stimmt nicht mit der ausgewählten gedrehten Fläche überein');
+
+  const faceRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const faceRoundTripErrors = [];
+  faceRoundTripPage.on('pageerror', error => faceRoundTripErrors.push(error.message));
+  await faceRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await faceRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await faceRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'rotated-face-sketch.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(faceProjectPath)
+  });
+  await faceRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet \(2 Objekt\(e\)\)/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 10000 });
+  await faceRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await faceRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedFaceSketch = await faceRoundTripPage.evaluate(async () => {
+    const model = window.__silmoModelingTestSnapshot();
+    const restored = window.__silmoOcctProjectRestoreSummary?.at(-1);
+    const shapeId = restored?.shapeId || null;
+    return {
+      sketch: model.objects.at(-1)?.sketch,
+      kernel: restored?.geometryKernel,
+      volumeMM3: shapeId ? await window.__silmoOcctClient.getVolume(shapeId) : null
+    };
+  });
+  assert.equal(reopenedFaceSketch.sketch?.type, 'rectangle',
+    'Projektimport stellt die gedrehte Flächenskizze nicht wieder her');
+  assert.ok(reopenedFaceSketch.sketch?.planeFrame?.normal?.every(Number.isFinite),
+    'Projektimport verliert die Flächenorientierung');
+  assert.equal(reopenedFaceSketch.kernel, 'occt-wasm',
+    'Projektimport rekonstruiert den gedrehten Flächenskizzenkörper nicht als OCCT-B-Rep');
+  assert.ok(Math.abs(reopenedFaceSketch.volumeMM3 - 8) < 1e-5,
+    'Projektimport stellt das Volumen der gedrehten Flächenskizze nicht korrekt wieder her');
+  assert.deepEqual(faceRoundTripErrors, [], 'Projekt-Roundtrip der gedrehten Flächenskizze erzeugt Browserfehler');
+  await faceRoundTripPage.close();
+
   const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
   assert.equal(faceObjectsRestored, true, 'Modellobjekte wurden nach dem Flächenskizzen-Test nicht wiederhergestellt');
 
