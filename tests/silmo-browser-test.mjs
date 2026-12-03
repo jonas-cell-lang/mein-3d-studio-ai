@@ -2570,6 +2570,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await showDrawLeftSubtab(0); // Flächenwahl liegt im linken Bereich „Skizzieren“.
   const faceBaseId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
   assert.ok(faceBaseId, 'Kein ausgewählter Körper für den Flächenskizzen-Test vorhanden');
+  // Frühere Browserprüfungen erzeugen viele sichtbare Körper. Für den Flächen-Pick
+  // wird der Testkörper isoliert, damit kein anderes Mesh den Klick abfängt.
+  const faceObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), faceBaseId);
+  assert.equal(faceObjectIsolated, true, 'Flächenskizzen-Testkörper konnte nicht isoliert werden');
   const facePickPoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint(id), faceBaseId);
   assert.ok(facePickPoint, 'Keine sichtbare Seitenfläche für den Flächenskizzen-Test gefunden');
   await page.locator('#pickFaceSketchPlane').click();
@@ -2634,6 +2638,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       ...faceSketchResult, facePositionOffset, faceNormal, distanceFromFacePlane
     }));
   await page.locator('#cancelSketch').click();
+
+  const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
+  assert.equal(faceObjectsRestored, true, 'Modellobjekte wurden nach dem Flächenskizzen-Test nicht wiederhergestellt');
 
   // Ellipse: unabhängige Breite und Tiefe sowie Extrusion prüfen.
   await showDrawRightSubtab(0);
