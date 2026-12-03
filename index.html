@@ -3664,6 +3664,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let sketchDrawing = false, sketchPointerId = null;
   let sketchDraft = null, sketchPreview = null;
   let sketchAxisInference = null;
+  let sketchReferenceEdgeDebug = null;
   let clickContourMode = false;
   let clickContourHoleMode = false;
   let clickContourPoints = [];
@@ -4755,7 +4756,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function inferSketchPointFromReferenceEdges(point, axisU, axisV) {
     if (!window.SILMOInference?.inferPointToSegmentDirection) return null;
     const { rect, segments } = projectEndpointSnapCandidates();
-    if (!rect.width || !rect.height || !segments.length) return null;
     const pointer = {
       x: rect.left + (pointerNDC.x + 1) * rect.width / 2,
       y: rect.top + (1 - pointerNDC.y) * rect.height / 2
@@ -4774,6 +4774,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     nearby.sort((a, b) => a.distancePx - b.distancePx);
     const visibleReferences = [];
+    let visibilityRejected = 0;
     for (const item of nearby.slice(0, 24)) {
       const segment = item.segment;
       const sourceStart = new THREE.Vector3(...segment.sourceStart);
@@ -4788,16 +4789,30 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const screenY = rect.top + (1 - projected.y) * rect.height / 2;
       if (!endpointSnapCandidateIsVisible({
         world: sourceMidpoint.toArray(), objectId: segment.objectId, screenX, screenY
-      }, rect)) continue;
+      }, rect)) { visibilityRejected++; continue; }
       visibleReferences.push({
         start: segment.start.world,
-        end: segment.end.world
+        end: segment.end.world,
+        distancePx: item.distancePx
       });
     }
-    return window.SILMOInference.inferPointToSegmentDirection(
+    const inferred = window.SILMOInference.inferPointToSegmentDirection(
       sketchStart.toArray(), point.toArray(), visibleReferences, axisU, axisV, 3
     );
+    sketchReferenceEdgeDebug = {
+      segmentCount: segments.length,
+      nearbyCount: nearby.length,
+      nearbyDistances: nearby.slice(0, 8).map(item => item.distancePx),
+      visibleCount: visibleReferences.length,
+      visibilityRejected,
+      referenceDirections: visibleReferences.slice(0, 8).map(segment => ({
+        start: segment.start, end: segment.end, distancePx: segment.distancePx
+      })),
+      inferred
+    };
+    return inferred;
   }
+  window.__silmoReferenceEdgeInferenceSnapshot = () => sketchReferenceEdgeDebug;
 
   function inferSketchPointOnAxis(point) {
     sketchAxisInference = null;
