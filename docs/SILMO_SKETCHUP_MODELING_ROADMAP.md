@@ -306,3 +306,19 @@ Als Nächstes wird die Fangpipeline mit einer anspruchsvolleren Szene geprüft: 
 Die Shift-Achsenbindung ist bereits umgesetzt und getestet. Als nächster Inferenzbaustein folgt eine **automatische Achsen-Ausrichtungshilfe** beim Skizzieren: Sie soll nahe an horizontalen oder vertikalen Richtungen der aktiven Zeichenebene eine klare Vorschau geben, ohne die freie Bewegung dauerhaft zu sperren. Die bestehende Shift-Achsenbindung und alle bisherigen Fangarten müssen dabei unverändert weiter funktionieren.
 
 Der Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Automatische Parallel-/Senkrecht-Ausrichtung an sichtbaren Modellkanten – 3. Dezember 2026
+
+- Beim Zeichnen einer neuen Skizzenlinie kann SILMO die Richtung an einer sichtbaren Modellkante ausrichten: parallel oder senkrecht.
+- Die Referenzkanten werden auf die aktive Skizzenebene bezogen, in Bildschirmnähe zur Maus gesucht und vor der Verwendung auf Sichtbarkeit geprüft.
+- Die globale U-/V-Achseninferenz hat Vorrang. Die Kanteninferenz greift nur, wenn keine globale Achse innerhalb der Winkeltoleranz passt.
+- Die Auswahl berücksichtigt den Abstand zur Maus, damit bei mehreren geometrisch ähnlichen Kandidaten die passende nahe Referenzkante gewählt wird.
+- Unit-Tests prüfen parallele und senkrechte Richtungen, Winkeltoleranz sowie ungültige und degenerierte Eingaben.
+- Der Browser-Ende-zu-Ende-Test verwendet einen gedrehten Referenzkörper und prüft beide Relationen anhand der tatsächlichen Vorschau-Geometrie.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47081535999). Der vollständige Browser-Workflow 47081536088 ist erfolgreich: isolierte Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden. Die Protokolle bestätigen die Erkennung von «parallel» und «perpendicular».
+- Die Funktion ist damit in den geprüften Testfällen abgeschlossen. Weitere Tests mit komplexeren Szenen und mehreren nahe beieinanderliegenden Referenzkanten bleiben sinnvoll.
+- Branch bleibt in Draft-PR #74; kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Parallel-/Senkrecht-Inferenz in anspruchsvolleren Szenen geprüft: mehrere nahe sichtbare Referenzkanten, unterschiedlich ausgerichtete Flächen und wechselnde Skizzenebenen (XY, XZ, YZ). Dabei wird insbesondere geprüft, dass globale U-/V-Ausrichtung weiterhin Vorrang hat, verdeckte Kanten nicht als Referenz dienen und die Fangarten sowie Shift-Achsenbindung unabhängig voneinander funktionieren.
