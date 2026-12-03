@@ -4271,6 +4271,44 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       perpendicularEnd: screenPoint(0.15, 0)
     };
   };
+  window.__silmoAddAxisReferenceOccluder = id => {
+    const reference = objects.find(object => object.uuid === id);
+    if (!reference || window.__silmoAxisReferenceOccluderId) return null;
+    // Eine grosse, kameraorientierte Fläche verdeckt den Testkörper vollständig.
+    // Ihre Aussenkanten liegen weit ausserhalb des 64-Pixel-Suchbereichs;
+    // die beiden Dreiecke teilen nur eine koplanare Diagonale.
+    const viewDirection = camera.position.clone().sub(reference.position).normalize();
+    const occluder = new THREE.Mesh(
+      new THREE.PlaneGeometry(mmToWorldUnits(80), mmToWorldUnits(80)),
+      new THREE.MeshStandardMaterial({ color: '#9aa4b2', side: THREE.DoubleSide, roughness: 1 })
+    );
+    occluder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), viewDirection);
+    occluder.position.copy(reference.position).addScaledVector(viewDirection, mmToWorldUnits(4));
+    occluder.userData = { label: 'Verdeckungs-Testfläche' };
+    scene.add(occluder);
+    objects.push(occluder);
+    window.__silmoAxisReferenceOccluderId = occluder.uuid;
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateObjects();
+    return occluder.uuid;
+  };
+  window.__silmoRemoveAxisReferenceOccluder = id => {
+    const targetId = id || window.__silmoAxisReferenceOccluderId;
+    const index = objects.findIndex(object => object.uuid === targetId);
+    if (index >= 0) {
+      const [object] = objects.splice(index, 1);
+      scene.remove(object);
+      object.geometry?.dispose?.();
+      if (Array.isArray(object.material)) object.material.forEach(material => material.dispose?.());
+      else object.material?.dispose?.();
+    }
+    window.__silmoAxisReferenceOccluderId = null;
+    endpointSnapWorldCandidates = null;
+    endpointSnapWorldSegments = null;
+    updateEndpointSnapMarker(null);
+    updateObjects();
+  };
   window.__silmoRemoveAxisReferenceFixture = id => {
     const index = objects.findIndex(object => object.uuid === id);
     if (index >= 0) {
