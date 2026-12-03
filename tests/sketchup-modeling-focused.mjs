@@ -611,8 +611,10 @@ try {
     'Undo hat den neu extrudierten Körper nicht aus der Szene entfernt');
   assert.equal(afterExtrusionUndo.objects.length, countBeforeRotatedExtrusion,
     'Undo hat nicht genau einen Modellkörper entfernt');
+  // Nach Undo den Canvas erneut fokussieren, damit Ctrl+Y sicher beim App-Shortcut ankommt.
+  await page.locator('#viewport canvas').click({ position: { x: 24, y: 24 } });
   await page.keyboard.press('Control+y');
-  await page.waitForFunction(id => window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
+  await page.waitForFunction(id => window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId, { timeout: 8000 });
   const afterExtrusionRedo = await page.evaluate(() => ({
     model: window.__silmoModelingTestSnapshot(),
     sketch: window.__silmoSketchSnapshot?.()
