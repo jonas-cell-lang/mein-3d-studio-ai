@@ -193,7 +193,7 @@ async function execute(method, args) {
   }
 
   if (method === "createExtrusion") {
-    const { loops, heightMM } = args;
+    const { loops, heightMM, planeFrame = null } = args;
     if (!Array.isArray(loops) || loops.length < 1 || loops.length > 101 ||
         !Number.isFinite(heightMM) || heightMM < 0.1 || heightMM > 2000) {
       throw new Error("OCCT-Extrusion benötigt eine Aussenkontur, gültige Innenkonturen und eine Höhe von 0,1 bis 2000 mm.");
@@ -205,16 +205,42 @@ async function execute(method, args) {
       throw new Error("OCCT-Skizzenkontur enthält ungültige oder zu viele Punkte.");
     }
 
+    const frame = planeFrame || {
+      u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, 1]
+    };
+    const validAxis = axis => Array.isArray(axis) && axis.length === 3 &&
+      axis.every(value => Number.isFinite(value) && Math.abs(value) <= 1.000001);
+    if (!validAxis(frame.u) || !validAxis(frame.v) || !validAxis(frame.normal)) {
+      throw new Error("OCCT-Zeichenebene benötigt drei gültige 3D-Achsen.");
+    }
+    const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const cross = (a, b) => [
+      a[1]*b[2] - a[2]*b[1],
+      a[2]*b[0] - a[0]*b[2],
+      a[0]*b[1] - a[1]*b[0]
+    ];
+    const axisLength = axis => Math.hypot(...axis);
+    const handedness = dot(cross(frame.u, frame.v), frame.normal);
+    if ([frame.u, frame.v, frame.normal].some(axis => Math.abs(axisLength(axis) - 1) > 1e-5) ||
+        Math.abs(dot(frame.u, frame.v)) > 1e-5 ||
+        Math.abs(dot(frame.u, frame.normal)) > 1e-5 ||
+        Math.abs(dot(frame.v, frame.normal)) > 1e-5 ||
+        handedness < 0.99999) {
+      throw new Error("OCCT-Zeichenebenenachsen müssen normiert, orthogonal und rechtshändig sein.");
+    }
+
     const temporaryHandles = new Set();
     let solid = null;
+    const toPlanePoint = point => ({
+      x: point[0] * frame.u[0] + point[1] * frame.v[0],
+      y: point[0] * frame.u[1] + point[1] * frame.v[1],
+      z: point[0] * frame.u[2] + point[1] * frame.v[2]
+    });
     const makeClosedWire = points => {
       const edges = [];
       for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length];
-        const edge = kernel.makeLineEdge(
-          { x: a[0], y: a[1], z: 0 },
-          { x: b[0], y: b[1], z: 0 }
-        );
+        const a = toPlanePoint(points[i]), b = toPlanePoint(points[(i + 1) % points.length]);
+        const edge = kernel.makeLineEdge(a, b);
         edges.push(edge);
         temporaryHandles.add(edge);
       }
@@ -233,7 +259,12 @@ async function execute(method, args) {
         temporaryHandles.add(faceWithHoles);
         face = faceWithHoles;
       }
-      solid = kernel.extrude(face, 0, 0, heightMM);
+      solid = kernel.extrude(
+        face,
+        frame.normal[0] * heightMM,
+        frame.normal[1] * heightMM,
+        frame.normal[2] * heightMM
+      );
       const volumeMM3 = kernel.getVolume(solid);
       const mesh = serializeMesh(kernel.tessellate(solid));
       if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0) {
