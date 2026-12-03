@@ -104,7 +104,15 @@
         const cross = dragDirection[0] * candidate.direction[1] -
           dragDirection[1] * candidate.direction[0];
         const angleDegrees = Math.atan2(Math.abs(cross), Math.abs(dot)) * 180 / Math.PI;
-        if (angleDegrees > maxAngleDegrees || (best && angleDegrees >= best.angleDegrees)) continue;
+        if (angleDegrees > maxAngleDegrees) continue;
+        const candidateDistancePx = Number.isFinite(segment.distancePx) ? segment.distancePx : Infinity;
+        // Sehr ähnliche Winkel sind bei perspektivisch projizierten Kanten normal.
+        // Innerhalb von 0,1° entscheidet deshalb die Bildschirmnähe der Referenzkante.
+        if (best) {
+          const angleDifference = angleDegrees - best.angleDegrees;
+          if (angleDifference > 0.1 ||
+              (Math.abs(angleDifference) <= 0.1 && candidateDistancePx >= best.distancePx)) continue;
+        }
         const signedDistance = du * candidate.direction[0] + dv * candidate.direction[1];
         const direction = candidate.direction[0] === 0 && candidate.direction[1] === 0
           ? null : candidate.direction;
@@ -116,7 +124,8 @@
           relation: candidate.relation,
           angleDegrees,
           segmentIndex,
-          distance: Math.abs(signedDistance)
+          distance: Math.abs(signedDistance),
+          distancePx: candidateDistancePx
         };
       }
     });
