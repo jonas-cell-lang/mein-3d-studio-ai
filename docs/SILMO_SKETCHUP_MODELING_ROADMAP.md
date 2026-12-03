@@ -393,3 +393,17 @@ Die Zeichen-Inferenz-Zustandswechsel sind für die geprüften Fälle abgesichert
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Flächen-Skizze mit dem Drücken/Ziehen-Workflow systematisch geprüft und vervollständigt. Zuerst werden die Grenzen der aktuell unterstützten planaren Mesh-Flächen abgedeckt, danach Geometrieerzeugung, Ausrichtung und Undo/Redo in zusammenhängenden Browserabläufen. Native OCCT-B-Rep-Flächen und gekrümmte Flächen bleiben getrennt zu behandeln und dürfen nicht als bereits allgemein unterstützt gelten.
+
+
+### Flächenskizze: sechs Hauptrichtungen der Zeichenebene – 3. Dezember 2026
+
+- Der fokussierte Browser-Test wählt die sechs Seiten eines Testkörpers einzeln und prüft die resultierende Flächennormale.
+- Für jede Seite wird geprüft, dass U-, V- und Normalenvektor normiert und paarweise orthogonal sind. Die Normale muss mit der tatsächlich getroffenen Flächenrichtung übereinstimmen.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47171344827). Vollständiger Browser-Workflow erfolgreich (Workflow 47171344776): isolierte SketchUp-Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden.
+- Der bestehende Ende-zu-Ende-Test zeichnet weiterhin ein Rechteck auf einer ausgewählten Modellfläche und extrudiert es senkrecht zur Fläche. Der OCCT-Solid besitzt im Test das erwartete Volumen von 8 mm³ und bleibt auf der gewählten Flächenebene ausgerichtet.
+- Abdeckung: sechs Hauptrichtungen und ein vollständiger Zeichen-/Extrusionsfall. Beliebig gedrehte Flächen, wiederholte Extrusionen und Undo/Redo direkt nach einer Flächenextrusion sind damit noch nicht vollständig abgedeckt.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Flächenskizze auf einem gedrehten Testkörper geprüft. Der Browser-Test soll die tatsächliche Welt-Normale einer gedrehten Fläche verwenden, darauf eine Kontur zeichnen, die Extrusion entlang dieser Normalen messen und anschliessend Undo/Redo sowie Speichern/Wiederöffnen prüfen. Die Unterstützung bleibt zunächst auf planare Mesh-Flächen und die bereits vorhandene OCCT-Extrusionspipeline begrenzt.
