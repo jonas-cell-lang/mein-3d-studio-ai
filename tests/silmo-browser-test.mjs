@@ -2577,8 +2577,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
 
   // Der Testkörper wird bewusst gedreht. So werden Flächenauswahl und
   // Zeichenebenen nicht nur an weltachsenparallelen Seiten geprüft.
-  const rotatedFaceBase = await page.evaluate(id => window.__silmoRotateObjectForTest(id, 'y', Math.PI / 6), faceBaseId);
-  assert.equal(rotatedFaceBase, true, 'Flächenskizzen-Testkörper konnte nicht gedreht werden');
+  const rotatedFaceBase = await page.evaluate(id =>
+    window.__silmoRotateObjectForTest(id, 'x', 0.37) &&
+    window.__silmoRotateObjectForTest(id, 'y', 0.65) &&
+    window.__silmoRotateObjectForTest(id, 'z', -0.23), faceBaseId);
+  assert.equal(rotatedFaceBase, true, 'Flächenskizzen-Testkörper konnte nicht um drei Achsen gedreht werden');
 
   // Alle sechs Hauptrichtungen eines gedrehten Körpers müssen eine orthonormale
   // lokale Zeichenebene liefern. Die Prüfung wählt jede Seite real im Viewport.
