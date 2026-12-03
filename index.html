@@ -3578,6 +3578,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     objects: objects.map(object => ({
       id: object.uuid,
       label: object.userData.label || object.name || 'Objekt',
+      hasSketch: !!object.userData.sketch,
+      sketch: object.userData.sketch ? JSON.parse(JSON.stringify(object.userData.sketch)) : null,
       position: { x: object.position.x, y: object.position.y, z: object.position.z }
     }))
   });
