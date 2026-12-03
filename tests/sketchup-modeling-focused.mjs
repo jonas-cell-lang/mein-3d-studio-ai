@@ -602,6 +602,25 @@ try {
     countAfter: countAfterRotatedExtrusion
   }));
 
+  // Undo/Redo muss auch den gerade erzeugten Extrusionskörper vollständig entfernen und wiederherstellen.
+  const extrudedObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot?.().selectedId);
+  assert.ok(extrudedObjectId, 'Extrusionskörper besitzt keine stabile Objekt-ID für Undo/Redo');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(id => !window.__silmoModelingTestSnapshot?.().objects.some(object => object.id === id), extrudedObjectId);
+  const afterExtrusionUndo = await page.evaluate(() => window.__silmoModelingTestSnapshot?.());
+  assert.equal(afterExtrusionUndo.objects.some(object => object.id === extrudedObjectId), false,
+    'Undo hat den neu extrudierten Körper nicht aus der Szene entfernt');
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(id => window.__silmoModelingTestSnapshot?.().objects.some(object => object.id === id), extrudedObjectId);
+  const afterExtrusionRedo = await page.evaluate(() => ({
+    model: window.__silmoModelingTestSnapshot?.(),
+    sketch: window.__silmoSketchSnapshot?.()
+  }));
+  assert.ok(afterExtrusionRedo.model.objects.some(object => object.id === extrudedObjectId),
+    'Redo hat den extrudierten Körper nicht wiederhergestellt');
+  assert.ok(afterExtrusionRedo.sketch, 'Redo hat die Skizzen-Metadaten des Körpers nicht wiederhergestellt');
+  console.log('SILMO-EXTRUSION-UNDO-REDO', JSON.stringify({ extrudedObjectId, afterUndo: afterExtrusionUndo.objects.length, afterRedo: afterExtrusionRedo.model.objects.length, sketchType: afterExtrusionRedo.sketch.type }));
+
   await page.locator('[data-tab="create"]').click();
   // Der folgende Escape-Test beendet den Zeichenmodus und setzt die Flächenauswahl zurück.
 
