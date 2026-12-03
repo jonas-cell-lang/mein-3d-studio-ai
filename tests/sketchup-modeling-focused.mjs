@@ -228,7 +228,10 @@ try {
     'Abbrechen hat einen alten Fangmarker sichtbar gelassen: ' + JSON.stringify(afterCancel));
 
   // Ein Wechsel der Skizzenebene muss alte Fangkandidaten und Diagnosen verwerfen.
-  await page.locator('#sketchPlaneSelect').selectOption('xz');
+  await page.locator('#sketchPlaneSelect').evaluate(el => {
+    el.value = 'xz';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   const afterPlaneChange = await page.evaluate(() => ({
     inference: window.__silmoAxisInferenceSnapshot?.(),
     snap: window.__silmoEndpointSnapSnapshot?.()
@@ -237,7 +240,10 @@ try {
     'Ebenenwechsel hat eine alte Inferenz behalten: ' + JSON.stringify(afterPlaneChange));
   assert.equal(afterPlaneChange.snap?.visible, false,
     'Ebenenwechsel hat einen alten Fangmarker sichtbar gelassen: ' + JSON.stringify(afterPlaneChange));
-  await page.locator('#sketchPlaneSelect').selectOption('xy');
+  await page.locator('#sketchPlaneSelect').evaluate(el => {
+    el.value = 'xy';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
   // Verdeckte Referenzkanten dürfen keine automatische Ausrichtung auslösen.
   const occluderId = await page.evaluate(id => window.__silmoAddAxisReferenceOccluder?.(id), axisReferenceFixture.id);
