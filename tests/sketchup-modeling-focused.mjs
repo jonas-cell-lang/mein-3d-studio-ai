@@ -581,50 +581,40 @@ try {
   await page.waitForFunction(() => !!window.__silmoSketchSnapshot?.());
   const rotatedExtrusion = await page.evaluate(() => window.__silmoSketchSnapshot?.());
   assert.ok(rotatedExtrusion, 'Extrusion auf gedrehter Fläche wurde nicht erstellt');
-  const rotatedExtents = [rotatedExtrusion.actualWidthMM, rotatedExtrusion.actualDepthMM, rotatedExtrusion.actualHeightMM];
-  const rotatedNormalAxis = rotatedFrame.normal.reduce((best, value, index, values) =>
-    Math.abs(value) > Math.abs(values[best]) ? index : best, 0);
-  assert.ok(Math.abs(rotatedExtents[rotatedNormalAxis] - rotatedExtrusion.extrusionMM) < 0.8,
+  const extrudedObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot?.().selectedId);
+  assert.ok(extrudedObjectId, 'Extrusionskörper besitzt keine stabile Objekt-ID');
+  const rotatedExtent = await page.evaluate(({ id, normal }) =>
+    window.__silmoObjectExtentAlongDirectionForTest?.(id, normal),
+    { id: extrudedObjectId, normal: rotatedFrame.normal });
+  assert.ok(rotatedExtent && Math.abs(rotatedExtent.extentMM - rotatedExtrusion.extrusionMM) < 0.8,
     'Extrusion auf gedrehter Fläche verläuft nicht entlang ihrer Normalen: ' +
-    JSON.stringify({ rotatedFrame, rotatedExtents, extrusionMM: rotatedExtrusion.extrusionMM }));
+    JSON.stringify({ rotatedFrame, rotatedExtent, extrusionMM: rotatedExtrusion.extrusionMM }));
 
-  // Die Extrusion muss als ein eigener Undo-Schritt entfernt und wiederhergestellt werden.
+  // Undo/Redo wird anhand derselben stabilen Objekt-ID und der Metadaten geprüft.
   const countAfterRotatedExtrusion = await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length);
   assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
   await page.keyboard.press('Control+z');
-  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count,
-    countBeforeRotatedExtrusion);
-  await page.keyboard.press('Control+y');
-  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count,
-    countAfterRotatedExtrusion);
-  const restoredExtrusion = await page.evaluate(() => window.__silmoSketchSnapshot?.());
-  assert.ok(restoredExtrusion, 'Wiederholen hat den extrudierten Körper nicht wiederhergestellt');
-  console.log('SILMO-ROTATED-FACE-UNDO-REDO', JSON.stringify({
-    normal: rotatedFrame.normal, extents: rotatedExtents,
-    extrusionMM: rotatedExtrusion.extrusionMM,
-    countBefore: countBeforeRotatedExtrusion,
-    countAfter: countAfterRotatedExtrusion
-  }));
-
-  // Undo/Redo muss auch den gerade erzeugten Extrusionskörper vollständig entfernen und wiederherstellen.
-  const extrudedObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot?.().selectedId);
-  assert.ok(extrudedObjectId, 'Extrusionskörper besitzt keine stabile Objekt-ID für Undo/Redo');
-  await page.keyboard.press('Control+z');
-  await page.waitForFunction(id => !window.__silmoModelingTestSnapshot?.().objects.some(object => object.id === id), extrudedObjectId);
-  const afterExtrusionUndo = await page.evaluate(() => window.__silmoModelingTestSnapshot?.());
+  await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
+  const afterExtrusionUndo = await page.evaluate(() => window.__silmoModelingTestSnapshot());
   assert.equal(afterExtrusionUndo.objects.some(object => object.id === extrudedObjectId), false,
     'Undo hat den neu extrudierten Körper nicht aus der Szene entfernt');
+  assert.equal(afterExtrusionUndo.objects.length, countBeforeRotatedExtrusion,
+    'Undo hat nicht genau einen Modellkörper entfernt');
   await page.keyboard.press('Control+y');
-  await page.waitForFunction(id => window.__silmoModelingTestSnapshot?.().objects.some(object => object.id === id), extrudedObjectId);
+  await page.waitForFunction(id => window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
   const afterExtrusionRedo = await page.evaluate(() => ({
-    model: window.__silmoModelingTestSnapshot?.(),
+    model: window.__silmoModelingTestSnapshot(),
     sketch: window.__silmoSketchSnapshot?.()
   }));
-  assert.ok(afterExtrusionRedo.model.objects.some(object => object.id === extrudedObjectId),
-    'Redo hat den extrudierten Körper nicht wiederhergestellt');
+  assert.equal(afterExtrusionRedo.model.objects.length, countAfterRotatedExtrusion,
+    'Redo hat nicht genau einen Modellkörper wiederhergestellt');
   assert.ok(afterExtrusionRedo.sketch, 'Redo hat die Skizzen-Metadaten des Körpers nicht wiederhergestellt');
-  console.log('SILMO-EXTRUSION-UNDO-REDO', JSON.stringify({ extrudedObjectId, afterUndo: afterExtrusionUndo.objects.length, afterRedo: afterExtrusionRedo.model.objects.length, sketchType: afterExtrusionRedo.sketch.type }));
+  console.log('SILMO-ROTATED-FACE-UNDO-REDO', JSON.stringify({
+    normal: rotatedFrame.normal, projectedExtentMM: rotatedExtent.extentMM,
+    extrusionMM: rotatedExtrusion.extrusionMM, extrudedObjectId,
+    countBefore: countBeforeRotatedExtrusion, countAfter: countAfterRotatedExtrusion
+  }));
   const modelingObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest?.() === true);
   assert.equal(modelingObjectsRestored, true, 'Ursprüngliche Szenenobjekte wurden nach dem Flächentest nicht wiederhergestellt');
 
