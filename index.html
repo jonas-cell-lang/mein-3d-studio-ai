@@ -648,6 +648,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let moveGizmo = null;
   let rotationGizmo = null;
   let gizmoMode = 'move';
+  const gizmoModeHistory = [];
+  window.__silmoGizmoModeHistory = gizmoModeHistory;
   let sketchMode = false;
   const gizmoParts = [];
   let activeAxis = null;
@@ -3031,7 +3033,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
   $('gizmoModeToggle').addEventListener('click', () => {
     if (sketchMode) return;
+    const previousMode = gizmoMode;
     gizmoMode = gizmoMode === 'move' ? 'rotate' : 'move';
+    gizmoModeHistory.push({ event:'toggle-click', from:previousMode, to:gizmoMode, sketchMode, time:performance.now() });
     if (gizmoMode !== 'rotate') {
       activeRotationAxis = null;
       setRotationGuideAxis(null);
@@ -6099,8 +6103,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         x: e.clientX, y: e.clientY,
         axis: rotationHit?.object.userData.rotationAxis ?? null,
         hits: rotationHits.slice(0, 8).map(hit => ({ axis: hit.object.userData.rotationAxis ?? null, type: hit.object.type, distance: hit.distance })),
-        gizmoMode, hasSelected: !!selected, selectedCount: getSelectedTargets().length
+        gizmoMode, sketchMode, hasSelected: !!selected, selectedCount: getSelectedTargets().length,
+        history: gizmoModeHistory.slice(-12)
       };
+      gizmoModeHistory.push({ event:'canvas-pointerdown', mode:gizmoMode, sketchMode, x:e.clientX, y:e.clientY, time:performance.now() });
       const gizmoHits = moveGizmo ? raycaster.intersectObjects(moveGizmo.children, true) : [];
       const axisHit = gizmoHits.find(hit => hit.object.userData.axis || (hit.object.parent && hit.object.parent.userData.axis));
       if (occtFacePickMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
