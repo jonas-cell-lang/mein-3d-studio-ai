@@ -2766,6 +2766,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Projektimport stellt das Volumen der gedrehten Flächenskizze nicht korrekt wieder her');
   assert.deepEqual(faceRoundTripErrors, [], 'Projekt-Roundtrip der gedrehten Flächenskizze erzeugt Browserfehler');
   await faceRoundTripPage.close();
+  await page.locator('[data-tab="draw"]').click();
 
   const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
   assert.equal(faceObjectsRestored, true, 'Modellobjekte wurden nach dem Flächenskizzen-Test nicht wiederhergestellt');
