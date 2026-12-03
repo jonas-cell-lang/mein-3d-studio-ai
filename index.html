@@ -5941,8 +5941,22 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         return;
       }
       hit.object.updateMatrixWorld(true);
-      const normalMatrix = new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld);
-      const normal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+      const positionAttribute = hit.object.geometry?.getAttribute('position');
+      if (!positionAttribute ||
+          [hit.face.a, hit.face.b, hit.face.c].some(index => index < 0 || index >= positionAttribute.count)) {
+        status.textContent = 'Die Flächenausrichtung konnte nicht sicher erkannt werden.';
+        return;
+      }
+      // Raycast-Dreiecke liefern ihre Eckpunkte im lokalen Geometrierahmen.
+      // Für gedrehte/skalierte Körper die drei Punkte zuerst in Weltkoordinaten
+      // überführen und daraus die tatsächliche Welt-Flächennormale berechnen.
+      const worldA = new THREE.Vector3().fromBufferAttribute(positionAttribute, hit.face.a).applyMatrix4(hit.object.matrixWorld);
+      const worldB = new THREE.Vector3().fromBufferAttribute(positionAttribute, hit.face.b).applyMatrix4(hit.object.matrixWorld);
+      const worldC = new THREE.Vector3().fromBufferAttribute(positionAttribute, hit.face.c).applyMatrix4(hit.object.matrixWorld);
+      const normal = new THREE.Vector3()
+        .subVectors(worldC, worldB)
+        .cross(new THREE.Vector3().subVectors(worldA, worldB))
+        .normalize();
       if (!Number.isFinite(normal.x + normal.y + normal.z) || normal.lengthSq() < 0.99) {
         status.textContent = 'Die Flächenausrichtung konnte nicht sicher erkannt werden.';
         return;
