@@ -2574,6 +2574,39 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   // wird der Testkörper isoliert, damit kein anderes Mesh den Klick abfängt.
   const faceObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), faceBaseId);
   assert.equal(faceObjectIsolated, true, 'Flächenskizzen-Testkörper konnte nicht isoliert werden');
+
+  // Alle sechs Hauptrichtungen eines planaren Körpers müssen eine orthonormale
+  // lokale Zeichenebene liefern. Die Prüfung wählt jede Seite real im Viewport.
+  const faceOrientationCases = [
+    [1, 0, 0], [-1, 0, 0],
+    [0, 1, 0], [0, -1, 0],
+    [0, 0, 1], [0, 0, -1]
+  ];
+  for (const localNormal of faceOrientationCases) {
+    const point = await page.evaluate(({id, normal}) => window.__silmoFaceSketchTestPoint(id, normal),
+      {id: faceBaseId, normal: localNormal});
+    assert.ok(point, 'Testpunkt für Flächenorientierung fehlt: '+localNormal.join(','));
+    await page.locator('#pickFaceSketchPlane').click();
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction(() => window.__silmoFaceSketchFrameSnapshot()?.active === true, null, { timeout: 5000 });
+    const orientation = await page.evaluate(() => {
+      const frame = window.__silmoFaceSketchFrameSnapshot();
+      const vector = values => ({ x: values[0], y: values[1], z: values[2] });
+      const dot = (a,b) => a.x*b.x + a.y*b.y + a.z*b.z;
+      const length = a => Math.hypot(a.x,a.y,a.z);
+      const u=vector(frame.u), v=vector(frame.v), normal=vector(frame.normal);
+      return { normal:frame.normal, uLength:length(u), vLength:length(v), normalLength:length(normal),
+        uvDot:dot(u,v), unDot:dot(u,normal), vnDot:dot(v,normal) };
+    });
+    const expectedNormal = point.normal;
+    const alignment = orientation.normal.reduce((sum,value,index) => sum + value*expectedNormal[index], 0);
+    assert.ok(alignment > 0.999, 'Flächen-Normale stimmt für '+localNormal.join(',')+' nicht: '+JSON.stringify(orientation));
+    for (const key of ['uLength','vLength','normalLength'])
+      assert.ok(Math.abs(orientation[key]-1)<1e-6, 'Flächenkoordinatensystem ist nicht normiert: '+key);
+    for (const key of ['uvDot','unDot','vnDot'])
+      assert.ok(Math.abs(orientation[key])<1e-6, 'Flächenkoordinatensystem ist nicht rechtwinklig: '+key);
+  }
+
   const facePickPoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint(id), faceBaseId);
   assert.ok(facePickPoint, 'Keine sichtbare Seitenfläche für den Flächenskizzen-Test gefunden');
   await page.locator('#pickFaceSketchPlane').click();
