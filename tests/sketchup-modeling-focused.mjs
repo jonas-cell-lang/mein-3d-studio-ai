@@ -142,6 +142,53 @@ try {
   assert.equal(unalignedDraft.inference.previewColor, 0x53d8e8,
     'Die freie Linienvorschau hat nach Ende der Achsennähe nicht zur Standardfarbe zurückgeschaltet');
   await page.locator('#cancelSketch').click();
+
+  // Referenzkanten-Inferenz: nahe an einer sichtbaren Modellkante werden
+  // parallele und senkrechte Linienrichtungen automatisch ausgerichtet.
+  const axisReferenceFixture = await page.evaluate(() => window.__silmoCreateAxisReferenceFixture?.());
+  assert.ok(axisReferenceFixture?.id, 'Sichtbare Referenzkante für die Achsen-Inferenz fehlt');
+
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  await page.mouse.move(axisReferenceFixture.parallelStart.x, axisReferenceFixture.parallelStart.y);
+  await page.mouse.down();
+  await page.mouse.move(axisReferenceFixture.parallelEnd.x, axisReferenceFixture.parallelEnd.y, { steps: 8 });
+  await page.mouse.up();
+  const parallelEdgeDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.()
+  }));
+  assert.equal(parallelEdgeDraft.inference.source, 'edge',
+    'Die sichtbare Referenzkante wurde für die Parallel-Inferenz nicht verwendet: ' + JSON.stringify(parallelEdgeDraft));
+  assert.equal(parallelEdgeDraft.inference.relation, 'parallel',
+    'Die Linie wurde nicht parallel zur Referenzkante ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
+  assert.ok(Math.abs(parallelEdgeDraft.draft.points[1][1] - parallelEdgeDraft.draft.points[0][1]) < 1e-5,
+    'Die parallele Linienvorschau wurde nicht exakt ausgerichtet: ' + JSON.stringify(parallelEdgeDraft));
+  assert.equal(parallelEdgeDraft.inference.previewColor, 0x22c55e,
+    'Die Referenzkanten-Ausrichtung wird nicht grün hervorgehoben');
+  await page.locator('#cancelSketch').click();
+
+  await page.locator('#startSketch').click();
+  await page.waitForTimeout(120);
+  await page.mouse.move(axisReferenceFixture.perpendicularStart.x, axisReferenceFixture.perpendicularStart.y);
+  await page.mouse.down();
+  await page.mouse.move(axisReferenceFixture.perpendicularEnd.x, axisReferenceFixture.perpendicularEnd.y, { steps: 8 });
+  await page.mouse.up();
+  const perpendicularEdgeDraft = await page.evaluate(() => ({
+    draft: window.__silmoSketchDraftPointsSnapshot?.(),
+    inference: window.__silmoAxisInferenceSnapshot?.()
+  }));
+  assert.equal(perpendicularEdgeDraft.inference.source, 'edge',
+    'Die sichtbare Referenzkante wurde für die Senkrecht-Inferenz nicht verwendet: ' + JSON.stringify(perpendicularEdgeDraft));
+  assert.equal(perpendicularEdgeDraft.inference.relation, 'perpendicular',
+    'Die Linie wurde nicht senkrecht zur Referenzkante ausgerichtet: ' + JSON.stringify(perpendicularEdgeDraft));
+  assert.ok(Math.abs(perpendicularEdgeDraft.draft.points[1][0] - perpendicularEdgeDraft.draft.points[0][0]) < 1e-5,
+    'Die senkrechte Linienvorschau wurde nicht exakt ausgerichtet: ' + JSON.stringify(perpendicularEdgeDraft));
+  assert.equal(perpendicularEdgeDraft.inference.previewColor, 0x22c55e,
+    'Die Senkrecht-Ausrichtung wird nicht grün hervorgehoben');
+  await page.locator('#cancelSketch').click();
+  await page.evaluate(id => window.__silmoRemoveAxisReferenceFixture?.(id), axisReferenceFixture.id);
+
   await page.evaluate(settings => {
     for (const [id, checked] of Object.entries(settings)) {
       const element = document.getElementById(id);
