@@ -600,7 +600,7 @@ try {
     'Extrusion auf gedrehter Fläche verläuft nicht entlang ihrer Normalen: ' +
     JSON.stringify({ rotatedFrame, rotatedExtent, extrusionMM: rotatedExtrusion.extrusionMM }));
 
-  // Undo/Redo wird anhand derselben stabilen Objekt-ID und der Metadaten geprüft.
+  // Undo/Redo prüft Objektanzahl und Skizzen-Metadaten. restoreState erzeugt bewusst neue Three.js-UUIDs, daher ist die alte ID nach Redo nicht stabil.
   const countAfterRotatedExtrusion = await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length);
   assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
@@ -620,14 +620,16 @@ try {
   assert.equal(historyAfterCanvasFocus?.redoCount, 1,
     'Canvas-Fokus hat den Redo-Verlauf unerwartet geleert: ' + JSON.stringify(historyAfterCanvasFocus));
   await page.keyboard.press('Control+y');
-  await page.waitForFunction(id => window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId, { timeout: 8000 });
+  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count, countAfterRotatedExtrusion, { timeout: 8000 });
   const afterExtrusionRedo = await page.evaluate(() => ({
     model: window.__silmoModelingTestSnapshot(),
     sketch: window.__silmoSketchSnapshot?.()
   }));
   assert.equal(afterExtrusionRedo.model.objects.length, countAfterRotatedExtrusion,
     'Redo hat nicht genau einen Modellkörper wiederhergestellt');
-  assert.ok(afterExtrusionRedo.sketch, 'Redo hat die Skizzen-Metadaten des Körpers nicht wiederhergestellt');
+  assert.ok(afterExtrusionRedo.sketch, 'Redo hat keinen ausgewählten Skizzenkörper wiederhergestellt');
+  assert.ok(afterExtrusionRedo.model.objects.some(object => object.hasSketch),
+    'Redo hat die Skizzen-Metadaten im Modellzustand nicht wiederhergestellt');
   console.log('SILMO-ROTATED-FACE-UNDO-REDO', JSON.stringify({
     normal: rotatedFrame.normal, projectedExtentMM: rotatedExtent.extentMM,
     extrusionMM: rotatedExtrusion.extrusionMM, extrudedObjectId,
