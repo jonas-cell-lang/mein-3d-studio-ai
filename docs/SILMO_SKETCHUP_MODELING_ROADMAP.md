@@ -379,3 +379,17 @@ Als Nächstes wird ein gezielter Browser-Ende-zu-Ende-Test für längere Zeichen
 ### Nächster Umsetzungsschritt
 
 Die Zeichen-Inferenz-Zustandswechsel sind für die geprüften Fälle abgesichert. Als nächster grösserer Modellierschritt wird die vorhandene Flächen-Skizze mit dem Drücken/Ziehen-Workflow weiter geprüft und vervollständigt: zuerst die Grenzen der aktuell unterstützten planaren Mesh-Flächen klar abdecken, danach die Geometrieerzeugung, Ausrichtung und Undo/Redo-Integration in zusammenhängenden Browserabläufen testen. Native OCCT-B-Rep-Flächen und gekrümmte Flächen bleiben separat zu behandeln und dürfen nicht als bereits unterstützt dargestellt werden.
+
+
+### Drehwerkzeug: Winkelanzeige blockiert den Drehring nicht mehr – 3. Dezember 2026
+
+- Die Browserdiagnose zeigte, dass das Winkel-Eingabefeld `rotationAngleLabel` über dem berechneten Ringpunkt lag und den Pointer-Klick abfing.
+- Die Positionierung der Anzeige wurde geändert: Sie wird neben dem Drehzentrum ausserhalb des Ringbereichs platziert; bei wenig Platz wird die alternative Seite verwendet.
+- **Verifiziert:** Code-Prüfungen erfolgreich (Workflow 47169294581). Vollständiger Browser-Workflow erfolgreich (Workflow 47169294615): isolierte SketchUp-Modellierinteraktionen, Chromium und Safari-kompatibles WebKit bestanden.
+- Das Testprotokoll bestätigt ausdrücklich den Moduswechsel und den Drehring im Ende-zu-Ende-Modellierablauf. Zusätzlich blieben die geprüften Modellierwerkzeuge, Undo/Redo und Geometrie-Roundtrip erfolgreich.
+- Die Prüfung bestätigt den getesteten Ablauf und die verwendete Bildschirmgrösse; sie ist keine persönliche UI-Abnahme für alle Fenstergrössen.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Flächen-Skizze mit dem Drücken/Ziehen-Workflow systematisch geprüft und vervollständigt. Zuerst werden die Grenzen der aktuell unterstützten planaren Mesh-Flächen abgedeckt, danach Geometrieerzeugung, Ausrichtung und Undo/Redo in zusammenhängenden Browserabläufen. Native OCCT-B-Rep-Flächen und gekrümmte Flächen bleiben getrennt zu behandeln und dürfen nicht als bereits allgemein unterstützt gelten.
