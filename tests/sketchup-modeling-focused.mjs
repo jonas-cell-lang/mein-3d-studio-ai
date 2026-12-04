@@ -38,6 +38,32 @@ try {
     };
   });
   assert.equal(layoutRuntime.available, true, '3D-Objektanordnung wurde nicht in die Browser-App geladen');
+  const groupTransformRuntime = await page.evaluate(() => {
+    const api = window.SILMOObjectTransform;
+    if (!api) return { available: false };
+    const parent = new THREE.Group();
+    parent.rotation.z = Math.PI / 2;
+    parent.scale.set(2, 3, 1);
+    const a = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+    parent.add(a, b);
+    a.position.set(1, 0, 0); b.position.set(3, 1, 0);
+    parent.updateMatrixWorld(true);
+    const beforeA = a.getWorldPosition(new THREE.Vector3());
+    const beforeB = b.getWorldPosition(new THREE.Vector3());
+    const center = api.getWorldSelectionCenter([a, b], THREE);
+    api.rotateAroundWorldCenter([a, b], 'z', Math.PI / 2, THREE);
+    const afterA = a.getWorldPosition(new THREE.Vector3());
+    const afterB = b.getWorldPosition(new THREE.Vector3());
+    const expectedA = beforeA.clone().sub(center).applyAxisAngle(new THREE.Vector3(0,0,1), Math.PI/2).add(center);
+    const expectedB = beforeB.clone().sub(center).applyAxisAngle(new THREE.Vector3(0,0,1), Math.PI/2).add(center);
+    return { available: true, center: center.toArray(),
+      errorA: afterA.distanceTo(expectedA), errorB: afterB.distanceTo(expectedB) };
+  });
+  assert.equal(groupTransformRuntime.available, true, 'Gruppentransformations-Engine fehlt');
+  assert.ok(groupTransformRuntime.errorA < 1e-7 && groupTransformRuntime.errorB < 1e-7,
+    'Gruppendrehung in Weltkoordinaten ist fehlerhaft: ' + JSON.stringify(groupTransformRuntime));
+
   assert.deepEqual(layoutRuntime.align, [0, -11, -18], 'Browser-Ausrichtung berechnet falsche Mittelpunkt-Verschiebungen');
   assert.deepEqual(layoutRuntime.distribute, [0, -2, 0], 'Browser-Verteilung berechnet keine gleichmässigen Lücken');
   assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -6], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
