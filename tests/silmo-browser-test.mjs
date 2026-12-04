@@ -762,8 +762,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
-  assert.ok(pushPullPoints && Number.isFinite(pushPullPoints.start.x) &&
-    Number.isFinite(pushPullPoints.end.x) && pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1 &&
+  assert.ok(pushPullPoints && pushPullPoints.start &&
+    Number.isFinite(pushPullPoints.start.x) && Number.isFinite(pushPullPoints.start.y) &&
+    pushPullPoints.end && Number.isFinite(pushPullPoints.end.x) &&
+    pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1 &&
     pushPullPoints.normalViewDot < -0.05 && pushPullPoints.visibleCandidateCount >= 1,
     'Für keine sichtbare, nach aussen gerichtete native Fläche konnte ein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
   assert.equal(await page.locator('#occtFaceList').inputValue(), String(pushPullPoints.faceIndex),
