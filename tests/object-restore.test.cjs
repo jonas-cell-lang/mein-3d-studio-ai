@@ -103,3 +103,18 @@ test('Fehler beim Kopieren von userData gibt alle geklonten Ressourcen frei', ()
     material.dispose();
   }
 });
+
+test('gemeinsam referenzierte Materialien bleiben nach Undo/Redo gemeinsam', () => {
+  const sharedMaterial = new THREE.MeshStandardMaterial({ color: 0x336699 });
+  const snapshot = makeSnapshot([sharedMaterial, sharedMaterial]);
+  const restored = objectRestore.restore(snapshot, THREE);
+  try {
+    assert.equal(restored.material[0], restored.material[1]);
+    assert.notEqual(restored.material[0], sharedMaterial);
+  } finally {
+    restored.geometry.dispose();
+    restored.material[0].dispose();
+    snapshot.geometry.dispose();
+    sharedMaterial.dispose();
+  }
+});
