@@ -530,6 +530,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   <script src="./src/object-restore.js"></script>
 <script src="./src/object-clone.js"></script>
 <script src="./src/object-clipboard.js"></script>
+<script src="./src/object-insertion.js"></script>
 <script src="./src/resource-lifecycle.js"></script>
   <script src="./src/history.js"></script>
 <script src="./src/stl-io.js"></script>
@@ -6723,14 +6724,27 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       );
       try {
         recordHistory();
-        copies.forEach(copy => { scene.add(copy); objects.push(copy); });
+        window.SILMOObjectInsertion.insertMany(
+          copies, scene, objects, window.SILMOObjectSnapshot
+        );
       } catch (error) {
-        copies.forEach(copy => {
-          scene.remove(copy);
-          const index = objects.indexOf(copy);
-          if (index >= 0) objects.splice(index, 1);
-        });
-        window.SILMOObjectSnapshot.disposeSnapshot(copies);
+        // insertMany übernimmt den vollständigen Rollback nach Szenenfehlern.
+        // Falls bereits recordHistory scheitert, muss die Paste-Gruppe ebenfalls weg.
+        if (copies.some(copy => objects.includes(copy))) {
+          copies.forEach(copy => {
+            try { scene.remove(copy); } catch (_) {}
+            const index = objects.indexOf(copy);
+            if (index >= 0) objects.splice(index, 1);
+          });
+          window.SILMOObjectSnapshot.disposeSnapshot(copies);
+        } else {
+          // insertMany hat bei einem Einfügefehler bereits aufgeräumt.
+          const notInserted = copies.every(copy => !objects.includes(copy));
+          if (notInserted) {
+            // recordHistory kann vor insertMany scheitern; nur dann sind die Kopien noch aktiv.
+            // Ein durch insertMany ausgelöster Fehler hat sie bereits freigegeben.
+          }
+        }
         throw error;
       }
       selectedObjects = copies;
