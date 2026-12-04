@@ -23,6 +23,28 @@
     });
   }
 
+  // Übersetzt eine gewünschte Weltverschiebung in die lokalen Koordinaten
+  // des Elternobjekts. So bleibt die Ausrichtung auch in transformierten Gruppen korrekt.
+  function applyWorldDelta(object, axis, delta, THREE) {
+    if (!object || !object.position || !THREE?.Vector3 || !AXES.has(axis) || !Number.isFinite(delta)) {
+      throw new Error('Ungültige Objektverschiebung.');
+    }
+    if (typeof object.updateMatrixWorld === 'function') object.updateMatrixWorld(true);
+    const worldOffset = new THREE.Vector3();
+    worldOffset[axis] = delta;
+    if (object.parent && typeof object.getWorldPosition === 'function' &&
+        typeof object.parent.worldToLocal === 'function') {
+      const worldStart = object.getWorldPosition(new THREE.Vector3());
+      const localStart = object.parent.worldToLocal(worldStart.clone());
+      const localEnd = object.parent.worldToLocal(worldStart.clone().add(worldOffset));
+      object.position.add(localEnd.sub(localStart));
+    } else {
+      object.position[axis] += delta;
+    }
+    if (typeof object.updateMatrixWorld === 'function') object.updateMatrixWorld(true);
+    return object;
+  }
+
   function calculateDeltas(bounds, options = {}) {
     const axis = options.axis;
     const operation = options.operation;
@@ -80,5 +102,5 @@
     return deltas;
   }
 
-  return Object.freeze({ calculateDeltas });
+  return Object.freeze({ calculateDeltas, applyWorldDelta });
 });
