@@ -112,6 +112,27 @@ test("OCCT client imports and exports STEP text through the worker", async () =>
   await client.dispose();
 });
 
+test("OCCT client validates box dimensions before starting the worker", async () => {
+  let workerCount = 0;
+  const client = createClient({
+    WorkerClass: class extends FakeWorker {
+      constructor(url, options) { super(url, options); workerCount += 1; }
+    }
+  });
+  for (const dimensions of [
+    [0, 10, 10], [10, -1, 10], [10, 10, 0],
+    [0.009, 10, 10], [10, 2000.01, 10],
+    [NaN, 10, 10], [10, Infinity, 10]
+  ]) {
+    await assert.rejects(client.createBox(...dimensions), /Würfelbreite, -tiefe und -höhe/);
+  }
+  assert.equal(workerCount, 0, "Ungültige Box-Abmessungen dürfen keinen Worker starten");
+  const valid = await client.createBox(0.01, 2000, 25);
+  assert.equal(valid.shapeId, 7);
+  assert.equal(workerCount, 1);
+  await client.dispose();
+});
+
 test("OCCT client creates analytic tori and rejects invalid radii", async () => {
   let worker;
   const client = createClient({ WorkerClass: class extends FakeWorker { constructor(url, options) { super(url, options); worker = this; } } });
