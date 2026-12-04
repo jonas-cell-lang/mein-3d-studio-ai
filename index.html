@@ -2514,7 +2514,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       // Die berechneten Deltas beziehen sich auf Weltachsen. Bei einem
       // rotierten/skalierten Parent muss die Verschiebung zurück in dessen
       // lokalen Koordinatenraum umgerechnet werden.
-      window.SILMOObjectLayout.applyWorldDelta(obj, axis, delta, THREE);
+      window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, axis, delta, THREE);
       notifyPositionChanged(obj);
     });
     updateObjects();
@@ -2696,7 +2696,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
     obj.updateMatrixWorld(true);
     const afterBounds = new THREE.Box3().setFromObject(obj);
-    window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', oldBottom - afterBounds.min.z, THREE);
+    window.SILMOObjectTransform.preserveWorldMinimumAfterTransform(obj, 'z', oldBottom, THREE);
     obj.updateMatrixWorld(true);
     updateMoveGizmo();
     showProperties();
@@ -2732,7 +2732,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     obj.updateMatrixWorld(true);
     const afterBounds = new THREE.Box3().setFromObject(obj);
-    window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', oldBottom - afterBounds.min.z, THREE);
+    window.SILMOObjectTransform.preserveWorldMinimumAfterTransform(obj, 'z', oldBottom, THREE);
     updateMoveGizmo();
     showProperties();
     status.textContent = 'Skalierung angepasst.';
@@ -3307,11 +3307,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     // Einen gemeinsamen Undo-Schritt für alle ausgewählten Objekte anlegen.
     recordHistory();
     targets.forEach(obj => {
-      obj.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(obj);
-      // Die Absenkung erfolgt entlang der echten Welt-Z-Achse. Das bleibt
-      // auch bei gedrehten oder skalierten übergeordneten Gruppen korrekt.
-      window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', -bounds.min.z, THREE);
+      // Gemeinsame Transformationsroutine ermittelt die Weltgrenzen und setzt
+      // die Unterseite auch in verschachtelten/transformierten Gruppen auf Z=0.
+      window.SILMOObjectTransform.placeObjectOnWorldPlane(obj, 'z', 0, THREE);
+      notifyPositionChanged(obj);
     });
     showProperties();
     updateMoveGizmo();
