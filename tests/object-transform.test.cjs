@@ -95,8 +95,8 @@ test('multi-selection scaling normalizes nested parent-child selections', () => 
   const childScale = child.scale.clone();
   api.scaleSelectionAroundWorldCenter([parent, child, sibling], 2, THREE);
   const expectedParent = parent.getWorldPosition(new THREE.Vector3());
-  assert.ok(expectedParent.distanceTo(pivot.clone().add(
-    new THREE.Vector3(0, 0, 0).sub(pivot).multiplyScalar(2))) < 1e-8);
+  assert.ok(expectedParent.distanceTo(pivot) < 1e-8,
+    'Der Ursprung des ausgewählten Elternobjekts muss im Skalierungsschwerpunkt bleiben');
   const expectedChild = pivot.clone().add(beforeChild.sub(pivot).multiplyScalar(2));
   const expectedSibling = pivot.clone().add(beforeSibling.sub(pivot).multiplyScalar(2));
   assert.ok(child.getWorldPosition(new THREE.Vector3()).distanceTo(expectedChild) < 1e-8);
