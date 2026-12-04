@@ -19,7 +19,7 @@ test('Einfügefehler gibt gemeinsam verwendete Ressourcen genau einmal frei', ()
   const restoreApi = { restoreMany() { return copies; } };
 
   assert.throws(
-    () => clipboard.paste([{ placeholder: true }], {}, restoreApi, 0.3),
+    () => clipboard.paste([{ placeholder: true }, { placeholder: true }], {}, restoreApi, 0.3),
     /simulierter Transformationsfehler/
   );
   assert.equal(geometryDisposals, 1);
@@ -57,7 +57,7 @@ test('Paste-Rollback versucht alle Ressourcen auch nach einem Dispose-Fehler fre
   copies[0].position = brokenPosition;
 
   assert.throws(
-    () => clipboard.paste([{ placeholder: true }], {}, restoreApi, 0.3),
+    () => clipboard.paste([{ placeholder: true }, { placeholder: true }, { placeholder: true }], {}, restoreApi, 0.3),
     /Transformationsfehler/
   );
   assert.equal(secondGeometryDisposals, 1, 'gemeinsame Geometrie wird nur einmal freigegeben');
