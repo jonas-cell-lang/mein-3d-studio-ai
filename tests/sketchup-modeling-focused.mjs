@@ -1110,13 +1110,13 @@ try {
   // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
   const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
   await page.locator('#addCube').click();
-  // Die Objektliste befindet sich im Bearbeiten-Bereich. Nach dem Anlegen
-  // zurückwechseln, bevor sichtbare Zeilen gezählt und ausgewählt werden.
-  await page.locator('.tool-tab[data-tab="edit"]').click();
+  // Die Objektliste liegt im Modellieren-Bereich. Dort bleiben wir,
+  // damit die Einträge sichtbar und für die Mehrfachauswahl anklickbar sind.
   // Ein vorheriger Viewport-Maximierungsschritt darf die Liste nicht verstecken.
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
   }
+  await page.locator('.tool-tab[data-tab="create"]').click();
   const objectListDiagnostic = await page.evaluate(() => {
     const list = document.querySelector('#objects');
     const panel = document.querySelector('.left-panel');
