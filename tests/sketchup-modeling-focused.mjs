@@ -545,6 +545,27 @@ try {
     faceFrame.u[0] * faceFrame.v[1] - faceFrame.u[1] * faceFrame.v[0]
   ], faceFrame.normal);
   assert.ok(handedness > 1 - 1e-5, 'Flächenrahmen ist nicht rechtshändig: ' + JSON.stringify({ faceFrame, handedness }));
+  // Flächenfang darf nur echte, nahezu koplanare Modellpunkte übernehmen.
+  const planeMembership = await page.evaluate(() => {
+    const frame = window.__silmoFaceSketchFrameSnapshot();
+    const add = (a, b, scale) => a.map((value, index) => value + b[index] * scale);
+    const onPlane = add(frame.origin, frame.u, window.SILMOUnits.mmToWorldUnits(12));
+    const offPlane = add(onPlane, frame.normal, window.SILMOUnits.mmToWorldUnits(2));
+    const localFarPoint = window.__silmoSketchClampPointForTest(
+      window.SILMOUnits.mmToWorldUnits(500), window.SILMOUnits.mmToWorldUnits(-500), 0
+    );
+    return {
+      onPlane: window.__silmoFacePlaneMembershipForTest(onPlane),
+      offPlane: window.__silmoFacePlaneMembershipForTest(offPlane),
+      localFarPoint,
+      expected: window.SILMOUnits.mmToWorldUnits(500)
+    };
+  });
+  assert.equal(planeMembership.onPlane, true, 'Ein Punkt auf der ausgewählten Modellfläche wurde als ausserhalb erkannt');
+  assert.equal(planeMembership.offPlane, false, 'Ein Punkt 2 mm neben der Modellfläche wurde fälschlich als Fangziel akzeptiert');
+  assert.ok(Math.abs(planeMembership.localFarPoint.x - planeMembership.expected) < 1e-8 &&
+    Math.abs(planeMembership.localFarPoint.y + planeMembership.expected) < 1e-8,
+    'Lokale Flächenkoordinaten wurden fälschlich an den Druckplattenrändern abgeschnitten: ' + JSON.stringify(planeMembership));
   const quaternionAxis = await page.evaluate(() => {
     const q = new THREE.Quaternion(...window.__silmoFaceSketchFrameSnapshot().quaternion);
     return new THREE.Vector3(0, 0, 1).applyQuaternion(q).toArray();
