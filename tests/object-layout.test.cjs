@@ -101,7 +101,7 @@ test('weist fehlende, nicht endliche oder vertauschte Grenzen zurück', () => {
   assert.throws(() => calculateDeltas([box(0, 1)], { axis: 'x', operation: 'distribute' }), /zwei/);
   assert.throws(() => calculateDeltas([box(0, 1), { min: {}, max: {} }], { axis: 'x', operation: 'distribute' }), /grenzen/i);
   assert.throws(() => calculateDeltas([box(0, 1), box(4, 3)], { axis: 'x', operation: 'distribute' }), /grenzen/i);
-  assert.throws(() => calculateDeltas([box(0, 1), box(2, Infinity)], { axis: 'x', operation: 'distribute' }), /Grenzen/);
+  assert.throws(() => calculateDeltas([box(0, 1), box(2, Infinity)], { axis: 'x', operation: 'distribute' }), /grenzen/i);
 });
 
 test('weist negative und nicht endliche feste Abstände zurück', () => {
