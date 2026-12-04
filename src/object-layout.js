@@ -68,8 +68,8 @@
     }
 
     const gap = Number(options.gap);
-    if (!Number.isFinite(gap) || gap < 0 || gap > 100000) {
-      throw new Error('Der Abstand muss zwischen 0 und 100000 mm liegen.');
+    if (!Number.isFinite(gap) || gap < 0) {
+      throw new Error('Der Abstand muss eine nicht negative, endliche Zahl sein.');
     }
     let cursor = ordered[0].max;
     ordered.slice(1).forEach(item => {
