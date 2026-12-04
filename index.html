@@ -3309,9 +3309,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     targets.forEach(obj => {
       obj.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(obj);
-      // Jede Unterseite einzeln auf Z=0 setzen, damit alle auf der Platte stehen.
-      obj.position.z -= bounds.min.z;
-      obj.updateMatrixWorld(true);
+      // Die Absenkung erfolgt entlang der echten Welt-Z-Achse. Das bleibt
+      // auch bei gedrehten oder skalierten übergeordneten Gruppen korrekt.
+      window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', -bounds.min.z, THREE);
     });
     showProperties();
     updateMoveGizmo();
