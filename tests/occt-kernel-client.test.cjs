@@ -497,7 +497,7 @@ test("OCCT client rejects invalid boolean inputs before starting the worker", as
   await assert.rejects(client.booleanOperation("unknown", [1, 2]), /Unbekannte OCCT-Boolean-Operation/);
   await assert.rejects(client.booleanOperation("cut", [1, 1]), /zwei verschiedene Körperkennungen/);
   await assert.rejects(client.booleanOperation("cut", [1, 2], [[0, 0], [0, 0, 0]]),
-    /genau zwei gültige Körpertransformationen/);
+    /gültige, nicht entartete 3×4-Matrizen/);
   await assert.rejects(client.booleanOperation("cut", [1, 2], [
     [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
     [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
