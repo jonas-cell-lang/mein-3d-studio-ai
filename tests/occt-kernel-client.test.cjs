@@ -487,6 +487,32 @@ test("OCCT client validates and forwards fuse, cut and common operations", async
 });
 
 
+test("OCCT client rejects invalid boolean inputs before starting the worker", async () => {
+  let workerCount = 0;
+  const client = createClient({
+    WorkerClass: class extends FakeWorker {
+      constructor(url, options) { super(url, options); workerCount += 1; }
+    }
+  });
+  await assert.rejects(client.booleanOperation("unknown", [1, 2]), /Unbekannte OCCT-Boolean-Operation/);
+  await assert.rejects(client.booleanOperation("cut", [1, 1]), /zwei verschiedene Körperkennungen/);
+  await assert.rejects(client.booleanOperation("cut", [1, 2], [[0, 0], [0, 0, 0]]),
+    /genau zwei gültige Körpertransformationen/);
+  await assert.rejects(client.booleanOperation("cut", [1, 2], [
+    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+  ]), /gültige, nicht entartete 3×4-Matrizen/);
+  await assert.rejects(client.booleanOperation("cut", [1, 2], [
+    [1, 0, 0, 200001, 0, 1, 0, 0, 0, 0, 1, 0],
+    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+  ]), /gültige, nicht entartete 3×4-Matrizen/);
+  assert.equal(workerCount, 0, "Ungültige Boolean-Daten dürfen keinen Worker starten");
+  const valid = await client.booleanOperation("common", [1, 2]);
+  assert.equal(valid.operation, "common");
+  assert.equal(workerCount, 1);
+  await client.dispose();
+});
+
 test("OCCT client discards a crashed worker and can initialize a replacement", async () => {
   const workers = [];
   class CrashOnceWorker extends FakeWorker {
