@@ -2991,6 +2991,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForSelectedSketchOcct();
   const snappedSnapshot = await page.evaluate(() => window.__silmoSketchSnapshot());
   assert.equal(snappedSnapshot.type, 'rectangle', 'Rasterfang-Test hat kein Rechteck erstellt');
+  console.log('SILMO_GRID_SNAP_DIAGNOSTIC', JSON.stringify({ snapshot: snappedSnapshot, draft: await page.evaluate(() => window.__silmoSketchDraftPointsSnapshot()), start: await page.evaluate(() => window.__silmoSketchStartSnapshot()), status: await page.locator('#sketchStatus').textContent() }));
   assert.ok(Math.abs(snappedSnapshot.widthMM / 5 - Math.round(snappedSnapshot.widthMM / 5)) < 0.001, 'Rechteckbreite liegt nicht auf dem 5-mm-Raster');
   assert.ok(Math.abs(snappedSnapshot.depthMM / 5 - Math.round(snappedSnapshot.depthMM / 5)) < 0.001, 'Rechtecktiefe liegt nicht auf dem 5-mm-Raster');
   await page.locator('#sketchSnapEnabled').uncheck();
