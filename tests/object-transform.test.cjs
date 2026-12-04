@@ -95,3 +95,17 @@ test('preserves world bottom after arbitrary geometry scaling in a transformed p
   assert.ok(Math.abs(bounds.min.z - previousBottom) < 1e-8,
     'Skalierung hat die Welt-Unterkante verschoben');
 });
+
+test('sets absolute world position without drifting under transformed parents', () => {
+  const parent = new THREE.Group();
+  parent.position.set(11, -5, 2);
+  parent.rotation.set(0.4, -0.2, Math.PI / 3);
+  parent.scale.set(2, 3, 4);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(3, -2, 1);
+  parent.updateMatrixWorld(true);
+  const target = new THREE.Vector3(-8, 12, 5.5);
+  require('../src/object-transform.js').setObjectWorldPosition(object, target, THREE);
+  assert.ok(object.getWorldPosition(new THREE.Vector3()).distanceTo(target) < 1e-8);
+});
