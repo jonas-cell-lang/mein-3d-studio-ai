@@ -8,8 +8,56 @@
   }
 
   function serializeGeometry(geometry) {
+    if (!geometry || !geometry.attributes || typeof geometry.attributes !== 'object') {
+      throw new Error('Geometrie kann nicht serialisiert werden.');
+    }
+    const entries = Object.entries(geometry.attributes);
+    const allowedArrays = new Set([
+      'Float32Array', 'Float64Array', 'Uint8Array', 'Uint16Array',
+      'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array'
+    ]);
+    let totalValues = 0;
+    let positionCount = 0;
+    for (const [name, attribute] of entries) {
+      const array = attribute?.array;
+      if (!/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(name) ||
+          !array || !allowedArrays.has(array.constructor?.name) ||
+          !Number.isInteger(attribute.itemSize) || attribute.itemSize < 1 ||
+          attribute.itemSize > 4 || array.length === 0 ||
+          array.length % attribute.itemSize !== 0) {
+        throw new Error('Ungültiges Geometrieattribut für den Projektexport.');
+      }
+      totalValues += array.length;
+      if (totalValues > 1500000) {
+        throw new Error('Das Modell ist zu komplex für den sicheren Projektexport.');
+      }
+      if (Array.from(array).some(value => !Number.isFinite(value) || Math.abs(value) > 1e7)) {
+        throw new Error('Geometrie enthält ungültige oder zu grosse Zahlenwerte.');
+      }
+      const count = array.length / attribute.itemSize;
+      if (name === 'position') {
+        if (attribute.itemSize !== 3 || count < 3) {
+          throw new Error('Positionsdaten benötigen mindestens drei 3D-Punkte.');
+        }
+        positionCount = count;
+      }
+    }
+    if (!positionCount || entries.some(([, attribute]) => attribute.array.length / attribute.itemSize !== positionCount)) {
+      throw new Error('Geometrieattribute fehlen oder haben unterschiedliche Punktanzahlen.');
+    }
+    if (geometry.index) {
+      const indexArray = geometry.index.array;
+      if (!indexArray || !['Uint8Array', 'Uint16Array', 'Uint32Array'].includes(indexArray.constructor?.name) ||
+          indexArray.length < 3 || indexArray.length > 4500000 || indexArray.length % 3 !== 0 ||
+          Array.from(indexArray).some(value => !Number.isInteger(value) || value < 0 || value >= positionCount)) {
+        throw new Error('Geometrie enthält ungültige oder zu viele Indizes.');
+      }
+    } else if (positionCount % 3 !== 0) {
+      throw new Error('Nicht-indizierte Geometrie enthält keine vollständigen Dreiecke.');
+    }
+
     const attributes = {};
-    Object.entries(geometry.attributes).forEach(([name, attribute]) => {
+    entries.forEach(([name, attribute]) => {
       attributes[name] = {
         arrayType: attribute.array.constructor.name,
         array: Array.from(attribute.array),
