@@ -383,3 +383,48 @@ test('rejects malformed reference segments, axes and angular tolerances', () => 
   assert.equal(inferPointToSegmentDirection([0,0,0], [1,0,0],
     [{ start: [0,0,0], end: [0,1,0] }], [1,0,0], [0,1,0], 90), null);
 });
+
+test('creates a right-handed orthonormal plane frame for an arbitrary face normal', () => {
+  const { createPlaneFrame } = require('../src/inference.js');
+  const frame = createPlaneFrame([4, -2, 7], [1, 2, 3]);
+  assert.ok(frame);
+  const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+  for (const axis of [frame.u, frame.v, frame.normal]) {
+    assert.ok(Math.abs(Math.hypot(...axis) - 1) < 1e-10);
+  }
+  assert.ok(Math.abs(dot(frame.u, frame.v)) < 1e-10);
+  assert.ok(Math.abs(dot(frame.u, frame.normal)) < 1e-10);
+  assert.ok(Math.abs(dot(frame.v, frame.normal)) < 1e-10);
+  const cross = [
+    frame.u[1] * frame.v[2] - frame.u[2] * frame.v[1],
+    frame.u[2] * frame.v[0] - frame.u[0] * frame.v[2],
+    frame.u[0] * frame.v[1] - frame.u[1] * frame.v[0]
+  ];
+  assert.ok(dot(cross, frame.normal) > 1 - 1e-10);
+});
+
+test('projects and reconstructs points on tilted face planes without losing normal offset', () => {
+  const { createPlaneFrame, projectPointToPlane, liftPlanePoint } = require('../src/inference.js');
+  const frame = createPlaneFrame([12, -5, 3], [2, -1, 4], [1, 1, 0]);
+  const original = [19.25, 8.5, -2.75];
+  const projected = projectPointToPlane(original, frame);
+  assert.ok(projected);
+  const reconstructed = liftPlanePoint(projected.uv, frame, projected.distance);
+  reconstructed.forEach((value, index) =>
+    assert.ok(Math.abs(value - original[index]) < 1e-9));
+  const onPlane = liftPlanePoint(projected.uv, frame);
+  assert.ok(Math.abs(projectPointToPlane(onPlane, frame).distance) < 1e-9);
+});
+
+test('rejects degenerate plane frames and malformed projection inputs', () => {
+  const { createPlaneFrame, projectPointToPlane, liftPlanePoint } = require('../src/inference.js');
+  assert.equal(createPlaneFrame([0, 0, 0], [0, 0, 0]), null);
+  assert.equal(createPlaneFrame([0, 0, 0], [0, 0, 1], [0, 0, 2]), null);
+  assert.equal(createPlaneFrame([0, 0, 0], [0, 0, 1], [NaN, 0, 0]), null);
+  const frame = createPlaneFrame([0, 0, 0], [0, 0, 1]);
+  assert.equal(projectPointToPlane([1, 2], frame), null);
+  assert.equal(projectPointToPlane([1, 2, 3], null), null);
+  assert.equal(liftPlanePoint([1], frame), null);
+  assert.equal(liftPlanePoint([1, 2], frame, Infinity), null);
+});
+
