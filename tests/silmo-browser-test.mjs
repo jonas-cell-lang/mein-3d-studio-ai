@@ -222,6 +222,60 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     try { await window.__silmoOcctClient.getVolume(shapeId); return false; }
     catch { return true; }
   }, occtExtrusion.shapeId), true, 'Freigegebener OCCT-Körper blieb weiterhin abfragbar');
+
+  // Geneigte OCCT-Flächenebenen mit Innenkontur: mehrere freie Orientierungen
+  // müssen dieselbe Materialfläche und Extrusionshöhe wie die XY-Referenz behalten.
+  const orientedOcctHoleResults = await page.evaluate(async () => {
+    const loops = [
+      [[0, 0], [10, 0], [10, 10], [0, 10]],
+      [[3, 3], [3, 7], [7, 7], [7, 3]]
+    ];
+    const angles = [[0.17, 0.41, -0.29], [-0.52, 0.23, 0.61], [0.83, -0.34, 0.12]];
+    const results = [];
+    for (const anglesXYZ of angles) {
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(...anglesXYZ, 'XYZ'));
+      const rotate = values => new THREE.Vector3(...values).applyQuaternion(quaternion).toArray();
+      const planeFrame = {
+        u: rotate([1, 0, 0]),
+        v: rotate([0, 1, 0]),
+        normal: rotate([0, 0, 1])
+      };
+      const result = await window.__silmoOcctClient.createExtrusion(loops, 3, planeFrame);
+      try {
+        const workerVolumeMM3 = await window.__silmoOcctClient.getVolume(result.shapeId);
+        const positions = result.mesh.positions;
+        let minAlongNormal = Infinity, maxAlongNormal = -Infinity;
+        for (let i = 0; i < positions.length; i += 3) {
+          const projection = positions[i] * planeFrame.normal[0] +
+            positions[i + 1] * planeFrame.normal[1] +
+            positions[i + 2] * planeFrame.normal[2];
+          minAlongNormal = Math.min(minAlongNormal, projection);
+          maxAlongNormal = Math.max(maxAlongNormal, projection);
+        }
+        results.push({
+          shapeType: result.shapeType,
+          volumeMM3: result.volumeMM3,
+          workerVolumeMM3,
+          triangleCount: result.mesh.triangleCount,
+          extentAlongNormal: maxAlongNormal - minAlongNormal
+        });
+      } finally {
+        await window.__silmoOcctClient.releaseShape(result.shapeId);
+      }
+    }
+    return results;
+  });
+  assert.equal(orientedOcctHoleResults.length, 3, 'Nicht alle frei gedrehten OCCT-Flächenebenen wurden geprüft');
+  for (const [index, result] of orientedOcctHoleResults.entries()) {
+    assert.equal(result.shapeType, 'solid', 'Geneigte OCCT-Innenkontur erzeugte keinen Solid, Fall ' + index);
+    assert.ok(Math.abs(result.volumeMM3 - 252) < 1e-6,
+      'Geneigte OCCT-Innenkontur hat falsches Volumen, Fall ' + index + ': ' + JSON.stringify(result));
+    assert.ok(Math.abs(result.workerVolumeMM3 - 252) < 1e-6,
+      'OCCT-Worker speichert geneigte Innenkontur mit falschem Volumen, Fall ' + index);
+    assert.ok(result.triangleCount > 0, 'Geneigte OCCT-Innenkontur besitzt kein Darstellungsnetz, Fall ' + index);
+    assert.ok(Math.abs(result.extentAlongNormal - 3) < 1e-5,
+      'Geneigte OCCT-Extrusion folgt nicht der vorgegebenen Normalen, Fall ' + index + ': ' + JSON.stringify(result));
+  }
   const booleanResults = await page.evaluate(async () => {
     const first = await window.__silmoOcctClient.createBox(20, 20, 20);
     const second = await window.__silmoOcctClient.createBox(10, 20, 20);
