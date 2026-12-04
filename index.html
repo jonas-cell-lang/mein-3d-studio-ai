@@ -2187,9 +2187,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const restoredObjects = [];
     let committed = false;
     try {
-      state.forEach(item => {
-        restoredObjects.push(window.SILMOObjectRestore.restore(item, THREE));
-      });
+      restoredObjects.push(...window.SILMOObjectRestore.restoreMany(state, THREE));
 
       // Wiederhergestellte Three.js-Snapshots besitzen zunächst keine Worker-Handles.
       restoredObjects.forEach(obj => {
