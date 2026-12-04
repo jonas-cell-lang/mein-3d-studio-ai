@@ -2249,9 +2249,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       }));
     } catch (error) {
       if (!committed) {
+        const pendingRestoredObjects = restoredObjects.slice();
         restoredObjects.forEach(obj => {
-          obj.geometry.dispose();
-          (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(material => material.dispose());
+          const pendingIndex = pendingRestoredObjects.indexOf(obj);
+          if (pendingIndex >= 0) pendingRestoredObjects.splice(pendingIndex, 1);
+          window.SILMOResourceLifecycle.disposeIfUnused(obj, pendingRestoredObjects);
         });
       }
       throw error;
