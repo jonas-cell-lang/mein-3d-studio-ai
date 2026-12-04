@@ -511,6 +511,30 @@ async function execute(method, args) {
         throw new Error("Die Richtung der ausgewählten Fläche konnte nicht zuverlässig bestimmt werden.");
       }
       for (let i = 0; i < 3; i++) normal[i] /= normalLength;
+      // The winding of a tessellated face is not guaranteed to point outwards
+      // for every TopoDS face. Orient the push/pull direction away from the
+      // solid's native bounding-box center before interpreting +/- distance.
+      const bounds = kernel.getBoundingBox(shape, { precise: true, useTriangulation: false });
+      const solidCenter = [
+        (bounds.xmin + bounds.xmax) / 2,
+        (bounds.ymin + bounds.ymax) / 2,
+        (bounds.zmin + bounds.zmax) / 2
+      ];
+      const faceCenter = [0, 0, 0];
+      const vertexCount = faceMesh.positions.length / 3;
+      for (let vertex = 0; vertex < vertexCount; vertex++) {
+        faceCenter[0] += faceMesh.positions[vertex * 3] / vertexCount;
+        faceCenter[1] += faceMesh.positions[vertex * 3 + 1] / vertexCount;
+        faceCenter[2] += faceMesh.positions[vertex * 3 + 2] / vertexCount;
+      }
+      const outwardDot =
+        normal[0] * (faceCenter[0] - solidCenter[0]) +
+        normal[1] * (faceCenter[1] - solidCenter[1]) +
+        normal[2] * (faceCenter[2] - solidCenter[2]);
+      if (!Number.isFinite(outwardDot) || Math.abs(outwardDot) < 1e-9) {
+        throw new Error("Die äussere Richtung der ausgewählten OCCT-Fläche konnte nicht eindeutig bestimmt werden.");
+      }
+      if (outwardDot < 0) for (let axis = 0; axis < 3; axis++) normal[axis] *= -1;
       const signedDistance = distanceMM;
       const direction = Math.sign(signedDistance);
       const distance = Math.abs(signedDistance);
