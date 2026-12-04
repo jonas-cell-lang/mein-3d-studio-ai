@@ -63,3 +63,42 @@ test('Paste-Rollback versucht alle Ressourcen auch nach einem Dispose-Fehler fre
   assert.equal(secondGeometryDisposals, 1, 'gemeinsame Geometrie wird nur einmal freigegeben');
   assert.equal(materialDisposals, 1, 'gemeinsames Material wird nur einmal freigegeben');
 });
+
+
+test('Unvollständige Paste-Ergebnisse werden vor dem Einfügen abgewiesen und bereinigt', () => {
+  let geometryDisposals = 0;
+  let materialDisposals = 0;
+  const geometry = { dispose() { geometryDisposals += 1; } };
+  const material = { dispose() { materialDisposals += 1; } };
+  const restoreApi = {
+    restoreMany() {
+      return [{ geometry, material, position: { x: 0 }, userData: {} }];
+    }
+  };
+
+  assert.throws(
+    () => clipboard.paste([{ id: 1 }, { id: 2 }], {}, restoreApi, 0.3),
+    /keine vollständige Objektgruppe/
+  );
+  assert.equal(geometryDisposals, 1);
+  assert.equal(materialDisposals, 1);
+});
+
+test('Objekt ohne userData wird abgewiesen und seine Ressourcen werden freigegeben', () => {
+  let geometryDisposals = 0;
+  let materialDisposals = 0;
+  const geometry = { dispose() { geometryDisposals += 1; } };
+  const material = { dispose() { materialDisposals += 1; } };
+  const restoreApi = {
+    restoreMany() {
+      return [{ geometry, material, position: { x: 0 }, userData: null }];
+    }
+  };
+
+  assert.throws(
+    () => clipboard.paste([{ id: 1 }], {}, restoreApi, 0.3),
+    /Objekt ist unvollständig/
+  );
+  assert.equal(geometryDisposals, 1);
+  assert.equal(materialDisposals, 1);
+});
