@@ -778,6 +778,7 @@ try {
   await page.keyboard.press('Control+z');
   await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
   const afterExtrusionUndo = await page.evaluate(() => window.__silmoModelingTestSnapshot());
+  console.log('SILMO-ROTATED-EXTRUSION-AFTER-UNDO', JSON.stringify({ model: afterExtrusionUndo, history: window.__silmoHistoryStatsForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.() }));
   assert.equal(afterExtrusionUndo.objects.some(object => object.id === extrudedObjectId), false,
     'Undo hat den neu extrudierten Körper nicht aus der Szene entfernt');
   assert.equal(afterExtrusionUndo.objects.length, countBeforeRotatedExtrusion,
