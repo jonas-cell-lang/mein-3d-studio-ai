@@ -769,7 +769,18 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.mouse.down();
   await page.mouse.move(pushPullPoints.end.x, pushPullPoints.end.y, { steps: 8 });
   await page.mouse.up();
-  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  try {
+    await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      status: document.querySelector('#status')?.textContent || '',
+      distanceMM: document.querySelector('#occtPushPullDistance')?.value || '',
+      selectedFace: window.__silmoOcctFaceOverlay?.selectedIndex ?? null,
+      dragActive: Boolean(window.__silmoOcctPushPullDragTestPoints),
+      lastPushPull: window.__silmoOcctLastPushPull || null
+    }));
+    throw new Error('Push/Pull-Ziehen lieferte keine Erfolgsmeldung: ' + JSON.stringify(diagnostic) + ' · ' + error.message);
+  }
   const dragPushPullResult = await page.evaluate(async () => ({
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
