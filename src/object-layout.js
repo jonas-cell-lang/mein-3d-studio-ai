@@ -45,6 +45,44 @@
     return object;
   }
 
+  // Spiegelt ein vollständiges Objekt um eine Ebene in Weltkoordinaten.
+  // Die lokale Transformation wird aus der reflektierten Weltmatrix rekonstruiert,
+  // damit gedrehte/skalierte Elternobjekte das Ergebnis nicht verfälschen.
+  function reflectObjectInWorldPlane(object, axis, worldCoordinate, THREE) {
+    if (!object || !object.position || !THREE?.Matrix4 || !THREE?.Vector3 ||
+        !AXES.has(axis) || !Number.isFinite(worldCoordinate)) {
+      throw new Error('Ungültige Spiegeltransformation.');
+    }
+    object.updateMatrixWorld(true);
+    const reflection = new THREE.Matrix4();
+    if (axis === 'x') reflection.set(
+      -1, 0, 0, 2 * worldCoordinate,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1
+    );
+    else if (axis === 'y') reflection.set(
+      1, 0, 0, 0,
+      0, -1, 0, 2 * worldCoordinate,
+      0, 0, 1, 0,
+      0, 0, 0, 1
+    );
+    else reflection.set(
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, -1, 2 * worldCoordinate,
+      0, 0, 0, 1
+    );
+    const reflectedWorld = reflection.multiply(object.matrixWorld.clone());
+    const localMatrix = object.parent
+      ? object.parent.matrixWorld.clone().invert().multiply(reflectedWorld)
+      : reflectedWorld;
+    localMatrix.decompose(object.position, object.quaternion, object.scale);
+    object.updateMatrix();
+    object.updateMatrixWorld(true);
+    return object;
+  }
+
   function calculateDeltas(bounds, options = {}) {
     const axis = options.axis;
     const operation = options.operation;
@@ -102,5 +140,5 @@
     return deltas;
   }
 
-  return Object.freeze({ calculateDeltas, applyWorldDelta });
+  return Object.freeze({ calculateDeltas, applyWorldDelta, reflectObjectInWorldPlane });
 });
