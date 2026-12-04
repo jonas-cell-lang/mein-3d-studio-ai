@@ -1067,15 +1067,33 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!overlay) return null;
       const source = overlay.sourceMesh;
       source.updateMatrixWorld(true);
-      // Orbit-/Kamerabewegungen können zwischen dem letzten Render und einer
-      // synchronen Testabfrage liegen. Vor Projektion und Raycasting müssen
-      // deshalb die Kamera-Weltmatrizen explizit aktuell sein.
+      // Die Browserprüfung darf nicht von der zufälligen Kameraposition aus
+      // vorherigen UI-Schritten abhängen. Den Testkörper anhand seiner echten
+      // Welt-Bounding-Box einrahmen und eine schräge Sicht auf mehrere Flächen
+      // herstellen, wie es auch ein Nutzer vor dem Modellieren tun würde.
+      const worldBounds = new THREE.Box3().setFromObject(source);
+      if (worldBounds.isEmpty()) return { diagnostic: 'empty-source-bounds' };
+      const bodyCenter = worldBounds.getCenter(new THREE.Vector3());
+      const bodyRadius = Math.max(worldBounds.getBoundingSphere(new THREE.Sphere()).radius, 0.05);
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { diagnostic: 'empty-canvas' };
+      camera.aspect = rect.width / rect.height;
+      camera.updateProjectionMatrix();
+      focus.copy(bodyCenter);
+      rx = targetRX = 0.62;
+      ry = targetRY = 0.72;
+      distance = targetDistance = Math.max(0.5,
+        bodyRadius / Math.sin(THREE.MathUtils.degToRad(camera.fov * 0.5)) * 1.35);
+      camera.position.set(
+        focus.x + distance * Math.sin(ry) * Math.cos(rx),
+        focus.y + distance * Math.cos(ry) * Math.cos(rx),
+        focus.z + distance * Math.sin(rx)
+      );
+      camera.up.set(0, 0, 1);
+      camera.lookAt(focus);
       camera.updateMatrixWorld(true);
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-      source.geometry.computeBoundingBox();
-      const bodyCenter = source.geometry.boundingBox.getCenter(new THREE.Vector3());
       const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
-      const rect = canvas.getBoundingClientRect();
       const project = value => {
         const point = value.project(camera);
         return { x: rect.left + (point.x + 1) * rect.width / 2,
