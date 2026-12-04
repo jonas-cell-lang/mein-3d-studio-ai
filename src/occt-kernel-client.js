@@ -267,6 +267,30 @@
         }
         return result;
       },
+      async pushPullFace(shapeId, faceIndex, distanceMM) {
+        if (!Number.isInteger(shapeId) || shapeId <= 0 ||
+            !Number.isInteger(faceIndex) || faceIndex < 0 ||
+            !Number.isFinite(distanceMM) || Math.abs(distanceMM) < 0.01 || Math.abs(distanceMM) > 2000) {
+          throw new Error("Push/Pull benötigt eine gültige Körperkennung, Flächennummer und einen Abstand von 0,01 bis 2000 mm.");
+        }
+        await initialize();
+        const result = await send("pushPullFace", { shapeId, faceIndex, distanceMM });
+        const mesh = result?.mesh;
+        if (!Number.isInteger(result?.shapeId) || result.shapeId <= 0 ||
+            !Number.isFinite(result.volumeMM3) || result.volumeMM3 <= 0 ||
+            result.faceIndex !== faceIndex || result.distanceMM !== distanceMM ||
+            !Array.isArray(result.normal) || result.normal.length !== 3 || !result.normal.every(Number.isFinite) ||
+            !mesh || !(mesh.positions instanceof Float32Array) ||
+            !(mesh.indices instanceof Uint32Array) ||
+            mesh.positions.length < 9 || mesh.positions.length % 3 !== 0 ||
+            mesh.indices.length < 3 || mesh.indices.length % 3 !== 0 ||
+            !mesh.positions.every(Number.isFinite) ||
+            !mesh.indices.every(index => index < mesh.positions.length / 3) ||
+            mesh.triangleCount !== mesh.indices.length / 3) {
+          throw new Error("OCCT lieferte ein ungültiges Push/Pull-Ergebnis.");
+        }
+        return result;
+      },
       async getWireframe(shapeId) {
         if (!Number.isInteger(shapeId) || shapeId <= 0) {
           throw new Error("Für die 3D-Kantenauswahl ist eine gültige OCCT-Körperkennung erforderlich.");
