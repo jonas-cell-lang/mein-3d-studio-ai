@@ -3667,6 +3667,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const material = new THREE.MeshStandardMaterial({ color: 0x6d9fe8, roughness: 0.8 });
     const object = new THREE.Mesh(geometry, material);
     object.position.set(0, 0, 0);
+    geometry.computeBoundingBox();
+    const dimensions = geometry.boundingBox.getSize(new THREE.Vector3());
+    object.userData.baseDimensions = { x: dimensions.x, y: dimensions.y, z: dimensions.z };
+    object.userData.percent = { x: 100, y: 100, z: 100 };
     object.userData.label = 'Triangulierte Flächentest-Geometrie';
     scene.add(object);
     objects.push(object);
