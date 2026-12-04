@@ -3732,7 +3732,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const x = rect.left + (projected.x + 1) * rect.width / 2;
     const y = rect.top + (1 - projected.y) * rect.height / 2;
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
-    return { x, y, world: world.toArray(), normal: worldNormal.toArray() };
+    const targetElement = document.elementFromPoint(x, y);
+    const canvasHit = targetElement === canvas || canvas.contains(targetElement);
+    return {
+      x, y, world: world.toArray(), normal: worldNormal.toArray(), canvasHit,
+      targetElement: targetElement?.id || targetElement?.tagName || null,
+      canvasRect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    };
   };
 
   let sketchPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
