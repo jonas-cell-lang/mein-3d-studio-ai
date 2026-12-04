@@ -198,7 +198,17 @@ try {
     start: window.__silmoSketchPointForTest(0.15, 0.15, 0),
     end: window.__silmoSketchPointForTest(0.75, 0.25, 0)
   }));
-  assert.ok(axisDrag.start && axisDrag.end, 'Shift-Achsenfang-Testpunkte liegen nicht im sichtbaren Zeichenbereich');
+  assert.ok(axisDrag.start && axisDrag.end &&
+    [axisDrag.start.x, axisDrag.start.y, axisDrag.end.x, axisDrag.end.y].every(Number.isFinite),
+    'Shift-Achsenfang-Testpunkte sind nicht endlich: ' + JSON.stringify(axisDrag));
+  const sketchCanvas = page.locator('#viewport canvas');
+  const sketchRect = await sketchCanvas.boundingBox();
+  assert.ok(sketchRect && sketchRect.width > 0 && sketchRect.height > 0, 'Zeichenfläche ist nicht sichtbar');
+  for (const point of [axisDrag.start, axisDrag.end]) {
+    assert.ok(point.x >= sketchRect.x && point.x <= sketchRect.x + sketchRect.width &&
+      point.y >= sketchRect.y && point.y <= sketchRect.y + sketchRect.height,
+      'Shift-Achsenfang-Testpunkt liegt ausserhalb der Zeichenfläche: ' + JSON.stringify({ point, sketchRect }));
+  }
   await page.mouse.move(axisDrag.start.x, axisDrag.start.y);
   await page.mouse.down();
   await page.keyboard.down('Shift');
