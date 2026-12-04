@@ -6697,8 +6697,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!cutTargets.length) return;
       e.preventDefault();
       const nextClipboard = window.SILMOObjectClipboard.capture(cutTargets, window.SILMOObjectSnapshot);
-      window.SILMOObjectClipboard.dispose(clipboardObjects, window.SILMOObjectSnapshot);
-      clipboardObjects = nextClipboard;
+      clipboardObjects = window.SILMOObjectClipboard.replace(
+        clipboardObjects, nextClipboard, window.SILMOObjectSnapshot
+      );
       deleteSelectedObjects();
       status.textContent = cutTargets.length + ' Objekt(e) ausgeschnitten';
       return;
