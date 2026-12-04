@@ -33,8 +33,15 @@
       throw new Error('Zwischenablage enthält keine gültigen Objekte.');
     }
     const copies = restoreApi.restoreMany(items, THREE);
+    if (!Array.isArray(copies) || copies.length !== items.length) {
+      if (Array.isArray(copies)) disposeCopies(copies);
+      throw new Error('Wiederherstellung lieferte keine vollständige Objektgruppe.');
+    }
     try {
       copies.forEach(copy => {
+        if (!copy || !copy.position || !copy.userData || typeof copy.userData !== 'object') {
+          throw new Error('Wiederhergestelltes Objekt ist unvollständig.');
+        }
         copy.position.x += offset;
         delete copy.userData.groupId;
         delete copy.userData.occtShapeId;
@@ -47,14 +54,21 @@
       });
       return copies;
     } catch (error) {
-      const geometries = new Set(copies.map(copy => copy.geometry));
-      const materials = new Set();
-      copies.forEach(copy => (Array.isArray(copy.material) ? copy.material : [copy.material])
-        .forEach(material => { if (material) materials.add(material); }));
-      geometries.forEach(geometry => { try { geometry.dispose(); } catch (_) {} });
-      materials.forEach(material => { try { material.dispose(); } catch (_) {} });
+      disposeCopies(copies);
       throw error;
     }
+  }
+
+  function disposeCopies(copies) {
+    const geometries = new Set();
+    const materials = new Set();
+    copies.forEach(copy => {
+      if (copy?.geometry) geometries.add(copy.geometry);
+      const entries = Array.isArray(copy?.material) ? copy.material : [copy?.material];
+      entries.forEach(material => { if (material) materials.add(material); });
+    });
+    geometries.forEach(geometry => { try { geometry.dispose?.(); } catch (_) {} });
+    materials.forEach(material => { try { material.dispose?.(); } catch (_) {} });
   }
 
   return Object.freeze({ capture, dispose, replace, paste });
