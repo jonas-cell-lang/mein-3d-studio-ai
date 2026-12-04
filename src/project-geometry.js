@@ -132,23 +132,51 @@
 
   function restoreObjectForUnion(item) {
     if (!item || !item.geometry) throw new Error('Ein ursprünglicher Formteil ist unvollständig.');
-    const geometry = restoreGeometry(item.geometry);
-    const material = new THREE.MeshStandardMaterial({color:/^#[0-9a-f]{6}$/i.test(item.color||'')?item.color:'#4b91ed',roughness:0.5,metalness:0.05});
-    const mesh = new THREE.Mesh(geometry,material);
-    const position=Array.isArray(item.position)?item.position:[0,0,0], rotation=Array.isArray(item.rotation)?item.rotation:[0,0,0], scale=Array.isArray(item.scale)?item.scale:[1,1,1];
-    if ([position,rotation,scale].some((values,i)=>!Array.isArray(values)||values.length<3||values.slice(0,3).some(v=>!Number.isFinite(v)||Math.abs(v)>(i===2?1000:10000)||(i===2&&v===0)))) {
-      geometry.dispose(); material.dispose(); throw new Error('Ein ursprünglicher Formteil enthält ungültige Positionsdaten.');
+    let geometry = null;
+    let material = null;
+    try {
+      geometry = restoreGeometry(item.geometry);
+      material = new THREE.MeshStandardMaterial({
+        color: /^#[0-9a-f]{6}$/i.test(item.color || '') ? item.color : '#4b91ed',
+        roughness: 0.5,
+        metalness: 0.05
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      const position = Array.isArray(item.position) ? item.position : [0, 0, 0];
+      const rotation = Array.isArray(item.rotation) ? item.rotation : [0, 0, 0];
+      const scale = Array.isArray(item.scale) ? item.scale : [1, 1, 1];
+      if ([position, rotation, scale].some((values, i) =>
+        !Array.isArray(values) || values.length < 3 ||
+        values.slice(0, 3).some(v => !Number.isFinite(v) ||
+          Math.abs(v) > (i === 2 ? 1000 : 10000) || (i === 2 && v === 0))
+      )) {
+        throw new Error('Ein ursprünglicher Formteil enthält ungültige Positionsdaten.');
+      }
+      mesh.position.fromArray(position);
+      mesh.rotation.fromArray(rotation);
+      mesh.scale.fromArray(scale);
+      geometry.computeBoundingBox();
+      const measured = new THREE.Vector3();
+      geometry.boundingBox.getSize(measured);
+      mesh.userData = {
+        label: typeof item.label === 'string' && item.label ? item.label : 'Objekt',
+        baseDimensions: item.baseDimensions && ['x', 'y', 'z'].every(a => Number.isFinite(item.baseDimensions[a]))
+          ? { x: item.baseDimensions.x, y: item.baseDimensions.y, z: item.baseDimensions.z }
+          : { x: measured.x, y: measured.y, z: measured.z },
+        percent: item.percent && ['x', 'y', 'z'].every(a => Number.isFinite(item.percent[a]))
+          ? { x: item.percent.x, y: item.percent.y, z: item.percent.z }
+          : { x: 100, y: 100, z: 100 },
+        locked: item.locked === true,
+        groupId: typeof item.groupId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(item.groupId) ? item.groupId : null
+      };
+      return mesh;
+    } catch (error) {
+      // Falls ein Teilobjekt nicht vollständig aufgebaut werden kann, gehören
+      // seine bereits erzeugten Ressourcen weiterhin dieser Funktion.
+      try { geometry?.dispose(); } catch (_) { /* Material trotzdem freigeben. */ }
+      try { material?.dispose(); } catch (_) { /* Ursprünglichen Fehler erhalten. */ }
+      throw error;
     }
-    mesh.position.fromArray(position); mesh.rotation.fromArray(rotation); mesh.scale.fromArray(scale);
-    geometry.computeBoundingBox(); const measured=new THREE.Vector3(); geometry.boundingBox.getSize(measured);
-    mesh.userData={
-      label:typeof item.label==='string'&&item.label?item.label:'Objekt',
-      baseDimensions:item.baseDimensions&&['x','y','z'].every(a=>Number.isFinite(item.baseDimensions[a]))?{x:item.baseDimensions.x,y:item.baseDimensions.y,z:item.baseDimensions.z}:{x:measured.x,y:measured.y,z:measured.z},
-      percent:item.percent&&['x','y','z'].every(a=>Number.isFinite(item.percent[a]))?{x:item.percent.x,y:item.percent.y,z:item.percent.z}:{x:100,y:100,z:100},
-      locked:item.locked===true,
-      groupId:typeof item.groupId==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(item.groupId)?item.groupId:null
-    };
-    return mesh;
   }
 
   return Object.freeze({ serializeGeometry, restoreGeometry, serializeObjectForUnion, restoreObjectForUnion });
