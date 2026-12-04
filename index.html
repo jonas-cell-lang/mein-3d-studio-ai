@@ -3060,22 +3060,34 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     else color.removeAttribute('title');
     color.value = '#' + obj.material.color.getHexString();
 
-    // Position X/Y zeigen die Objektmitte; Position Z zeigt die Unterseite auf dem Druckbett.
+    // Positionswerte sind konsequent Weltkoordinaten in mm – unabhängig
+    // davon, ob das Objekt später in einer transformierten Gruppe liegt.
+    obj.updateMatrixWorld(true);
+    const worldOrigin = obj.getWorldPosition(new THREE.Vector3());
+    const worldBounds = window.SILMOObjectTransform.getWorldBounds(obj, THREE);
     ['x', 'y', 'z'].forEach(axis => {
-      const displayedValue = axis === 'z'
-        ? obj.position.z - obj.userData.baseDimensions.z * Math.abs(obj.scale.z) / 2
-        : obj.position[axis];
-      const field = makeInput($('positionFields'), 'Position ' + axis.toUpperCase(),
-        displayedValue, 0.01, value => {
+      const isBottom = axis === 'z';
+      const worldValue = isBottom ? worldBounds.min.z : worldOrigin[axis];
+      makeInput($('positionFields'),
+        (isBottom ? 'Unterseite Z' : 'Weltposition ' + axis.toUpperCase()) + ' (mm)',
+        worldUnitsToMm(worldValue), 0.01, value => {
           if (obj.userData.locked === true || !Number.isFinite(value)) return;
-          if (axis === 'z') {
-            obj.position.z = value + obj.userData.baseDimensions.z * Math.abs(obj.scale.z) / 2;
+          const targetWorld = obj.getWorldPosition(new THREE.Vector3());
+          const requested = mmToWorldUnits(value);
+          if (isBottom) {
+            const currentBounds = window.SILMOObjectTransform.getWorldBounds(obj, THREE);
+            targetWorld.z += requested - currentBounds.min.z;
           } else {
-            obj.position[axis] = value;
+            targetWorld[axis] = requested;
           }
+          window.SILMOObjectTransform.setObjectWorldPosition(obj, targetWorld, THREE);
           updateMoveGizmo();
           showProperties();
           notifyPositionChanged(obj);
+        }, {
+          title: isBottom
+            ? 'Weltkoordinate der tiefsten Objektfläche in mm'
+            : 'Weltkoordinate des Objektursprungs in mm'
         });
     });
 
