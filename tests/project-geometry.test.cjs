@@ -7,6 +7,42 @@ const schema = require('../src/project-schema.js');
 globalThis.SILMOProjectSchema = schema;
 const projectGeometry = require('../src/project-geometry.js');
 
+test('Geometrieexport weist übergrosse und fehlerhafte Daten vor dem Kopieren zurück', () => {
+  const oversized = new THREE.BufferGeometry();
+  oversized.setAttribute('position', new THREE.BufferAttribute(new Float32Array(1500003), 3));
+  const mismatched = new THREE.BufferGeometry();
+  mismatched.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0], 3));
+  mismatched.setAttribute('normal', new THREE.Float32BufferAttribute([0,0,1], 3));
+  const nonFinite = new THREE.BufferGeometry();
+  nonFinite.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,Infinity], 3));
+  const invalidIndex = new THREE.BufferGeometry();
+  invalidIndex.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0], 3));
+  invalidIndex.setIndex([0, 1, 9]);
+  try {
+    assert.throws(() => projectGeometry.serializeGeometry(oversized), /zu komplex/);
+    assert.throws(() => projectGeometry.serializeGeometry(mismatched), /unterschiedliche Punktanzahlen/);
+    assert.throws(() => projectGeometry.serializeGeometry(nonFinite), /ungültige oder zu grosse Zahlenwerte/);
+    assert.throws(() => projectGeometry.serializeGeometry(invalidIndex), /ungültige oder zu viele Indizes/);
+  } finally {
+    oversized.dispose();
+    mismatched.dispose();
+    nonFinite.dispose();
+    invalidIndex.dispose();
+  }
+});
+
+test('gültige kleine Geometrie bleibt beim Export vollständig erhalten', () => {
+  const geometry = new THREE.BoxGeometry(2, 3, 4);
+  try {
+    const serialized = projectGeometry.serializeGeometry(geometry);
+    assert.equal(serialized.attributes.position.array.length, geometry.attributes.position.array.length);
+    assert.deepEqual(serialized.attributes.position.array, Array.from(geometry.attributes.position.array));
+    assert.equal(serialized.index.array.length, geometry.index.array.length);
+  } finally {
+    geometry.dispose();
+  }
+});
+
 test('Geometriewiederherstellung gibt teilweise aufgebaute Ressourcen bei Fehlern frei', () => {
   const originalSetAttribute = THREE.BufferGeometry.prototype.setAttribute;
   const originalDispose = THREE.BufferGeometry.prototype.dispose;
