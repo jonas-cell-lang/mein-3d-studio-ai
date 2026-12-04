@@ -2221,10 +2221,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         throw error;
       }
       committed = true;
+      const pendingPreviousObjects = previousObjects.slice();
       previousObjects.forEach(obj => {
         releaseOcctObjectHandle(obj);
-        obj.geometry.dispose();
-        (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(material => material.dispose());
+        const pendingIndex = pendingPreviousObjects.indexOf(obj);
+        if (pendingIndex >= 0) pendingPreviousObjects.splice(pendingIndex, 1);
+        window.SILMOResourceLifecycle.disposeIfUnused(obj, pendingPreviousObjects.concat(restoredObjects));
       });
 
       selectedObjects = [];
