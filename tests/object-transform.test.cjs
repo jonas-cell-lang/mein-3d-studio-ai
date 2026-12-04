@@ -59,6 +59,39 @@ test('world-axis translation remains correct under rotated non-uniform parent sc
   assert.ok(moved.distanceTo(new THREE.Vector3(before.x + 12.5, before.y, 0)) < 1e-9);
 });
 
+test('multi-selection translation preserves spacing and moves parent-child only once', () => {
+  const parent = new THREE.Group();
+  parent.position.set(4, -3, 2);
+  parent.rotation.z = Math.PI / 3;
+  parent.scale.set(2, 3, 1);
+  const child = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  const sibling = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(child, sibling);
+  child.position.set(1, 0, 0);
+  sibling.position.set(4, 2, 0);
+  parent.updateMatrixWorld(true);
+  const beforeChild = child.getWorldPosition(new THREE.Vector3());
+  const beforeSibling = sibling.getWorldPosition(new THREE.Vector3());
+  const beforeSpacing = beforeSibling.clone().sub(beforeChild);
+  const api = require('../src/object-transform.js');
+  api.translateSelectionAlongWorldAxis([parent, child, sibling], 'x', 17.5, THREE);
+  const afterChild = child.getWorldPosition(new THREE.Vector3());
+  const afterSibling = sibling.getWorldPosition(new THREE.Vector3());
+  assert.ok(afterChild.distanceTo(beforeChild.clone().add(new THREE.Vector3(17.5, 0, 0))) < 1e-8);
+  assert.ok(afterSibling.distanceTo(beforeSibling.clone().add(new THREE.Vector3(17.5, 0, 0))) < 1e-8);
+  assert.ok(afterSibling.clone().sub(afterChild).distanceTo(beforeSpacing) < 1e-8,
+    'Abstände innerhalb der Auswahl wurden verändert');
+});
+
+test('multi-selection translation validates the whole request before changing objects', () => {
+  const { a, b } = makeScene();
+  const beforeA = a.position.clone();
+  const beforeB = b.position.clone();
+  const api = require('../src/object-transform.js');
+  assert.throws(() => api.translateSelectionAlongWorldAxis([a, b], 'invalid', 4, THREE), /Auswahl/);
+  assert.ok(a.position.distanceTo(beforeA) < 1e-12 && b.position.distanceTo(beforeB) < 1e-12);
+});
+
 test('world translation rejects invalid axes and distances', () => {
   const { a } = makeScene();
   assert.throws(() => translateObjectAlongWorldAxis(a, 'q', 1, THREE), /Weltverschiebung/);
