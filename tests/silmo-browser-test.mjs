@@ -2881,6 +2881,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       window.__silmoFaceSketchTestPoint(id, [0, 0, 1], localPoint),
       {id: triangulatedFaceId, localPoint: planarFacePoints[index]});
     assert.ok(point, 'Testpunkt auf triangulierter Planarfläche fehlt: ' + planarFacePoints[index].join(','));
+    assert.equal(point.canvasHit, true,
+      'Testpunkt liegt nicht auf der 3D-Canvas, sondern auf ' + point.targetElement +
+      ': ' + JSON.stringify({ point, localPoint: planarFacePoints[index] }));
     await page.mouse.click(point.x, point.y);
     await page.waitForFunction(() => {
       const message = document.querySelector('#status')?.textContent || '';
