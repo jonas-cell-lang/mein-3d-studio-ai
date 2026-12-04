@@ -991,6 +991,21 @@ try {
     'Kantenanalyse überschreitet das grosszügige 5-Sekunden-Testlimit: ' + JSON.stringify(edgeLoad));
   console.log('SILMO-KANTEN-BELASTUNGSTEST', JSON.stringify(edgeLoad));
 
+  // UI-Integration: numerische Positionsfelder zeigen echte Weltkoordinaten.
+  await page.locator('#addCube').click();
+  const positionLabels = await page.locator('#positionFields label').allTextContents();
+  assert.deepEqual(positionLabels, [
+    'Weltposition X (mm)', 'Weltposition Y (mm)', 'Unterseite Z (mm)'
+  ], 'Positionsfelder sind nicht eindeutig als Weltkoordinaten beschriftet');
+  const xField = page.locator('#positionFields .field').nth(0).locator('input');
+  await xField.fill('35.25');
+  const worldPositionInput = await page.evaluate(() => ({
+    position: window.__silmoTutorialPositionSnapshot?.(),
+    expected: window.SILMOUnits.mmToWorldUnits(35.25)
+  }));
+  assert.ok(Math.abs(worldPositionInput.position.x - worldPositionInput.expected) < 1e-8,
+    'Numerische X-Eingabe wurde nicht als Weltkoordinate angewendet: ' + JSON.stringify(worldPositionInput));
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
