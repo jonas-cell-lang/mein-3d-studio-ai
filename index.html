@@ -2600,11 +2600,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     bounds.getCenter(center);
     recordHistory();
     targets.forEach(obj => {
-      // Positionen werden um die gemeinsame Mitte gespiegelt; das Vorzeichen der
-      // lokalen Skalierung spiegelt die Form, ohne die Geometrie zu zerstören.
-      obj.position[axis] = center[axis] * 2 - obj.position[axis];
-      obj.scale[axis] *= -1;
-      obj.updateMatrixWorld(true);
+      // Spiegelung der vollständigen Weltmatrix statt lokaler Positions-/Skalenwerte.
+      window.SILMOObjectLayout.reflectObjectInWorldPlane(obj, axis, center[axis], THREE);
       notifyPositionChanged(obj);
     });
     updateObjects(); showProperties(); updateMoveGizmo();
