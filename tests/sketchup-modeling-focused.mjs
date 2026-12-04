@@ -538,13 +538,16 @@ try {
   assert.ok(resultAfterExtrusion.snapshot, 'Extrusion fehlgeschlagen. Status: ' + resultAfterExtrusion.status + ' | Skizze: ' + resultAfterExtrusion.sketchStatus);
   const extruded = resultAfterExtrusion.snapshot;
   assert.equal(extruded.type, 'rectangle', 'Falscher Skizzentyp wurde extrudiert');
-  const normalAxis = faceFrame.normal.reduce((best, value, index, values) =>
-    Math.abs(value) > Math.abs(values[best]) ? index : best, 0);
+  // __silmoSketchSnapshot liefert die Abmessungen bewusst im lokalen
+  // Zeichenrahmen zurück: Breite entlang u, Tiefe entlang v, Extrusion entlang
+  // der Flächennormale. Deshalb liegt die Extrusionsstrecke immer auf Index 2
+  // und darf nicht mit der globalen XYZ-Achse der Normalen verwechselt werden.
+  const frameNormalExtentIndex = 2;
   const extents = [extruded.actualWidthMM, extruded.actualDepthMM, extruded.actualHeightMM];
-  console.log('SILMO-EXTRUSION-DIAG', JSON.stringify({ normal: faceFrame.normal, normalAxis, extents, extrusionMM: extruded.extrusionMM, actualWidthMM: extruded.actualWidthMM, actualDepthMM: extruded.actualDepthMM, actualHeightMM: extruded.actualHeightMM, faceFrameAfter: await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.()) }));
+  console.log('SILMO-EXTRUSION-DIAG', JSON.stringify({ normal: faceFrame.normal, frameNormalExtentIndex, extents, extrusionMM: extruded.extrusionMM, actualWidthMM: extruded.actualWidthMM, actualDepthMM: extruded.actualDepthMM, actualHeightMM: extruded.actualHeightMM, faceFrameAfter: await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.()) }));
   assert.ok(
-    Math.abs(extents[normalAxis] - extruded.extrusionMM) < 0.8,
-    'Extrusion verläuft nicht entlang der ausgewählten Flächennormalen: ' + JSON.stringify({ normal: faceFrame.normal, extents, extrusionMM: extruded.extrusionMM, snapshot: extruded, faceFrameAfter: await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.()) })
+    Math.abs(extents[frameNormalExtentIndex] - extruded.extrusionMM) < 0.8,
+    'Extrusion verläuft nicht entlang der ausgewählten Flächennormalen im lokalen Zeichenrahmen: ' + JSON.stringify({ normal: faceFrame.normal, extents, extrusionMM: extruded.extrusionMM, snapshot: extruded, faceFrameAfter: await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot?.()) })
   );
   // Gedrehte Seitenfläche: Welt-Normale, Zeichenrahmen und Extrusion müssen
   // der transformierten Modellfläche folgen (nicht einer globalen XYZ-Achse).
