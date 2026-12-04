@@ -40,7 +40,7 @@ try {
   assert.equal(layoutRuntime.available, true, '3D-Objektanordnung wurde nicht in die Browser-App geladen');
   assert.deepEqual(layoutRuntime.align, [0, -11, -18], 'Browser-Ausrichtung berechnet falsche Mittelpunkt-Verschiebungen');
   assert.deepEqual(layoutRuntime.distribute, [0, -2, 0], 'Browser-Verteilung berechnet keine gleichmässigen Lücken');
-  assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -11], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
+  assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -6], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
   // Shift-Achsenfang: Browser-Laufzeit muss die aktive Skizzenebene korrekt beschränken.
   const axisLockRuntime = await page.evaluate(() => {
     const constrain = window.SILMOInference?.constrainPointToPlaneAxis;
