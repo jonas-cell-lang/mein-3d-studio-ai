@@ -3051,15 +3051,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   function showProperties() {
     $('positionFields').replaceChildren();
-    $('groupPositionFields').replaceChildren();
-    $('groupPositionHeading').hidden = true;
-    $('groupPositionFields').hidden = true;
-    $('groupRotationFields').replaceChildren();
-    $('groupRotationHeading').hidden = true;
-    $('groupRotationFields').hidden = true;
-    $('groupScaleFields').replaceChildren();
-    $('groupScaleHeading').hidden = true;
-    $('groupScaleFields').hidden = true;
+    // Gruppenfelder sind optionale Erweiterungen der Eigenschaftenanzeige.
+    // Fehlt ein solches Element (z. B. in einem reduzierten Einbettungs-/Testlayout),
+    // darf das die Wiederherstellung eines Modellzustands nicht abbrechen.
+    const clearOptionalField = id => { const element = $(id); if (element) element.replaceChildren(); };
+    const hideOptionalField = id => { const element = $(id); if (element) element.hidden = true; };
+    clearOptionalField('groupPositionFields');
+    hideOptionalField('groupPositionHeading');
+    hideOptionalField('groupPositionFields');
+    clearOptionalField('groupRotationFields');
+    hideOptionalField('groupRotationHeading');
+    hideOptionalField('groupRotationFields');
+    clearOptionalField('groupScaleFields');
+    hideOptionalField('groupScaleHeading');
+    hideOptionalField('groupScaleFields');
     $('rotationFields').replaceChildren();
     $('sizeFields').replaceChildren();
     $('percentFields').replaceChildren();
@@ -3074,7 +3079,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const obj = selected;
     const groupTargets = window.SILMOObjectTransform.normalizeSelection(selectedObjectsForGrouping()
       .filter(item => objects.includes(item)));
-    if (groupTargets.length > 1) {
+    const groupPropertyControlsAvailable = ['groupPositionHeading', 'groupPositionFields', 'groupRotationHeading', 'groupRotationFields', 'groupScaleHeading', 'groupScaleFields'].every(id => $(id));
+    if (groupTargets.length > 1 && groupPropertyControlsAvailable) {
       $('groupPositionHeading').hidden = false;
       $('groupPositionFields').hidden = false;
       const groupLocked = groupTargets.some(item => item.userData.locked === true);
