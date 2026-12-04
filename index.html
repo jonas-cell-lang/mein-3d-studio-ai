@@ -461,6 +461,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   <aside class="right-panel" aria-label="Eigenschaften des ausgewählten Modells">
     <h2>Position</h2><div id="positionFields"></div>
      
+    <h2>Drehung (Grad, lokal)</h2><div id="rotationFields" aria-label="Lokale Objektdrehung in Grad"></div>
     <h2>Exakte Masse (mm)</h2>
     <button id="scaleLock" class="active" aria-pressed="true" title="Einheitliche Skalierung ein- oder ausschalten">🔒 Einheitlich: EIN</button>
     <p class="note">Breite, Tiefe und Höhe in Millimetern eingeben. Mit Enter oder beim Verlassen des Feldes übernehmen. Bei „Einheitlich: EIN“ bleiben die Proportionen erhalten.</p>
@@ -3040,6 +3041,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   function showProperties() {
     $('positionFields').replaceChildren();
+    $('rotationFields').replaceChildren();
     $('sizeFields').replaceChildren();
     $('percentFields').replaceChildren();
     const color = $('color');
@@ -3091,6 +3093,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         });
     });
 
+    ['x', 'y', 'z'].forEach(axis => {
+      makeInput($('rotationFields'), 'Drehung ' + axis.toUpperCase() + ' (°)',
+        THREE.MathUtils.radToDeg(obj.rotation[axis]), 0.1, value => {
+          if (obj.userData.locked === true || !Number.isFinite(value)) return;
+          obj.rotation[axis] = THREE.MathUtils.degToRad(value);
+          obj.updateMatrix();
+          obj.updateMatrixWorld(true);
+          updateMoveGizmo();
+          showProperties();
+          notifyPositionChanged(obj);
+        }, { title: 'Lokale Drehung um die Objektachse in Grad' });
+    });
+
     const dimensionLabels = { x: 'Breite X (mm)', y: 'Tiefe Y (mm)', z: 'Höhe Z (mm)' };
     ['x', 'y', 'z'].forEach(axis => {
       const field = makeInput($('sizeFields'), dimensionLabels[axis],
@@ -3109,7 +3124,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     $('scaleLock').classList.toggle('active', uniform);
     $('scaleLock').textContent = uniform ? '🔒 Einheitlich: EIN' : '🔓 Einheitlich: AUS';
     $('scaleLock').setAttribute('aria-pressed', String(uniform));
-    ['positionFields','sizeFields','percentFields'].forEach(id => {
+    ['positionFields','rotationFields','sizeFields','percentFields'].forEach(id => {
       $(id).querySelectorAll('input').forEach(input => {
         input.disabled = objectLocked;
         if (objectLocked) input.title = 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.';
