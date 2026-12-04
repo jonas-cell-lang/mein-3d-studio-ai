@@ -2,39 +2,42 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const insertion = require('../src/object-insertion.js');
 
-test('Einfügen einer Objektgruppe übernimmt alle Objekte', () => {
-  const sceneObjects = [];
-  const objects = [];
-  const scene = {
-    add(object) { sceneObjects.push(object); },
-    remove(object) { const i = sceneObjects.indexOf(object); if (i >= 0) sceneObjects.splice(i, 1); }
+function makeScene() {
+  const children = [];
+  return {
+    children,
+    add(object) { if (!children.includes(object)) children.push(object); },
+    remove(object) {
+      const index = children.indexOf(object);
+      if (index >= 0) children.splice(index, 1);
+    }
   };
+}
+
+test('Einfügen einer Objektgruppe übernimmt alle Objekte atomar', () => {
+  const scene = makeScene();
+  const objects = [];
   const copies = [{ id: 1 }, { id: 2 }];
   let disposals = 0;
   const result = insertion.insertMany(copies, scene, objects, {
     disposeSnapshot() { disposals += 1; }
   });
   assert.equal(result, copies);
-  assert.deepEqual(sceneObjects, copies);
+  assert.deepEqual(scene.children, copies);
   assert.deepEqual(objects, copies);
   assert.equal(disposals, 0);
 });
 
-test('Fehler beim Einfügen entfernt die gesamte Gruppe und gibt Ressourcen frei', () => {
-  const sceneObjects = [];
+test('Fehler beim zweiten Einfügen rollt Szene und Objektliste vollständig zurück', () => {
+  const scene = makeScene();
   const objects = [];
   const copies = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const add = scene.add;
   let additions = 0;
-  const scene = {
-    add(object) {
-      additions += 1;
-      if (additions === 2) throw new Error('simulierter Szenenfehler');
-      sceneObjects.push(object);
-    },
-    remove(object) {
-      const i = sceneObjects.indexOf(object);
-      if (i >= 0) sceneObjects.splice(i, 1);
-    }
+  scene.add = object => {
+    additions += 1;
+    if (additions === 2) throw new Error('simulierter Szenenfehler');
+    add(object);
   };
   let disposed = null;
   const snapshotApi = { disposeSnapshot(items) { disposed = items; } };
@@ -43,36 +46,78 @@ test('Fehler beim Einfügen entfernt die gesamte Gruppe und gibt Ressourcen frei
     () => insertion.insertMany(copies, scene, objects, snapshotApi),
     /simulierter Szenenfehler/
   );
-  assert.deepEqual(sceneObjects, []);
+  assert.deepEqual(scene.children, []);
   assert.deepEqual(objects, []);
   assert.equal(disposed, copies);
 });
 
-test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
+test('Ressourcen bleiben erhalten, wenn die Szene ein Objekt beim Rollback nicht entfernt', () => {
+  const scene = makeScene();
   const objects = [];
   const copies = [{ id: 1 }, { id: 2 }];
-  const removed = [];
-  const scene = {
-    add(object) {
-      if (object.id === 2) throw new Error('simulierter Einfügefehler');
-      sceneObjects.push(object);
-    },
-    remove(object) {
-      if (object.id === 1) throw new Error('Szenenentfernung fehlgeschlagen');
-      const index = sceneObjects.indexOf(object);
-      if (index >= 0) sceneObjects.splice(index, 1);
-      removed.push(object);
-    }
+  const add = scene.add;
+  scene.add = object => {
+    if (object.id === 2) throw new Error('simulierter Einfügefehler');
+    add(object);
   };
-  let disposed = 0;
+  const remove = scene.remove;
+  scene.remove = object => {
+    if (object.id === 1) throw new Error('Szenenentfernung fehlgeschlagen');
+    remove(object);
+  };
+  let disposals = 0;
+
   assert.throws(
     () => insertion.insertMany(copies, scene, objects, {
-      disposeSnapshot() { disposed += 1; }
+      disposeSnapshot() { disposals += 1; }
     }),
     /simulierter Einfügefehler/
   );
-  assert.deepEqual(objects, [copies[0]], 'Objekt bleibt registriert, wenn die Szene es nicht entfernen konnte');
-  assert.deepEqual(sceneObjects, [copies[0]], 'Objekt bleibt in der Szene, wenn remove fehlschlägt');
-  assert.deepEqual(removed, [copies[1]], 'Rollback versucht auch nach dem ersten Fehler weitere Entfernungen');
-  assert.equal(disposed, 0, 'aktive Ressourcen werden nicht freigegeben');
+  assert.deepEqual(scene.children, [copies[0]]);
+  assert.deepEqual(objects, [copies[0]]);
+  assert.equal(disposals, 0);
+});
+
+test('Ressourcen bleiben erhalten, wenn remove fehlerfrei zurückkehrt, das Mesh aber hängen bleibt', () => {
+  const scene = makeScene();
+  const objects = [];
+  const copies = [{ id: 1 }, { id: 2 }];
+  const add = scene.add;
+  scene.add = object => {
+    if (object.id === 2) throw new Error('simulierter Einfügefehler');
+    add(object);
+  };
+  scene.remove = () => {}; // simuliert ein still fehlgeschlagenes Entfernen
+  let disposals = 0;
+
+  assert.throws(
+    () => insertion.insertMany(copies, scene, objects, {
+      disposeSnapshot() { disposals += 1; }
+    }),
+    /simulierter Einfügefehler/
+  );
+  assert.deepEqual(scene.children, [copies[0]]);
+  assert.deepEqual(objects, [copies[0]]);
+  assert.equal(disposals, 0);
+});
+
+test('Doppelte oder bereits eingefügte Objektreferenzen werden vor Änderungen abgewiesen', () => {
+  const scene = makeScene();
+  const objects = [];
+  const duplicate = { id: 1 };
+  let disposals = 0;
+  const snapshotApi = { disposeSnapshot() { disposals += 1; } };
+
+  assert.throws(
+    () => insertion.insertMany([duplicate, duplicate], scene, objects, snapshotApi),
+    /nicht sicher eingefügt/
+  );
+  scene.add(duplicate);
+  assert.throws(
+    () => insertion.insertMany([duplicate], scene, objects, snapshotApi),
+    /nicht sicher eingefügt/
+  );
+  assert.deepEqual(scene.children, [duplicate]);
+  assert.deepEqual(objects, []);
+  assert.equal(disposals, 0);
 });
