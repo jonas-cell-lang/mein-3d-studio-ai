@@ -59,6 +59,28 @@ try {
     Math.abs(parentTransformRuntime.dz) < 1e-8,
     'Weltachsen-Verschiebung wird in einer gedrehten/skalierten Gruppe falsch umgesetzt: ' +
       JSON.stringify(parentTransformRuntime));
+  const worldMirrorRuntime = await page.evaluate(() => {
+    const parent = new THREE.Group();
+    parent.rotation.z = Math.PI / 2;
+    parent.scale.set(2, 3, 1);
+    const object = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+    parent.add(object);
+    object.position.set(2, 1, 0);
+    parent.updateMatrixWorld(true);
+    const before = object.getWorldPosition(new THREE.Vector3());
+    const planeX = before.x + 4;
+    window.SILMOObjectLayout.reflectObjectInWorldPlane(object, 'x', planeX, THREE);
+    const after = object.getWorldPosition(new THREE.Vector3());
+    const bounds = new THREE.Box3().setFromObject(object);
+    return { before: before.toArray(), after: after.toArray(), planeX,
+      mirroredCenterX: 2 * planeX - before.x, boundsFinite: bounds.min.toArray().every(Number.isFinite) };
+  });
+  assert.ok(Math.abs(worldMirrorRuntime.after[0] - worldMirrorRuntime.mirroredCenterX) < 1e-7 &&
+    Math.abs(worldMirrorRuntime.after[1] - worldMirrorRuntime.before[1]) < 1e-7 &&
+    Math.abs(worldMirrorRuntime.after[2] - worldMirrorRuntime.before[2]) < 1e-7 &&
+    worldMirrorRuntime.boundsFinite,
+    'Weltspiegelung unter transformiertem Parent ist fehlerhaft: ' + JSON.stringify(worldMirrorRuntime));
+
 
   // Shift-Achsenfang: Browser-Laufzeit muss die aktive Skizzenebene korrekt beschränken.
   const axisLockRuntime = await page.evaluate(() => {
