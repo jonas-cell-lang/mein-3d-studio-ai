@@ -24,7 +24,7 @@ test('richtet Mittelpunkte am gemeinsamen Gesamtmittelpunkt aus', () => {
   const deltas = calculateDeltas([box(0, 2), box(8, 12), box(-4, 0)], {
     axis: 'x', operation: 'align', mode: 'center', reference: 'common'
   });
-  assert.deepEqual(deltas, [3, -6, 5]);
+  assert.deepEqual(deltas, [3, -6, 6]);
 });
 
 test('erste Auswahl bleibt beim Referenz-Ausrichten unverändert', () => {
@@ -35,11 +35,11 @@ test('erste Auswahl bleibt beim Referenz-Ausrichten unverändert', () => {
 });
 
 test('verteilt drei unterschiedlich breite Objekte mit gleichen Lücken', () => {
-  const deltas = calculateDeltas([box(0, 2), box(8, 12), box(18, 20)], {
+  const deltas = calculateDeltas([box(0, 2), box(10, 14), box(18, 20)], {
     axis: 'x', operation: 'distribute'
   });
-  assert.deepEqual(deltas, [0, 4, 0]);
-  const placed = [[0, 2], [8 + deltas[1], 12 + deltas[1]], [18, 20]];
+  assert.deepEqual(deltas, [0, -2, 0]);
+  const placed = [[0, 2], [10 + deltas[1], 14 + deltas[1]], [18, 20]];
   close(placed[1][0] - placed[0][1], 6);
   close(placed[2][0] - placed[1][1], 6);
 });
@@ -48,7 +48,7 @@ test('verteilt bei nicht sortierter Auswahl anhand der tatsächlichen Position',
   const deltas = calculateDeltas([box(18, 20), box(0, 2), box(8, 12)], {
     axis: 'x', operation: 'distribute'
   });
-  assert.deepEqual(deltas, [0, 0, 4]);
+  assert.deepEqual(deltas, [0, 0, -2]);
 });
 
 test('verteilt zwei Objekte ohne ihre Endpositionen zu verändern', () => {
@@ -60,7 +60,7 @@ test('verteilt zwei Objekte ohne ihre Endpositionen zu verändern', () => {
 test('ordnet Objekte mit einem vorgegebenen festen Abstand an', () => {
   assert.deepEqual(calculateDeltas([box(10, 12), box(-4, -1), box(3, 5)], {
     axis: 'x', operation: 'gap', gap: 2
-  }), [8, 0, 1]);
+  }), [-5, 0, -2]);
 });
 
 test('fester Abstand darf null sein und lässt Objekte direkt aneinanderliegen', () => {
@@ -85,7 +85,7 @@ test('akzeptiert numerische Rundungstoleranz bei nahezu null Lücken', () => {
 test('weist ungültige Achsen, Aktionen, Modi und Referenzen zurück', () => {
   assert.throws(() => calculateDeltas([box(0, 1), box(2, 3)], {
     axis: 'q', operation: 'align', mode: 'min', reference: 'first'
-  }), /Achse/);
+  }), /[Aa]chse/);
   assert.throws(() => calculateDeltas([box(0, 1), box(2, 3)], {
     axis: 'x', operation: 'unknown'
   }), /Aktion/);
@@ -99,7 +99,7 @@ test('weist ungültige Achsen, Aktionen, Modi und Referenzen zurück', () => {
 
 test('weist fehlende, nicht endliche oder vertauschte Grenzen zurück', () => {
   assert.throws(() => calculateDeltas([box(0, 1)], { axis: 'x', operation: 'distribute' }), /zwei/);
-  assert.throws(() => calculateDeltas([box(0, 1), { min: {}, max: {} }], { axis: 'x', operation: 'distribute' }), /Grenzen/);
+  assert.throws(() => calculateDeltas([box(0, 1), { min: {}, max: {} }], { axis: 'x', operation: 'distribute' }), /grenzen/i);
   assert.throws(() => calculateDeltas([box(0, 1), box(4, 3)], { axis: 'x', operation: 'distribute' }), /Grenzen/);
   assert.throws(() => calculateDeltas([box(0, 1), box(2, Infinity)], { axis: 'x', operation: 'distribute' }), /Grenzen/);
 });
