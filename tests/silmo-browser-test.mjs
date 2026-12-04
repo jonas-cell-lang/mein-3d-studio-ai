@@ -758,6 +758,34 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const pickedFaceIndex = await page.evaluate(() => window.__silmoOcctFaceOverlay.selectedIndex);
   assert.equal(await page.locator('#occtFaceList').inputValue(), String(pickedFaceIndex),
     '3D-Klick hat die getroffene native Fläche nicht in der Liste ausgewählt');
+
+  // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
+  await page.locator('#toggleOcctPushPullDrag').click();
+  const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(pushPullPoints && Number.isFinite(pushPullPoints.start.x) &&
+    Number.isFinite(pushPullPoints.end.x) && pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1,
+    'Für die ausgewählte native Fläche konnte kein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
+  await page.mouse.move(pushPullPoints.start.x, pushPullPoints.start.y);
+  await page.mouse.down();
+  await page.mouse.move(pushPullPoints.end.x, pushPullPoints.end.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const dragPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(dragPushPullResult.volumeMM3 > 8000 &&
+    Math.abs(dragPushPullResult.workerVolumeMM3 - dragPushPullResult.volumeMM3) < 1e-7,
+    'Direktes Push/Pull-Ziehen hat keinen gültigen erweiterten OCCT-Solid erzeugt: ' + JSON.stringify(dragPushPullResult));
+  const dragUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(dragUndoGeneration);
+  const restoredDragVolume = await page.evaluate(async () =>
+    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+  assert.ok(Math.abs(restoredDragVolume - 8000) < 1e-7,
+    'Undo hat den ursprünglichen OCCT-Quader nach direktem Push/Pull nicht wiederhergestellt');
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
   assert.match(await page.locator('#occtTopologySummary').textContent(), /6 echte B-Rep-Flächen und 12 echte B-Rep-Kanten/,
     'Die sichtbare Kantenliste zeigt keine vollständige native Quader-Topologie');
   assert.equal(await page.locator('#occtEdgeList option:not([disabled])').count(), 12,
