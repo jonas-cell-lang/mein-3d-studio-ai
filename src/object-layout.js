@@ -1,0 +1,84 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.SILMOObjectLayout = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const AXES = new Set(['x', 'y', 'z']);
+  const OPERATIONS = new Set(['align', 'distribute', 'gap']);
+  const MODES = new Set(['min', 'center', 'max']);
+  const REFERENCES = new Set(['first', 'common']);
+
+  function validateBounds(bounds, axis) {
+    if (!Array.isArray(bounds) || bounds.length < 2) {
+      throw new Error('Mindestens zwei Objektgrenzen werden benötigt.');
+    }
+    if (!AXES.has(axis)) throw new Error('Ungültige Ausrichtungsachse.');
+    return bounds.map((box, index) => {
+      const min = Number(box?.min?.[axis]);
+      const max = Number(box?.max?.[axis]);
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) {
+        throw new Error('Ungültige Objektgrenzen bei Objekt ' + (index + 1) + '.');
+      }
+      return { min, max, center: (min + max) / 2, width: max - min, index };
+    });
+  }
+
+  function calculateDeltas(bounds, options = {}) {
+    const axis = options.axis;
+    const operation = options.operation;
+    if (!OPERATIONS.has(operation)) throw new Error('Ungültige Anordnungsaktion.');
+    const items = validateBounds(bounds, axis);
+    const deltas = items.map(() => 0);
+
+    if (operation === 'align') {
+      const mode = options.mode;
+      const reference = options.reference;
+      if (!MODES.has(mode) || !REFERENCES.has(reference)) {
+        throw new Error('Ungültige Ausrichtung oder Referenz.');
+      }
+      const values = items.map(item => mode === 'min' ? item.min : mode === 'max' ? item.max : item.center);
+      const target = reference === 'first'
+        ? values[0]
+        : mode === 'min' ? Math.min(...values)
+          : mode === 'max' ? Math.max(...values)
+            : (Math.min(...items.map(item => item.min)) + Math.max(...items.map(item => item.max))) / 2;
+      values.forEach((value, index) => {
+        if (reference !== 'first' || index !== 0) deltas[index] = target - value;
+      });
+      return deltas;
+    }
+
+    const ordered = items.slice().sort((a, b) => a.center - b.center || a.index - b.index);
+    if (operation === 'distribute') {
+      const totalWidth = ordered.reduce((sum, item) => sum + item.width, 0);
+      const outerSpan = ordered[ordered.length - 1].max - ordered[0].min;
+      const gap = (outerSpan - totalWidth) / (ordered.length - 1);
+      const tolerance = Number.isFinite(options.overlapTolerance) && options.overlapTolerance >= 0
+        ? options.overlapTolerance : 1e-9;
+      if (gap < -tolerance) {
+        throw new Error('Verteilen nicht möglich: Zwischen den äusseren Objekten ist nicht genug Platz.');
+      }
+      let cursor = ordered[0].max;
+      ordered.slice(1, -1).forEach(item => {
+        const delta = cursor + Math.max(0, gap) - item.min;
+        deltas[item.index] = delta;
+        cursor = item.max + delta;
+      });
+      return deltas;
+    }
+
+    const gap = Number(options.gap);
+    if (!Number.isFinite(gap) || gap < 0 || gap > 100000) {
+      throw new Error('Der Abstand muss zwischen 0 und 100000 mm liegen.');
+    }
+    let cursor = ordered[0].max;
+    ordered.slice(1).forEach(item => {
+      const delta = cursor + gap - item.min;
+      deltas[item.index] = delta;
+      cursor = item.max + delta;
+    });
+    return deltas;
+  }
+
+  return Object.freeze({ calculateDeltas });
+});
