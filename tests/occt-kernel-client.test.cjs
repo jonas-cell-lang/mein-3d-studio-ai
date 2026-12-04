@@ -425,6 +425,38 @@ test("OCCT client forwards sketch loops and extrusion height and releases indivi
 });
 
 
+test("OCCT client validates extrusion contours and height before starting the worker", async () => {
+  let workerCount = 0;
+  const client = createClient({
+    WorkerClass: class extends FakeWorker {
+      constructor(url, options) { super(url, options); workerCount += 1; }
+    }
+  });
+  const triangle = [[0, 0], [10, 0], [0, 10]];
+  const invalidInputs = [
+    [[], 5],
+    [[[[0, 0], [1, 0]]], 5],
+    [[[[0, 0], [1, 0], [0, 1, NaN]]], 5],
+    [[[[0, 0], [1, 0], [0, 1]]], 0],
+    [[[[0, 0], [1, 0], [0, 1]]], 2000.01],
+    [[[[0, 0], [1, 0], [0, 1]]], Infinity],
+    [[[[0, 0], [1, 0], [0, 1]]], 5, { u: [0, 0, 0], v: [0, 1, 0], normal: [0, 0, 1] }]
+  ];
+  for (const [loops, height, frame] of invalidInputs) {
+    await assert.rejects(client.createExtrusion(loops, height, frame), /Extrusion benötigt/);
+  }
+  await assert.rejects(client.createExtrusion([triangle], 5, {
+    u: [1, 0, 0], v: [0, 1, 0], normal: [0, Infinity, 1]
+  }), /Extrusion benötigt/);
+  assert.equal(workerCount, 0, "Ungültige Extrusionsdaten dürfen keinen Worker starten");
+  const valid = await client.createExtrusion([triangle], 0.01, {
+    u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, 1]
+  });
+  assert.equal(valid.shapeId, 8);
+  assert.equal(workerCount, 1);
+  await client.dispose();
+});
+
 test("OCCT client validates and forwards fuse, cut and common operations", async () => {
   let worker;
   const client = createClient({
