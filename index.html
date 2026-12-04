@@ -3669,6 +3669,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
   window.__silmoHistoryStatsForTest = () => history.getStats();
   window.__silmoHistoryDebugStateForTest = () => history.getDebugState();
+  window.__silmoUndoForTest = () => {
+    const before = history.getStats();
+    const applied = history.undo();
+    return { applied, before, after: history.getStats(), modelObjectCount: objects.length,
+      selectedId: selected?.uuid || null };
+  };
   window.__silmoClearHistoryForTest = () => { history.clear(); historyRecordDiagnostics.length = 0; lastHistoryRecordDiagnostics = null; return history.getStats(); };
   let modelingObjectIsolationBackup = null;
   window.__silmoIsolateModelingObjectForTest = objectId => {
