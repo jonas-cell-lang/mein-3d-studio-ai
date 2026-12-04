@@ -2916,6 +2916,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(await page.evaluate(id => window.__silmoRemoveTriangulatedFaceTestObject(id), triangulatedFaceId), true,
     'Triangulierte Testgeometrie wurde nicht sauber entfernt');
 
+  // Die Flächenskizzen-Prüfung hinterlässt absichtlich die gewählte YZ-Zeichenebene.
+  // Für die folgenden allgemeinen Werkzeugtests muss diese Auswahl explizit beendet
+  // werden, damit ihre Weltkoordinaten-Projektion wieder zur normalen XY-Ebene passt.
+  await page.locator('#startSketch').click();
+  await page.locator('#cancelSketch').click();
+
   // Ellipse: unabhängige Breite und Tiefe sowie Extrusion prüfen.
   await showDrawRightSubtab(0);
   await page.locator('#sketchTool').selectOption('ellipse');
