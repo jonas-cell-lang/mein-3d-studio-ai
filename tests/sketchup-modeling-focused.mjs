@@ -1106,7 +1106,10 @@ try {
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
-  // Die Objektliste befindet sich direkt im linken Hauptpanel (nicht in einem Unterreiter).
+  // Die Navigation erzeugt für die Objektliste einen eigenen Unterreiter.
+  // Diesen explizit öffnen, bevor Einträge gezählt oder angeklickt werden.
+  await page.locator('#pane-create-left .inner-tab-nav button')
+    .filter({ hasText: 'Objektliste' }).click();
   // Zuerst die maximierte 3D-Ansicht verlassen, weil sie das linke Panel ausblendet.
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
