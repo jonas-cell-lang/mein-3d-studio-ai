@@ -6722,29 +6722,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const copies = window.SILMOObjectClipboard.paste(
         clipboardObjects, THREE, window.SILMOObjectRestore, 0.3
       );
+      let insertionStarted = false;
       try {
         recordHistory();
+        insertionStarted = true;
         window.SILMOObjectInsertion.insertMany(
           copies, scene, objects, window.SILMOObjectSnapshot
         );
       } catch (error) {
-        // insertMany übernimmt den vollständigen Rollback nach Szenenfehlern.
-        // Falls bereits recordHistory scheitert, muss die Paste-Gruppe ebenfalls weg.
-        if (copies.some(copy => objects.includes(copy))) {
-          copies.forEach(copy => {
-            try { scene.remove(copy); } catch (_) {}
-            const index = objects.indexOf(copy);
-            if (index >= 0) objects.splice(index, 1);
-          });
+        if (!insertionStarted) {
+          // recordHistory ist vor dem Einfügen fehlgeschlagen: Paste-Kopien freigeben.
           window.SILMOObjectSnapshot.disposeSnapshot(copies);
-        } else {
-          // insertMany hat bei einem Einfügefehler bereits aufgeräumt.
-          const notInserted = copies.every(copy => !objects.includes(copy));
-          if (notInserted) {
-            // recordHistory kann vor insertMany scheitern; nur dann sind die Kopien noch aktiv.
-            // Ein durch insertMany ausgelöster Fehler hat sie bereits freigegeben.
-          }
         }
+        // Nach insertionStarted übernimmt insertMany den Rollback selbst.
         throw error;
       }
       selectedObjects = copies;
