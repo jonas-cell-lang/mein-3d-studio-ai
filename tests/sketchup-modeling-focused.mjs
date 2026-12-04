@@ -1039,6 +1039,10 @@ try {
     };
     return { bodyClass: document.body.className, panel: describe(panel),
       position: describe(position), rotation: describe(rotation),
+      positionMatches: [...document.querySelectorAll('#positionFields')].map(describe),
+      rotationMatches: [...document.querySelectorAll('#rotationFields')].map(describe),
+      positionParent: describe(position?.parentElement),
+      positionHTML: position?.outerHTML,
       parent: describe(panel?.parentElement) };
   })));
   const xField = page.locator('#positionFields .field').nth(0).locator('input');
