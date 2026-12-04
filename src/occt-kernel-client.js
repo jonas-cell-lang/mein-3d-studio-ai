@@ -143,6 +143,22 @@
         return send("createBox", { widthMM, depthMM, heightMM });
       },
       async createExtrusion(loops, heightMM, planeFrame = null) {
+        const validLoops = Array.isArray(loops) && loops.length >= 1 && loops.length <= 100 &&
+          loops.every(loop => Array.isArray(loop) && loop.length >= 3 && loop.length <= 10000 &&
+            loop.every(point => Array.isArray(point) && point.length === 2 &&
+              point.every(value => Number.isFinite(value) && Math.abs(value) <= 200000)));
+        const totalPoints = validLoops ? loops.reduce((sum, loop) => sum + loop.length, 0) : 0;
+        const validPlaneFrame = planeFrame === null || (
+          planeFrame && ["u", "v", "normal"].every(key =>
+            Array.isArray(planeFrame[key]) && planeFrame[key].length === 3 &&
+            planeFrame[key].every(Number.isFinite) &&
+            Math.hypot(...planeFrame[key]) > 1e-9)
+        );
+        if (!validLoops || totalPoints > 100000 ||
+            !Number.isFinite(heightMM) || heightMM < 0.01 || heightMM > 2000 ||
+            !validPlaneFrame) {
+          throw new Error("Extrusion benötigt 1 bis 100 gültige Konturen mit je 3 bis 10000 Punkten, höchstens 100000 Punkte insgesamt und eine Höhe von 0,01 bis 2000 mm.");
+        }
         await initialize();
         return send("createExtrusion", { loops, heightMM, planeFrame });
       },
