@@ -526,7 +526,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/project-schema.js"></script>
 <script src="./src/project-geometry.js"></script>
 <script src="./src/project-io.js"></script>
-<script src="./src/history.js"></script>
+<script src="./src/object-snapshot.js"></script>
+  <script src="./src/history.js"></script>
 <script src="./src/stl-io.js"></script>
 <script>
 (() => {
@@ -2177,20 +2178,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let restoringHistory = false;
 
   function captureState() {
-    return objects.map(obj => ({
-      geometry: obj.geometry.clone(),
-      material: Array.isArray(obj.material) ? obj.material.map(material => material.clone()) : obj.material.clone(),
-      position: obj.position.clone(),
-      rotation: obj.rotation.clone(),
-      scale: obj.scale.clone(),
-      userData: JSON.parse(JSON.stringify(obj.userData))
-    }));
+    return window.SILMOObjectSnapshot.capture(objects);
   }
   function disposeState(state) {
-    state.forEach(item => {
-      item.geometry.dispose();
-      (Array.isArray(item.material) ? item.material : [item.material]).forEach(material => material.dispose());
-    });
+    window.SILMOObjectSnapshot.disposeSnapshot(state);
   }
   function restoreState(state) {
     restoringHistory = true;
