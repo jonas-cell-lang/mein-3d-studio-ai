@@ -459,6 +459,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <div class="viewport-label">3D-Ansicht <span style="color:#6ee7f9">●</span> · Kamera frei</div><div id="hint"><strong>Bedienung</strong><br>Pfeile am Objekt ziehen: X / Y / Z verschieben<br>Objektkörper ziehen: in X/Y verschieben<br>Freie Fläche ziehen: Ansicht drehen<br>Im Reiter „Zeichnen“: Rechteck/Kreis auf XY skizzieren<br>Maus rechts ziehen oder Shift + Ziehen: Kamera drehen<br>Touch: freie Fläche ziehen, auf Modell ziehen zum Verschieben<br>Scrollrad: zoomen<br>Strg/Cmd+S: Projekt speichern · Strg/Cmd+O: Projekt öffnen</div>
   </section>
   <aside class="right-panel" aria-label="Eigenschaften des ausgewählten Modells">
+    <h2 id="groupPositionHeading" hidden>Position der Auswahl (Welt, mm)</h2><div id="groupPositionFields" hidden></div>
     <h2>Position</h2><div id="positionFields"></div>
      
     <h2>Drehung (Grad, lokal)</h2><div id="rotationFields" aria-label="Lokale Objektdrehung in Grad"></div>
@@ -3041,6 +3042,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   function showProperties() {
     $('positionFields').replaceChildren();
+    $('groupPositionFields').replaceChildren();
+    $('groupPositionHeading').hidden = true;
+    $('groupPositionFields').hidden = true;
     $('rotationFields').replaceChildren();
     $('sizeFields').replaceChildren();
     $('percentFields').replaceChildren();
@@ -3053,6 +3057,32 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
 
     const obj = selected;
+    const groupTargets = window.SILMOObjectTransform.normalizeSelection(selectedObjectsForGrouping()
+      .filter(item => objects.includes(item)));
+    if (groupTargets.length > 1) {
+      $('groupPositionHeading').hidden = false;
+      $('groupPositionFields').hidden = false;
+      const groupLocked = groupTargets.some(item => item.userData.locked === true);
+      const center = window.SILMOObjectTransform.getWorldSelectionCenter(groupTargets, THREE);
+      ['x', 'y', 'z'].forEach(axis => {
+        makeInput($('groupPositionFields'), 'Auswahlzentrum ' + axis.toUpperCase() + ' (mm)',
+          worldUnitsToMm(center[axis]), 0.01, value => {
+            if (groupLocked || !Number.isFinite(value)) return;
+            const currentCenter = window.SILMOObjectTransform.getWorldSelectionCenter(groupTargets, THREE);
+            const distance = mmToWorldUnits(value) - currentCenter[axis];
+            window.SILMOObjectTransform.translateSelectionAlongWorldAxis(groupTargets, axis, distance, THREE);
+            groupTargets.forEach(item => notifyPositionChanged(item));
+            updateObjects();
+            updateMoveGizmo();
+            showProperties();
+            status.textContent = 'Auswahl gemeinsam entlang Welt-' + axis.toUpperCase() + ' verschoben.';
+          }, { title: 'Gemeinsame Weltkoordinate des Auswahlzentrums; Abstände bleiben erhalten.' });
+      });
+      $('groupPositionFields').querySelectorAll('input').forEach(input => {
+        input.disabled = groupLocked;
+        if (groupLocked) input.title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
+      });
+    }
     const objectLocked = obj.userData.locked === true;
     color.disabled = objectLocked;
     $('scaleLock').disabled = objectLocked;
@@ -5958,6 +5988,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   updateSketchToolFields();
 
   window.__silmoSketchPointForTest = (x, y, z=0) => {
+    camera.updateMatrixWorld(true);
     const point = new THREE.Vector3(x, y, z).project(camera);
     const rect = canvas.getBoundingClientRect();
     return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
