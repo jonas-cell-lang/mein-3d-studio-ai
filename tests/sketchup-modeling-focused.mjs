@@ -1150,12 +1150,20 @@ try {
   assert.deepEqual(groupLabels, [
     'Auswahlzentrum X (mm)', 'Auswahlzentrum Y (mm)', 'Auswahlzentrum Z (mm)'
   ], 'Numerische Gruppenposition wird bei Mehrfachauswahl nicht angezeigt');
-  const beforeGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const groupTestIds = [
+    await newestObject.getAttribute('data-object-id'),
+    await previousObject.getAttribute('data-object-id')
+  ];
+  assert.ok(groupTestIds.every(Boolean) && new Set(groupTestIds).size === 2,
+    'Die zwei ausgewählten Testkörper besitzen keine eindeutigen Objekt-IDs');
+  const beforeGroupMove = await page.evaluate(ids =>
+    window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
   const groupX = page.locator('#groupPositionFields .field').nth(0).locator('input');
   await groupX.fill('80');
   await groupX.blur();
-  const afterGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
-  assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht genau die zwei isolierten Testkörper');
+  const afterGroupMove = await page.evaluate(ids =>
+    window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
+  assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht genau die zwei ausgewählten Testkörper');
   const beforeDelta = beforeGroupMove.map((p, i) => afterGroupMove[i].x - p.x);
   assert.ok(beforeDelta.every(delta => Math.abs(delta - beforeDelta[0]) < 1e-8),
     'Mehrfachauswahl wurde nicht als starre Gruppe verschoben: ' + JSON.stringify({ beforeGroupMove, afterGroupMove }));
@@ -1167,11 +1175,13 @@ try {
     'Abstand zwischen ausgewählten Körpern wurde bei Gruppenverschiebung verändert');
 
   // Gemeinsame Rotation und Skalierung im Eigenschaftenfenster.
-  const beforeGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const beforeGroupRotation = await page.evaluate(ids =>
+    window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
   const groupRotationZ = page.locator('#groupRotationFields .field').nth(2).locator('input');
   await groupRotationZ.fill('90');
   await groupRotationZ.blur();
-  const afterGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const afterGroupRotation = await page.evaluate(ids =>
+    window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
   const centerOf = positions => positions.reduce((sum, p) => ({
     x: sum.x + p.x / positions.length,
     y: sum.y + p.y / positions.length,
@@ -1185,7 +1195,8 @@ try {
   const groupScale = page.locator('#groupScaleFields input');
   await groupScale.fill('150');
   await groupScale.blur();
-  const afterGroupScale = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const afterGroupScale = await page.evaluate(ids =>
+    window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
   const distanceBeforeScale = Math.hypot(afterGroupRotation[0].x - rotationCenterAfter.x,
     afterGroupRotation[0].y - rotationCenterAfter.y, afterGroupRotation[0].z - rotationCenterAfter.z);
   const distanceAfterScale = Math.hypot(afterGroupScale[0].x - rotationCenterAfter.x,
