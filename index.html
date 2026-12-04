@@ -2277,8 +2277,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!history.redo()) { status.textContent = 'Nichts zum Wiederholen.'; return; }
     status.textContent = 'Änderung wiederhergestellt';
   }
+  function cloneMaterialSet(material) {
+    return Array.isArray(material) ? material.map(entry => entry.clone()) : material.clone();
+  }
   function cloneObject(source, offset = 0.3) {
-    const copy = new THREE.Mesh(source.geometry.clone(), source.material.clone());
+    const copy = new THREE.Mesh(source.geometry.clone(), cloneMaterialSet(source.material));
     copy.position.copy(source.position);
     copy.position.x += offset;
     copy.rotation.copy(source.rotation);
@@ -6682,7 +6685,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (selectedObjects.length) {
         e.preventDefault();
         clipboardObjects = selectedObjects.map(obj => ({
-          geometry: obj.geometry.clone(), material: obj.material.clone(),
+          geometry: obj.geometry.clone(), material: cloneMaterialSet(obj.material),
           position: obj.position.clone(), rotation: obj.rotation.clone(),
           scale: obj.scale.clone(), userData: JSON.parse(JSON.stringify(obj.userData))
         }));
@@ -6695,7 +6698,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!cutTargets.length) return;
       e.preventDefault();
       clipboardObjects = cutTargets.map(obj => ({
-        geometry: obj.geometry.clone(), material: obj.material.clone(),
+        geometry: obj.geometry.clone(), material: cloneMaterialSet(obj.material),
         position: obj.position.clone(), rotation: obj.rotation.clone(),
         scale: obj.scale.clone(), userData: JSON.parse(JSON.stringify(obj.userData))
       }));
