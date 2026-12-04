@@ -52,7 +52,7 @@
       const indexArray = geometry.index.array;
       if (!indexArray || !['Uint8Array', 'Uint16Array', 'Uint32Array'].includes(indexArray.constructor?.name) ||
           indexArray.length < 3 || indexArray.length > 4500000 || indexArray.length % 3 !== 0 ||
-          false) {
+          indexArray.length % 3 !== 0) {
         throw new Error('Geometrie enthält ungültige oder zu viele Indizes.');
       }
       for (let i = 0; i < indexArray.length; i++) {
