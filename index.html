@@ -3065,7 +3065,22 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     clearOptionalField('groupScaleFields');
     hideOptionalField('groupScaleHeading');
     hideOptionalField('groupScaleFields');
-    const rotationFields = $('rotationFields');
+    // Die lokale Drehung ist ein Kernwerkzeug und muss auch in reduzierten
+    // Einbettungs-/Testlayouts verfügbar bleiben. Bei fehlendem Markup wird
+    // der Eigenschaftenbereich direkt neben den Positionsfeldern ergänzt.
+    let rotationFields = $('rotationFields');
+    if (!rotationFields) {
+      const positionContainer = $('positionFields');
+      if (positionContainer?.parentElement) {
+        const heading = document.createElement('h2');
+        heading.textContent = 'Drehung (Grad, lokal)';
+        rotationFields = document.createElement('div');
+        rotationFields.id = 'rotationFields';
+        rotationFields.setAttribute('aria-label', 'Lokale Objektdrehung in Grad');
+        positionContainer.insertAdjacentElement('afterend', heading);
+        heading.insertAdjacentElement('afterend', rotationFields);
+      }
+    }
     const sizeFields = $('sizeFields');
     const percentFields = $('percentFields');
     if (rotationFields) rotationFields.replaceChildren();
