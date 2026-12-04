@@ -1018,7 +1018,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh);
     }
     if ($('toggleOcctPushPullDrag')) {
-      $('toggleOcctPushPullDrag').disabled = !face || face.geometryType !== 'plane' ||
+      $('toggleOcctPushPullDrag').disabled = !overlay.faces.some(entry => entry.geometryType === 'plane') ||
         !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh);
     }
   }
@@ -1061,6 +1061,30 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (point.z < -1 || point.z > 1 || !rect.width || !rect.height) return null;
       return { x: rect.left + (point.x + 1) * rect.width / 2,
         y: rect.top + (1 - point.y) * rect.height / 2 };
+    };
+    window.__silmoOcctPushPullDragTestPoints = () => {
+      const overlay = window.__silmoOcctFaceOverlay;
+      if (!overlay || !Number.isInteger(overlay.selectedIndex)) return null;
+      const faceMesh = overlay.group.children.find(mesh => mesh.userData.occtFaceIndex === overlay.selectedIndex);
+      if (!faceMesh) return null;
+      faceMesh.geometry.computeBoundingBox();
+      const localPoint = faceMesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+      const normals = faceMesh.geometry.getAttribute('normal');
+      if (!normals || normals.count < 1) return null;
+      const localNormal = new THREE.Vector3().fromBufferAttribute(normals, 0).normalize();
+      const source = overlay.sourceMesh;
+      source.updateMatrixWorld(true);
+      const worldPoint = source.localToWorld(localPoint.clone());
+      const worldNormal = localNormal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(source.matrixWorld)).normalize();
+      const project = value => {
+        const point = value.project(camera);
+        const rect = canvas.getBoundingClientRect();
+        return { x: rect.left + (point.x + 1) * rect.width / 2,
+          y: rect.top + (1 - point.y) * rect.height / 2, z: point.z };
+      };
+      return { start: project(worldPoint.clone()),
+        end: project(worldPoint.clone().addScaledVector(worldNormal, window.SILMOUnits.mmToWorldUnits(5))),
+        faceIndex: overlay.selectedIndex };
     };
   }
   function selectOcctFaceFromList() {
