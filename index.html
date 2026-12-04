@@ -519,6 +519,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./vendor/three/STLExporter.js"></script>
 <script src="./src/units.js"></script>
 <script src="./src/tolerances.js"></script>
+<script src="./src/object-layout.js"></script>
   <script src="./src/inference.js"></script>
 <script src="./src/sketch-geometry.js"></script>
 <script src="./src/csg.js"></script>
@@ -2464,7 +2465,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     });
   }
 
-  // SILMO v39: Ausrichten, gleichmässig verteilen und exakte Abstände.
+  // Ausrichten und Anordnen nutzen eine separat getestete, reine Geometrie-Engine.
   function alignSelectedObjects() {
     const requested = selectedObjectsForGrouping().filter(obj => objects.includes(obj));
     const targets = requested.filter(obj => obj.userData.locked !== true);
@@ -2474,79 +2475,36 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     const axis = $('alignAxis').value;
     const operation = $('alignOperation').value;
-    if (!['x','y','z'].includes(axis) || !['align','distribute','gap'].includes(operation)) {
-      status.textContent = 'Bitte eine gültige Achse und Aktion auswählen.';
-      return;
-    }
     const bounds = targets.map(obj => {
       obj.updateMatrixWorld(true);
       return new THREE.Box3().setFromObject(obj);
     });
-    const deltas = new Map();
-    if (operation === 'align') {
-      const mode = $('alignMode').value;
-      const reference = $('alignReference').value;
-      if (!['min','center','max'].includes(mode) || !['first','common'].includes(reference)) {
-        status.textContent = 'Bitte eine gültige Ausrichtung und einen Bezugspunkt auswählen.';
-        return;
-      }
-      let targetValue;
-      if (reference === 'first') {
-        const anchor = bounds[0];
-        targetValue = mode === 'min' ? anchor.min[axis] : mode === 'max' ? anchor.max[axis] : (anchor.min[axis] + anchor.max[axis]) / 2;
-      } else {
-        const allMin = Math.min(...bounds.map(box => box.min[axis]));
-        const allMax = Math.max(...bounds.map(box => box.max[axis]));
-        targetValue = mode === 'min' ? allMin : mode === 'max' ? allMax : (allMin + allMax) / 2;
-      }
-      targets.forEach((obj,index) => {
-        if (reference === 'first' && index === 0) return;
-        const box = bounds[index];
-        const ownValue = mode === 'min' ? box.min[axis] : mode === 'max' ? box.max[axis] : (box.min[axis] + box.max[axis]) / 2;
-        deltas.set(obj,targetValue-ownValue);
+    let deltas;
+    try {
+      deltas = window.SILMOObjectLayout.calculateDeltas(bounds, {
+        axis,
+        operation,
+        mode: $('alignMode').value,
+        reference: $('alignReference').value,
+        gap: mmToWorldUnits(Number($('alignGapMM').value)),
+        overlapTolerance: window.SILMOTolerances.ALIGNMENT_OVERLAP_WORLD_UNITS
       });
-    } else {
-      const ordered = targets.map((obj,index)=>({obj,index,box:bounds[index],center:(bounds[index].min[axis]+bounds[index].max[axis])/2}))
-        .sort((a,b)=>a.center-b.center || a.index-b.index);
-      if (operation === 'distribute') {
-        const first = ordered[0], last = ordered[ordered.length-1];
-        const totalWidth = ordered.reduce((sum,item)=>sum+(item.box.max[axis]-item.box.min[axis]),0);
-        const outerSpan = last.box.max[axis]-first.box.min[axis];
-        const gap = (outerSpan-totalWidth)/(ordered.length-1);
-        if (gap < -window.SILMOTolerances.ALIGNMENT_OVERLAP_WORLD_UNITS) {
-          status.textContent = 'Verteilen nicht möglich: Die äusseren Objekte lassen nicht genug Platz für gleiche Abstände.';
-          return;
-        }
-        let cursor = first.box.max[axis];
-        ordered.slice(1,-1).forEach(item=>{
-          const delta = cursor + gap - item.box.min[axis];
-          deltas.set(item.obj,delta);
-          cursor = item.box.max[axis]+delta;
-        });
-      } else {
-        const gapMM = Number($('alignGapMM').value);
-        if (!Number.isFinite(gapMM) || gapMM < 0 || gapMM > 100000) {
-          status.textContent = 'Bitte einen gültigen Abstand von 0 bis 100000 mm eingeben.';
-          return;
-        }
-        const gapUnits = mmToWorldUnits(gapMM);
-        let cursor = ordered[0].box.max[axis];
-        ordered.slice(1).forEach(item=>{
-          const delta = cursor + gapUnits - item.box.min[axis];
-          deltas.set(item.obj,delta);
-          cursor = item.box.max[axis]+delta;
-        });
-      }
+    } catch (error) {
+      status.textContent = error.message || 'Die Objekte konnten nicht angeordnet werden.';
+      return;
     }
-    const changed = [...deltas.values()].some(delta => Math.abs(delta) > window.SILMOTolerances.ALIGNMENT_CHANGE_WORLD_UNITS);
+    const tolerance = window.SILMOTolerances.ALIGNMENT_CHANGE_WORLD_UNITS;
+    const changed = deltas.some(delta => Math.abs(delta) > tolerance);
     if (!changed) {
       status.textContent = operation === 'align' ? 'Die Objekte sind bereits so ausgerichtet.' : 'Die Abstände sind bereits passend.';
       return;
     }
-    // Erst den alten Zustand sichern, dann die berechneten Änderungen anwenden.
+
+    // Eine einzige History-Aufzeichnung macht die gesamte Anordnung mit Undo rückgängig.
     recordHistory();
-    deltas.forEach((delta,obj) => {
-      if (Math.abs(delta) <= window.SILMOTolerances.ALIGNMENT_CHANGE_WORLD_UNITS) return;
+    deltas.forEach((delta, index) => {
+      if (Math.abs(delta) <= tolerance) return;
+      const obj = targets[index];
       obj.position[axis] += delta;
       obj.updateMatrixWorld(true);
       notifyPositionChanged(obj);
@@ -2554,9 +2512,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
     showProperties();
     updateMoveGizmo();
-    const axisName = axis.toUpperCase();
-    const operationName = operation === 'align' ? 'ausgerichtet' : operation === 'distribute' ? 'gleichmässig verteilt' : 'mit festem Abstand angeordnet';
-    status.textContent = targets.length + ' Objekte auf Achse ' + axisName + ' ' + operationName + '.';
+    const operationName = operation === 'align' ? 'ausgerichtet'
+      : operation === 'distribute' ? 'gleichmässig verteilt' : 'mit festem Abstand angeordnet';
+    status.textContent = targets.length + ' Objekte auf Achse ' + axis.toUpperCase() + ' ' + operationName + '.';
   }
 
   // SILMO v33: Gruppierung bleibt als Metadatum an den Meshes erhalten.
