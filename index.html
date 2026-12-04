@@ -5989,7 +5989,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   updateSketchToolFields();
 
   window.__silmoSketchPointForTest = (x, y, z=0) => {
+    camera.position.set(
+      focus.x + distance * Math.sin(ry) * Math.cos(rx),
+      focus.y + distance * Math.cos(ry) * Math.cos(rx),
+      focus.z + distance * Math.sin(rx)
+    );
+    camera.lookAt(focus);
     camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
     const point = new THREE.Vector3(x, y, z).project(camera);
     const rect = canvas.getBoundingClientRect();
     return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
