@@ -3865,15 +3865,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     quaternion: new THREE.Quaternion()
   };
   function setFaceSketchFrame(origin, normal) {
-    faceSketchFrame.origin.copy(origin);
-    faceSketchFrame.normal.copy(normal).normalize();
-    const reference = Math.abs(faceSketchFrame.normal.z) < 0.9
-      ? new THREE.Vector3(0, 0, 1)
-      : new THREE.Vector3(0, 1, 0);
-    faceSketchFrame.u.crossVectors(reference, faceSketchFrame.normal).normalize();
-    faceSketchFrame.v.crossVectors(faceSketchFrame.normal, faceSketchFrame.u).normalize();
+    // Die gemeinsame Inferenz-Engine liefert denselben stabilen,
+    // rechtshändigen Flächenrahmen wie die 2D/3D-Projektionsfunktionen.
+    const frame = window.SILMOInference?.createPlaneFrame?.(
+      origin.toArray(), normal.toArray()
+    );
+    if (!frame) throw new Error('Für diese Modellfläche konnte kein gültiges lokales Koordinatensystem erstellt werden.');
+    faceSketchFrame.origin.set(...frame.origin);
+    faceSketchFrame.u.set(...frame.u);
+    faceSketchFrame.v.set(...frame.v);
+    faceSketchFrame.normal.set(...frame.normal);
     const basis = new THREE.Matrix4().makeBasis(faceSketchFrame.u, faceSketchFrame.v, faceSketchFrame.normal);
     faceSketchFrame.quaternion.setFromRotationMatrix(basis);
+    return true;
   }
   window.__silmoFaceSketchFrameSnapshot = () => ({
     active: faceSketchPlaneActive,
