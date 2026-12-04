@@ -1106,21 +1106,15 @@ try {
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
-  // Die Objektliste liegt zusätzlich in einem eigenen Unterreiter der Modellieren-Seite.
-  // Hauptreiter und Unterreiter müssen beide aktiv sein, damit Zeilen sichtbar sind.
-  await page.locator('#pane-create-left .inner-tab-nav button')
-    .filter({ hasText: 'Objektliste' }).click();
-  // Mehrfachauswahl: Der Test isoliert die zwei zuletzt angelegten Körper.
-  // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
-  const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
-  await page.locator('#addCube').click();
-  // Die Objektliste liegt im Modellieren-Bereich. Dort bleiben wir,
-  // damit die Einträge sichtbar und für die Mehrfachauswahl anklickbar sind.
-  // Ein vorheriger Viewport-Maximierungsschritt darf die Liste nicht verstecken.
+  // Die Objektliste befindet sich direkt im linken Hauptpanel (nicht in einem Unterreiter).
+  // Zuerst die maximierte 3D-Ansicht verlassen, weil sie das linke Panel ausblendet.
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
   }
-  await page.locator('.tool-tab[data-tab="create"]').click();
+  // Mehrfachauswahl: Der Test isoliert die zwei zuletzt angelegten Körper.
+  // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
+  const objectCountBeforeGroupTest = await page.locator('#objects .object-select:visible').count();
+  await page.locator('#addCube').click();
   const objectListDiagnostic = await page.evaluate(() => {
     const list = document.querySelector('#objects');
     const panel = document.querySelector('.left-panel');
