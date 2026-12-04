@@ -1137,9 +1137,17 @@ try {
   console.log('SILMO-GROUP-OBJECT-LIST-DIAGNOSTIC', JSON.stringify({
     objectCountBeforeGroupTest, objectListDiagnostic
   }));
-  const objectRows = page.locator('#objects .object-select:visible');
+  const objectRows = page.locator('#objects .object-select');
   assert.equal(await objectRows.count(), objectCountBeforeGroupTest + 1,
     'Der zweite Testkörper wurde nicht genau einmal angelegt');
+  const objectRowsLayout = await objectRows.evaluateAll(rows => rows.map(row => {
+    const rect = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    return { width: rect.width, height: rect.height, display: style.display, visibility: style.visibility };
+  }));
+  assert.ok(objectRowsLayout.every(row => row.width > 0 && row.height > 0 &&
+    row.display !== 'none' && row.visibility !== 'hidden'),
+    'Objektliste enthält Zeilen ohne sichtbare Bedienfläche: ' + JSON.stringify(objectRowsLayout));
   const newestObject = objectRows.last();
   const previousObject = objectRows.nth(objectCountBeforeGroupTest - 1);
   assert.ok(objectCountBeforeGroupTest >= 1, 'Für den Mehrfachauswahltest fehlt der erste Testkörper');
