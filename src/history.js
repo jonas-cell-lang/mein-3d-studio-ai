@@ -97,7 +97,14 @@
       });
     }
 
-    return Object.freeze({ record, undo, redo, clear, dispose, getStats });
+    function getDebugState() {
+      return Object.freeze({
+        undoSnapshotSizes: undoStack.map(snapshot => Array.isArray(snapshot) ? snapshot.length : null),
+        redoSnapshotSizes: redoStack.map(snapshot => Array.isArray(snapshot) ? snapshot.length : null)
+      });
+    }
+
+    return Object.freeze({ record, undo, redo, clear, dispose, getStats, getDebugState });
   }
 
   return Object.freeze({ createHistory });
