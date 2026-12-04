@@ -777,6 +777,7 @@ try {
   console.log('SILMO-ROTATED-EXTRUSION-HISTORY-CAPTURE', JSON.stringify({ countBeforeRotatedExtrusion, countAfterRotatedExtrusion, rotatedExtrusionHistoryCapture }));
   assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
+  const historyImmediatelyBeforeUndo = await page.evaluate(() => ({ stats: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
   await page.keyboard.press('Control+z');
   await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
   const undoDiagnostics = await page.evaluate(() => ({ model: window.__silmoModelingTestSnapshot(), history: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
@@ -785,7 +786,7 @@ try {
   assert.equal(afterExtrusionUndo.objects.some(object => object.id === extrudedObjectId), false,
     'Undo hat den neu extrudierten Körper nicht aus der Szene entfernt');
   assert.equal(afterExtrusionUndo.objects.length, countBeforeRotatedExtrusion,
-    'Undo hat nicht genau einen Modellkörper entfernt');
+    'Undo hat nicht genau einen Modellkörper entfernt. Vorher: ' + JSON.stringify(historyImmediatelyBeforeUndo) + ' | Danach: ' + JSON.stringify(undoDiagnostics));
   const historyAfterUndo = await page.evaluate(() => window.__silmoHistoryStatsForTest?.());
   assert.equal(historyAfterUndo?.redoCount, 1,
     'Undo hat keinen einzelnen Redo-Schritt hinterlassen: ' + JSON.stringify(historyAfterUndo));
