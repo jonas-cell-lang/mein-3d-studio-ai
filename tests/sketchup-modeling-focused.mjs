@@ -531,6 +531,20 @@ try {
   console.log('FLÄCHENFANG-DIAGNOSE', JSON.stringify({ facePoint, faceFrame }));
   assert.equal(faceFrame?.active, true, 'Seitliche Modellfläche wurde nicht als Zeichenebene übernommen');
   assert.ok(Math.max(Math.abs(faceFrame.normal[0]), Math.abs(faceFrame.normal[1])) > 0.5, 'Flächennormale zeigt nicht auf eine seitliche Fläche: ' + JSON.stringify(faceFrame));
+  const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+  for (const axis of [faceFrame.u, faceFrame.v, faceFrame.normal]) {
+    assert.ok(Math.abs(Math.hypot(...axis) - 1) < 1e-5, 'Flächenrahmen enthält keine normierte Achse: ' + JSON.stringify(faceFrame));
+  }
+  assert.ok(Math.abs(dot(faceFrame.u, faceFrame.v)) < 1e-5 &&
+    Math.abs(dot(faceFrame.u, faceFrame.normal)) < 1e-5 &&
+    Math.abs(dot(faceFrame.v, faceFrame.normal)) < 1e-5,
+    'Flächenrahmen ist nicht orthogonal: ' + JSON.stringify(faceFrame));
+  const handedness = dot([
+    faceFrame.u[1] * faceFrame.v[2] - faceFrame.u[2] * faceFrame.v[1],
+    faceFrame.u[2] * faceFrame.v[0] - faceFrame.u[0] * faceFrame.v[2],
+    faceFrame.u[0] * faceFrame.v[1] - faceFrame.u[1] * faceFrame.v[0]
+  ], faceFrame.normal);
+  assert.ok(handedness > 1 - 1e-5, 'Flächenrahmen ist nicht rechtshändig: ' + JSON.stringify({ faceFrame, handedness }));
   const quaternionAxis = await page.evaluate(() => {
     const q = new THREE.Quaternion(...window.__silmoFaceSketchFrameSnapshot().quaternion);
     return new THREE.Vector3(0, 0, 1).applyQuaternion(q).toArray();
@@ -1068,9 +1082,13 @@ try {
     Math.abs(numericRotation.qw - Math.cos(Math.PI / 8)) < 1e-8,
     'Numerische Drehung Z wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
 
+  // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
+  // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
+  await page.locator('.tool-tab[data-tab="create"]').click();
   // Mehrfachauswahl: Beide Körper müssen bei einer numerischen Weltverschiebung
   // denselben Delta-Wert erhalten; ihr gegenseitiger Abstand bleibt unverändert.
   await page.locator('#addCube').click();
+  await page.locator('.tool-tab[data-tab="edit"]').click();
   const objectRows = page.locator('#objects .object-select');
   assert.equal(await objectRows.count(), 2, 'Zwei Testkörper konnten nicht angelegt werden');
   await objectRows.first().click({ modifiers: ['Control'] });
