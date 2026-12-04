@@ -35,3 +35,31 @@ test('Ungültiger Versatz startet keine Wiederherstellung', () => {
   );
   assert.equal(restoreCalls, 0);
 });
+
+
+test('Paste-Rollback versucht alle Ressourcen auch nach einem Dispose-Fehler freizugeben', () => {
+  let secondGeometryDisposals = 0;
+  let materialDisposals = 0;
+  const firstGeometry = { dispose() { throw new Error('Geometrie nicht freigebbar'); } };
+  const secondGeometry = { dispose() { secondGeometryDisposals += 1; } };
+  const material = { dispose() { materialDisposals += 1; } };
+  const copies = [
+    { geometry: firstGeometry, material, position: { x: 0 }, userData: {} },
+    { geometry: secondGeometry, material, position: { x: 0 }, userData: {} },
+    { geometry: secondGeometry, material, position: { x: 0 }, userData: {} }
+  ];
+  const restoreApi = { restoreMany() { return copies; } };
+  const brokenPosition = {};
+  Object.defineProperty(brokenPosition, 'x', {
+    get() { return 0; },
+    set() { throw new Error('Transformationsfehler'); }
+  });
+  copies[0].position = brokenPosition;
+
+  assert.throws(
+    () => clipboard.paste([{ placeholder: true }], {}, restoreApi, 0.3),
+    /Transformationsfehler/
+  );
+  assert.equal(secondGeometryDisposals, 1, 'gemeinsame Geometrie wird nur einmal freigegeben');
+  assert.equal(materialDisposals, 1, 'gemeinsames Material wird nur einmal freigegeben');
+});
