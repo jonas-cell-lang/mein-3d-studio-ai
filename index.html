@@ -1978,7 +1978,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const loops = rings.map(ring => ring.map(point => [
         worldUnitsToMm(point[0]), worldUnitsToMm(point[1])
       ]));
-      const result = await window.__silmoOcctClient.createExtrusion(loops, source.sketch.extrusionMM);
+      const result = await window.__silmoOcctClient.createExtrusion(
+        loops, source.sketch.extrusionMM, source.sketch.planeFrame || null
+      );
       ownedHandles.push(result.shapeId);
       return result;
     }
