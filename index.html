@@ -2312,8 +2312,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const target=selectedObjects.length===1?selectedObjects[0]:selected, parts=target?.userData?.unionParts;
     if(!target||!objects.includes(target)||!Array.isArray(parts)||parts.length<2){status.textContent='Keine trennbare Verbindung ausgewählt. Wähle zuerst eine verbundene Form aus.';return;}
     if(objects.length-1+parts.length>100){status.textContent='Die Verbindung kann nicht getrennt werden: Es wären mehr als 100 Objekte im Projekt.';return;}
-    let restored=[];
-    try{restored=parts.map(restoreObjectForUnion);}catch(error){restored.forEach(obj=>{obj.geometry.dispose();obj.material.dispose();});status.textContent='Verbindung konnte nicht gelöst werden: '+(error.message||'Formdaten ungültig.');return;}
+    const restored=[];
+    try{parts.forEach(part=>restored.push(restoreObjectForUnion(part)));}catch(error){
+      const pendingRestoredObjects=restored.slice();
+      restored.forEach(obj=>{
+        const pendingIndex=pendingRestoredObjects.indexOf(obj);
+        if(pendingIndex>=0)pendingRestoredObjects.splice(pendingIndex,1);
+        window.SILMOResourceLifecycle.disposeIfUnused(obj,pendingRestoredObjects);
+      });
+      status.textContent='Verbindung konnte nicht gelöst werden: '+(error.message||'Formdaten ungültig.');return;
+    }
     recordHistory(); scene.remove(target); const index=objects.indexOf(target); if(index>=0)objects.splice(index,1);
     restored.forEach((obj,offset)=>{scene.add(obj);objects.splice(index+offset,0,obj);});
     window.SILMOResourceLifecycle.disposeIfUnused(target, objects);
