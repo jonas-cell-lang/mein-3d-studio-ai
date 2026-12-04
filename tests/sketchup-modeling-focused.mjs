@@ -721,7 +721,9 @@ try {
   assert.equal(rotatedIsolationReady, true, 'Testwürfel konnte nicht für die gedrehte Flächenauswahl isoliert werden');
   // Die Szene wurde für diesen isolierten Undo-Test absichtlich reduziert.
   // Vorherige Verlaufsstände dürfen keine vor der Isolation entfernten Objekte zurückholen.
-  await page.evaluate(() => window.__silmoClearHistoryForTest?.());
+  const clearedHistory = await page.evaluate(() => window.__silmoClearHistoryForTest?.());
+  assert.equal(clearedHistory?.undoCount, 0, 'Isolierter Test hat den Undo-Verlauf nicht geleert: ' + JSON.stringify(clearedHistory));
+  assert.equal(clearedHistory?.redoCount, 0, 'Isolierter Test hat den Redo-Verlauf nicht geleert: ' + JSON.stringify(clearedHistory));
   const rotatedFixtureReady = await page.evaluate(id =>
     window.__silmoRotateObjectForTest?.(id, 'y', Math.PI / 6) === true, faceObject);
   assert.equal(rotatedFixtureReady, true, 'Testkörper konnte nicht kontrolliert um 30° gedreht werden');
