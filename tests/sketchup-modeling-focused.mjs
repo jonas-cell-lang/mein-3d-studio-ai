@@ -67,6 +67,30 @@ try {
   assert.deepEqual(layoutRuntime.align, [0, -11, -18], 'Browser-Ausrichtung berechnet falsche Mittelpunkt-Verschiebungen');
   assert.deepEqual(layoutRuntime.distribute, [0, -2, 0], 'Browser-Verteilung berechnet keine gleichmässigen Lücken');
   assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -6], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
+  const sharedTransformRuntime = await page.evaluate(() => {
+    const api = window.SILMOObjectTransform;
+    if (!api?.placeObjectOnWorldPlane || !api?.preserveWorldMinimumAfterTransform) return { available: false };
+    const parent = new THREE.Group();
+    parent.position.set(4, -3, 2);
+    parent.rotation.set(0.2, 0.1, Math.PI / 4);
+    parent.scale.set(2, 3, 4);
+    const object = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshBasicMaterial());
+    parent.add(object);
+    object.position.set(1, 2, 3);
+    parent.updateMatrixWorld(true);
+    api.placeObjectOnWorldPlane(object, 'z', 0, THREE);
+    const bedBottom = new THREE.Box3().setFromObject(object).min.z;
+    object.scale.set(1.7, 0.8, 2.1);
+    object.updateMatrixWorld(true);
+    api.preserveWorldMinimumAfterTransform(object, 'z', bedBottom, THREE);
+    const after = new THREE.Box3().setFromObject(object);
+    return { available: true, bedBottom, afterBottom: after.min.z };
+  });
+  assert.equal(sharedTransformRuntime.available, true, 'Gemeinsame Welt-Transformationsfunktionen fehlen');
+  assert.ok(Math.abs(sharedTransformRuntime.bedBottom) < 1e-8 &&
+    Math.abs(sharedTransformRuntime.afterBottom) < 1e-8,
+    'Druckbettkontakt geht bei Parent-Transformation oder Skalierung verloren: ' + JSON.stringify(sharedTransformRuntime));
+
   const parentTransformRuntime = await page.evaluate(() => {
     const parent = new THREE.Group();
     parent.rotation.z = Math.PI / 2;
