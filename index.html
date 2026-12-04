@@ -527,6 +527,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/project-geometry.js"></script>
 <script src="./src/project-io.js"></script>
 <script src="./src/object-snapshot.js"></script>
+  <script src="./src/object-restore.js"></script>
 <script src="./src/resource-lifecycle.js"></script>
   <script src="./src/history.js"></script>
 <script src="./src/stl-io.js"></script>
@@ -2187,20 +2188,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     let committed = false;
     try {
       state.forEach(item => {
-        const geometry = item.geometry.clone();
-        let material;
-        try {
-          material = Array.isArray(item.material) ? item.material.map(entry => entry.clone()) : item.material.clone();
-        } catch (error) {
-          geometry.dispose();
-          throw error;
-        }
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.copy(item.position);
-        mesh.rotation.copy(item.rotation);
-        mesh.scale.copy(item.scale);
-        mesh.userData = JSON.parse(JSON.stringify(item.userData));
-        restoredObjects.push(mesh);
+        restoredObjects.push(window.SILMOObjectRestore.restore(item, THREE));
       });
 
       // Wiederhergestellte Three.js-Snapshots besitzen zunächst keine Worker-Handles.
