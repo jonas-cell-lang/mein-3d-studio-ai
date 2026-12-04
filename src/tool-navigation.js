@@ -8,7 +8,7 @@
     'addCube','addOcctBox','addOcctCylinder','addOcctSphere','addOcctCone','addOcctTorus','addSphere','addCylinder','addCone','addHexPrism','addTorus','duplicate','booleanUnion','booleanSubtract','booleanIntersect','importModel','exportModel','importStepModel','exportStepModel','stepFileInput',
     'saveProjectButton','openProjectButton','fileInput','projectFileInput','delete',
     'dropToBed','checkBed','fitView','bedWidth','bedDepth','applyBedSize','objects',
-    'status','positionFields','scaleLock','sizeFields','percentFields','color','expertCenterToggle'
+    'status','groupPositionHeading','groupPositionFields','groupRotationHeading','groupRotationFields','groupScaleHeading','groupScaleFields','positionFields','scaleLock','sizeFields','percentFields','color','expertCenterToggle'
   ];
   const nodes = new Map();
   for (const id of ids) {
@@ -346,6 +346,7 @@
   const moveStepInput=document.createElement('input'); moveStepInput.id='moveStepMM'; moveStepInput.type='number'; moveStepInput.min='0.1'; moveStepInput.max='100'; moveStepInput.step='0.1'; moveStepInput.value='1'; moveStepInput.title='Bewegung pro Pfeiltastendruck in Millimetern';
   moveStepWrap.append(moveStepLabel,moveStepInput); paneMap.edit.left.appendChild(moveStepWrap);
   const moveHelp=document.createElement('p'); moveHelp.className='note'; moveHelp.textContent='Pfeiltasten bewegen X/Y. Mit Shift wird der Schritt verzehnfacht. Die Schrittweite lässt sich hier einstellen.'; paneMap.edit.left.appendChild(moveHelp);
+  ['groupPositionHeading','groupPositionFields','groupRotationHeading','groupRotationFields','groupScaleHeading','groupScaleFields'].forEach(id=>put(paneMap.edit.right,id));
   heading(paneMap.edit.right,'Position'); put(paneMap.edit.right,'positionFields');
 
   heading(paneMap.measure.left,'Objektmessung');
