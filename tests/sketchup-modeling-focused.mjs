@@ -1106,6 +1106,10 @@ try {
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
+  // Die Objektliste liegt zusätzlich in einem eigenen Unterreiter der Modellieren-Seite.
+  // Hauptreiter und Unterreiter müssen beide aktiv sein, damit Zeilen sichtbar sind.
+  await page.locator('#pane-create-left .inner-tab-nav button')
+    .filter({ hasText: 'Objektliste' }).click();
   // Mehrfachauswahl: Der Test isoliert die zwei zuletzt angelegten Körper.
   // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
   const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
