@@ -6588,7 +6588,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const targets = requested.filter(obj => obj.userData.locked !== true);
     if (!targets.length) {
       status.textContent = requested.length ? 'Gesperrte Objekte können nicht gelöscht werden. Bitte zuerst entsperren.' : 'Bitte zuerst ein Objekt auswählen.';
-      return;
+      return false;
     }
     recordHistory();
     targets.forEach(obj => {
@@ -6602,6 +6602,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     selected = selectedObjects.length ? selectedObjects[selectedObjects.length - 1] : null;
     updateObjects(); showProperties(); updateMoveGizmo();
     status.textContent = targets.length + ' Objekt(e) gelöscht' + (requested.length > targets.length ? '; gesperrte Objekte blieben erhalten' : '');
+    return true;
   }
   function duplicateSelectedObjects() {
     const targets = selectedObjects.length ? selectedObjects.slice() : (selected ? [selected] : []);
@@ -6697,10 +6698,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!cutTargets.length) return;
       e.preventDefault();
       const nextClipboard = window.SILMOObjectClipboard.capture(cutTargets, window.SILMOObjectSnapshot);
+      let deleted = false;
+      try {
+        deleted = deleteSelectedObjects();
+      } catch (error) {
+        window.SILMOObjectClipboard.dispose(nextClipboard, window.SILMOObjectSnapshot);
+        throw error;
+      }
+      if (!deleted) {
+        window.SILMOObjectClipboard.dispose(nextClipboard, window.SILMOObjectSnapshot);
+        return;
+      }
       clipboardObjects = window.SILMOObjectClipboard.replace(
         clipboardObjects, nextClipboard, window.SILMOObjectSnapshot
       );
-      deleteSelectedObjects();
       status.textContent = cutTargets.length + ' Objekt(e) ausgeschnitten';
       return;
     }
