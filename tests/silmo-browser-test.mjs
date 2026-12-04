@@ -191,6 +191,19 @@ try {
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createSweepGeometry), 'function', 'Sweep-Geometrie ist nicht verfügbar');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createPathCurve), 'function', 'CAD-Pfadkurven sind nicht verfügbar');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createPathTubeGeometry), 'function', 'CAD-Pfadrohre sind nicht verfügbar');
+  assert.equal(await page.evaluate(() => document.querySelector('#sketchTool option[value="arc2d"]')?.textContent), '2D-Bogen (3 Punkte)', 'Das präzise Bogenwerkzeug fehlt in der Zeichenwerkzeugliste');
+  const arcBrowserCheck = await page.evaluate(() => {
+    const curve = window.SILMOSketchGeometry.createPathCurve([[1,0,0],[0,1,0],[-1,0,0]], 'arc2d');
+    const midpoint = curve.getPoint(0.5);
+    return {
+      length: curve.getLength(),
+      midpoint: midpoint.toArray(),
+      radius: curve.arcData.radius
+    };
+  });
+  assert.ok(Math.abs(arcBrowserCheck.length - Math.PI) < 1e-6, 'Bogenlänge stimmt nicht');
+  assert.ok(Math.abs(arcBrowserCheck.midpoint[0]) < 1e-9 && Math.abs(arcBrowserCheck.midpoint[1] - 1) < 1e-9, 'Bogen-Zwischenpunkt stimmt nicht');
+  assert.ok(Math.abs(arcBrowserCheck.radius - 1) < 1e-9, 'Bogenradius stimmt nicht');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createContourFrameGeometry), 'function', 'Hohlrahmen-Geometrie ist nicht verfügbar');
   assert.equal(await page.evaluate(() => window.SILMOProjectSchema?.CURRENT_PROJECT_VERSION), 3, 'Projektformat-Version 3 ist nicht registriert');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.serializeGeometry), 'function', 'Projektgeometrie-Serialisierung ist nicht verfügbar');
