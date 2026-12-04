@@ -21,6 +21,22 @@
     });
     return center.multiplyScalar(1 / objects.length);
   }
+  function translateObjectAlongWorldAxis(object, axis, distance, THREE) {
+    validate([object], THREE);
+    if (!AXES.has(axis) || !Number.isFinite(distance)) throw new Error('Ungültige Weltverschiebung.');
+    object.updateMatrixWorld(true);
+    const worldPosition = object.getWorldPosition(new THREE.Vector3());
+    worldPosition[axis] += distance;
+    if (object.parent) {
+      object.parent.updateMatrixWorld(true);
+      object.position.copy(object.parent.worldToLocal(worldPosition));
+    } else {
+      object.position.copy(worldPosition);
+    }
+    object.updateMatrix();
+    object.updateMatrixWorld(true);
+    return object;
+  }
   function rotateAroundWorldCenter(objects, axis, radians, THREE) {
     validate(objects, THREE);
     if (!AXES.has(axis) || !Number.isFinite(radians)) throw new Error('Ungültige Gruppenrotation.');
@@ -41,5 +57,5 @@
     });
     return pivot;
   }
-  return Object.freeze({ getWorldSelectionCenter, rotateAroundWorldCenter });
+  return Object.freeze({ getWorldSelectionCenter, translateObjectAlongWorldAxis, rotateAroundWorldCenter });
 });
