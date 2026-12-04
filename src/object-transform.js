@@ -84,13 +84,25 @@
       const worldPosition = object.getWorldPosition(new THREE.Vector3());
       worldPosition.sub(pivot).multiplyScalar(factor).add(pivot);
       const scale = object.scale.clone().multiplyScalar(factor);
-      if (![scale.x, scale.y, scale.z, worldPosition.x, worldPosition.y, worldPosition.z].every(Number.isFinite)) {
+      let localPosition = worldPosition.clone();
+      if (object.parent) {
+        object.parent.updateMatrixWorld(true);
+        const determinant = object.parent.matrixWorld.determinant();
+        if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+          throw new Error('Die Gruppenskalierung ist wegen einer nicht invertierbaren Elterntransformation nicht möglich.');
+        }
+        localPosition.applyMatrix4(object.parent.matrixWorld.clone().invert());
+      }
+      if (![scale.x, scale.y, scale.z, worldPosition.x, worldPosition.y, worldPosition.z,
+        localPosition.x, localPosition.y, localPosition.z].every(Number.isFinite)) {
         throw new Error('Die Gruppenskalierung würde ungültige Transformationswerte erzeugen.');
       }
-      return { object, worldPosition, scale };
+      return { object, localPosition, scale };
     });
-    prepared.forEach(({ object, worldPosition, scale }) => {
-      setObjectWorldPosition(object, worldPosition, THREE);
+    // Erst nachdem jede Zieltransformation berechnet und geprüft wurde,
+    // werden sämtliche Objekte verändert. So gibt es keine halbe Gruppenskalierung.
+    prepared.forEach(({ object, localPosition, scale }) => {
+      object.position.copy(localPosition);
       object.scale.copy(scale);
       object.updateMatrix();
       object.updateMatrixWorld(true);
