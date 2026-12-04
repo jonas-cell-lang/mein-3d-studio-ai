@@ -122,3 +122,36 @@ test('incremental world-axis rotations compose around one stable group center', 
   assert.ok(a.getWorldPosition(new THREE.Vector3()).distanceTo(expectedA) < 1e-7);
   assert.ok(b.getWorldPosition(new THREE.Vector3()).distanceTo(expectedB) < 1e-7);
 });
+
+test('a selected parent and its child are transformed only once', () => {
+  const parent = new THREE.Group();
+  const child = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(child);
+  child.position.set(2, 0, 0);
+  parent.updateMatrixWorld(true);
+  const childBefore = child.getWorldPosition(new THREE.Vector3());
+  const pivot = getWorldSelectionCenter([parent, child], THREE);
+  assert.ok(pivot.distanceTo(new THREE.Vector3(0, 0, 0)) < 1e-10);
+  rotateAroundWorldCenter([parent, child], 'z', Math.PI / 2, THREE);
+  const expected = childBefore.applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  assert.ok(child.getWorldPosition(new THREE.Vector3()).distanceTo(expected) < 1e-8);
+});
+
+test('rotation rejects unrepresentable shear without partially changing selection', () => {
+  const safe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  safe.position.set(-4, 0, 0);
+  const parent = new THREE.Group();
+  parent.scale.set(2, 3, 4);
+  const constrained = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  constrained.position.set(2, 0, 0);
+  parent.add(constrained);
+  parent.updateMatrixWorld(true);
+  const beforeSafe = safe.matrix.clone();
+  const beforeConstrained = constrained.matrix.clone();
+  assert.throws(
+    () => rotateAroundWorldCenter([safe, constrained], 'z', Math.PI / 4, THREE),
+    /Scherung/
+  );
+  assert.ok(safe.matrix.equals(beforeSafe), 'erstes Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
+  assert.ok(constrained.matrix.equals(beforeConstrained), 'zweites Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
+});
