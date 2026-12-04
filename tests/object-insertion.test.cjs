@@ -69,7 +69,7 @@ test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
     }),
     /simulierter Einfügefehler/
   );
-  assert.deepEqual(objects, []);
-  assert.deepEqual(removed, [copies[1]]);
-  assert.equal(disposed, 1);
+  assert.deepEqual(objects, [copies[0]], 'Objekt bleibt registriert, wenn die Szene es nicht entfernen konnte');
+  assert.deepEqual(removed, [copies[1]], 'Rollback versucht auch nach dem ersten Fehler weitere Entfernungen');
+  assert.equal(disposed, 0, 'aktive Ressourcen werden nicht freigegeben');
 });
