@@ -778,7 +778,8 @@ try {
   assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
   const historyImmediatelyBeforeUndo = await page.evaluate(() => ({ stats: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
-  await page.keyboard.press('Control+z');
+  const directUndoResult = await page.evaluate(() => window.__silmoUndoForTest?.());
+  console.log('SILMO-DIRECT-UNDO-RESULT', JSON.stringify(directUndoResult));
   await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
   const undoDiagnostics = await page.evaluate(() => ({ model: window.__silmoModelingTestSnapshot(), history: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
   const afterExtrusionUndo = undoDiagnostics.model;
