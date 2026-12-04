@@ -134,6 +134,22 @@ try {
     exporter: typeof window.THREE?.STLExporter
   }));
   assert.deepEqual(runtimeInfo, { revision: '128', loader: 'function', exporter: 'function' }, 'Lokale Three.js r128 Runtime oder STL-Erweiterungen fehlen');
+  const materialCloneCheck = await page.evaluate(() => {
+    const originals = [new THREE.MeshStandardMaterial({ color: 0xff0000 }), new THREE.MeshStandardMaterial({ color: 0x0000ff })];
+    const clones = window.__silmoTestCloneMaterialSet(originals);
+    const result = {
+      isArray: Array.isArray(clones),
+      count: clones.length,
+      independent: clones.every((material, index) => material !== originals[index]),
+      colorsPreserved: clones.map(material => material.color.getHex())
+    };
+    clones.forEach(material => material.dispose());
+    originals.forEach(material => material.dispose());
+    return result;
+  });
+  assert.deepEqual(materialCloneCheck, {
+    isArray: true, count: 2, independent: true, colorsPreserved: [0xff0000, 0x0000ff]
+  }, 'Kopierfunktion erhält Material-Arrays und deren Farben nicht korrekt');
   await page.waitForFunction(() => typeof window.__silmoTutorialAllPositions === 'function', null, { timeout: 20000 });
   assert.match(await page.locator('meta[name="silmo-build"]').getAttribute('content'), /^v95/, 'Build-Metadaten zeigen nicht v95');
   assert.equal(await page.locator('[data-tab="expert"]').isVisible(), true, 'Expertenzentrum-Reiter wird bei eingeschalteten erweiterten Funktionen nicht angezeigt');
