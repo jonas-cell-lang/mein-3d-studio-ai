@@ -2858,6 +2858,52 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const curvedObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
   assert.equal(curvedObjectsRestored, true, 'Modellobjekte wurden nach dem Test gekrümmter Flächen nicht wiederhergestellt');
 
+  // Planare Flächen mit mehreren Dreiecken müssen unabhängig von ihrer internen
+  // Triangulierung auswählbar bleiben; scharfe Kanten müssen die Normalen trennen.
+  const triangulatedFaceId = await page.evaluate(() => window.__silmoAddTriangulatedFaceTestObject());
+  assert.ok(triangulatedFaceId, 'Triangulierte Testgeometrie konnte nicht erzeugt werden');
+  const triangulatedFaceIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), triangulatedFaceId);
+  assert.equal(triangulatedFaceIsolated, true, 'Triangulierte Testgeometrie konnte nicht isoliert werden');
+  await showDrawLeftSubtab(0);
+  const planarFacePoints = [
+    [-0.72, -0.28, 0.5],
+    [0.28, 0.72, 0.5],
+    [0.72, -0.28, 0.5],
+    [-0.28, 0.72, 0.5]
+  ];
+  let triangulatedTopNormal = null;
+  for (let index = 0; index < planarFacePoints.length; index++) {
+    if (index > 0) await page.locator('#pickFaceSketchPlane').click();
+    const point = await page.evaluate(({id, localPoint}) =>
+      window.__silmoFaceSketchTestPoint(id, [0, 0, 1], localPoint),
+      {id: triangulatedFaceId, localPoint: planarFacePoints[index]});
+    assert.ok(point, 'Testpunkt auf triangulierter Planarfläche fehlt: ' + planarFacePoints[index].join(','));
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction(() => document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.', null, { timeout: 5000 });
+    const frame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
+    const alignment = frame.normal.reduce((sum, value, axis) => sum + value * point.normal[axis], 0);
+    assert.ok(alignment > 0.99999, 'Triangulierte Planarfläche liefert inkonsistente Normale: ' + JSON.stringify(frame));
+    if (triangulatedTopNormal) {
+      const continuity = frame.normal.reduce((sum, value, axis) => sum + value * triangulatedTopNormal[axis], 0);
+      assert.ok(continuity > 0.99999, 'Interne Dreiecksgrenzen verändern die Zeichenebenen-Normale');
+    } else triangulatedTopNormal = frame.normal;
+  }
+  await page.locator('#pickFaceSketchPlane').click();
+  const sharpEdgePoint = await page.evaluate(id =>
+    window.__silmoFaceSketchTestPoint(id, [1, 0, 0], [1, 0, 0.25]), triangulatedFaceId);
+  assert.ok(sharpEdgePoint, 'Testpunkt an der angrenzenden scharfen Seitenfläche fehlt');
+  await page.mouse.click(sharpEdgePoint.x, sharpEdgePoint.y);
+  await page.waitForFunction(() => document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.', null, { timeout: 5000 });
+  const sharpEdgeFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
+  const sharpEdgeAlignment = sharpEdgeFrame.normal.reduce((sum, value, axis) => sum + value * sharpEdgePoint.normal[axis], 0);
+  const planarSharpDot = sharpEdgeFrame.normal.reduce((sum, value, axis) => sum + value * triangulatedTopNormal[axis], 0);
+  assert.ok(sharpEdgeAlignment > 0.99999, 'Scharfe Seitenfläche erhält nicht ihre eigene Normale');
+  assert.ok(Math.abs(planarSharpDot) < 1e-5, 'Scharfe Kante vermischt die Normalen zweier angrenzender Flächen');
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Ursprüngliche Modellobjekte wurden nach dem Triangulierungstest nicht wiederhergestellt');
+  assert.equal(await page.evaluate(id => window.__silmoRemoveTriangulatedFaceTestObject(id), triangulatedFaceId), true,
+    'Triangulierte Testgeometrie wurde nicht sauber entfernt');
+
   // Ellipse: unabhängige Breite und Tiefe sowie Extrusion prüfen.
   await showDrawRightSubtab(0);
   await page.locator('#sketchTool').selectOption('ellipse');
