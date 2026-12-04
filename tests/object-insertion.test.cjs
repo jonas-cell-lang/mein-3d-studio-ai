@@ -1,0 +1,72 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const insertion = require('../src/object-insertion.js');
+
+test('Einfügen einer Objektgruppe übernimmt alle Objekte', () => {
+  const sceneObjects = [];
+  const objects = [];
+  const scene = {
+    add(object) { sceneObjects.push(object); },
+    remove(object) { const i = sceneObjects.indexOf(object); if (i >= 0) sceneObjects.splice(i, 1); }
+  };
+  const copies = [{ id: 1 }, { id: 2 }];
+  let disposals = 0;
+  const result = insertion.insertMany(copies, scene, objects, {
+    disposeSnapshot() { disposals += 1; }
+  });
+  assert.equal(result, copies);
+  assert.deepEqual(sceneObjects, copies);
+  assert.deepEqual(objects, copies);
+  assert.equal(disposals, 0);
+});
+
+test('Fehler beim Einfügen entfernt die gesamte Gruppe und gibt Ressourcen frei', () => {
+  const sceneObjects = [];
+  const objects = [];
+  const copies = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  let additions = 0;
+  const scene = {
+    add(object) {
+      additions += 1;
+      if (additions === 2) throw new Error('simulierter Szenenfehler');
+      sceneObjects.push(object);
+    },
+    remove(object) {
+      const i = sceneObjects.indexOf(object);
+      if (i >= 0) sceneObjects.splice(i, 1);
+    }
+  };
+  let disposed = null;
+  const snapshotApi = { disposeSnapshot(items) { disposed = items; } };
+
+  assert.throws(
+    () => insertion.insertMany(copies, scene, objects, snapshotApi),
+    /simulierter Szenenfehler/
+  );
+  assert.deepEqual(sceneObjects, []);
+  assert.deepEqual(objects, []);
+  assert.equal(disposed, copies);
+});
+
+test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
+  const objects = [];
+  const copies = [{ id: 1 }, { id: 2 }];
+  const removed = [];
+  const scene = {
+    add(object) { objects.push(object); },
+    remove(object) {
+      if (object.id === 1) throw new Error('Szenenentfernung fehlgeschlagen');
+      removed.push(object);
+    }
+  };
+  let disposed = 0;
+  assert.throws(
+    () => insertion.insertMany(copies, scene, objects, {
+      disposeSnapshot() { disposed += 1; }
+    }),
+    /Szenenentfernung fehlgeschlagen/
+  );
+  assert.deepEqual(objects, []);
+  assert.deepEqual(removed, [copies[1]]);
+  assert.equal(disposed, 1);
+});
