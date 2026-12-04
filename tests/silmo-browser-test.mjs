@@ -2931,6 +2931,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForSelectedSketchOcct();
   const ellipseSnapshot = await page.evaluate(() => window.__silmoSketchSnapshot());
   assert.equal(ellipseSnapshot.type, 'ellipse', 'Ellipse wurde nicht als Ellipse gespeichert');
+  console.log('SILMO_ELLIPSE_DIMENSIONS_DIAGNOSTIC', JSON.stringify(ellipseSnapshot));
   assert.ok(Math.abs(ellipseSnapshot.actualWidthMM - 30) < 0.01, 'Ellipsenbreite stimmt nicht');
   assert.ok(Math.abs(ellipseSnapshot.actualDepthMM - 12) < 0.01, 'Ellipsentiefe stimmt nicht');
   assert.ok(Math.abs(ellipseSnapshot.actualHeightMM - 4) < 0.01, 'Ellipsenhöhe stimmt nicht');
