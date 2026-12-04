@@ -82,6 +82,56 @@ self.addEventListener("message", async (event) => {
       throw new Error("Worker failed to tessellate the thin plate");
     }
 
+    // Push/Pull kernel smoke: extrude one planar box face outward and inward.
+    const pushPullBase = kernel.makeBox(10, 20, 30);
+    const pushPullFaces = kernel.getSubShapes(pushPullBase, "face");
+    let pushPullOutward = null;
+    let pushPullInward = null;
+    try {
+      const faceAreas = pushPullFaces.map((face, index) => ({
+        face, index, area: kernel.getSurfaceArea(face)
+      }));
+      const targetFace = faceAreas.reduce((best, entry) => entry.area > best.area ? entry : best);
+      const faceMesh = kernel.tessellate(targetFace.face);
+      const normal = [0, 0, 0];
+      for (let i = 0; i < faceMesh.indices.length; i += 3) {
+        const ids = [faceMesh.indices[i], faceMesh.indices[i + 1], faceMesh.indices[i + 2]];
+        const point = id => [faceMesh.positions[id * 3], faceMesh.positions[id * 3 + 1], faceMesh.positions[id * 3 + 2]];
+        const a = point(ids[0]), b = point(ids[1]), c = point(ids[2]);
+        const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+        const ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+        normal[0] += ab[1]*ac[2] - ab[2]*ac[1];
+        normal[1] += ab[2]*ac[0] - ab[0]*ac[2];
+        normal[2] += ab[0]*ac[1] - ab[1]*ac[0];
+      }
+      const normalLength = Math.hypot(...normal);
+      if (!Number.isFinite(normalLength) || normalLength < 1e-9) throw new Error("Push/Pull face normal was degenerate");
+      for (let i = 0; i < 3; i++) normal[i] /= normalLength;
+      const outwardPrism = kernel.extrude(targetFace.face, normal[0]*5, normal[1]*5, normal[2]*5);
+      pushPullOutward = kernel.fuse(pushPullBase, outwardPrism);
+      kernel.release(outwardPrism);
+      const inwardPrism = kernel.extrude(targetFace.face, -normal[0]*5, -normal[1]*5, -normal[2]*5);
+      pushPullInward = kernel.cut(pushPullBase, inwardPrism);
+      kernel.release(inwardPrism);
+      const outwardVolume = kernel.getVolume(pushPullOutward);
+      const inwardVolume = kernel.getVolume(pushPullInward);
+      const expectedOutwardVolume = 6000 + targetFace.area * 5;
+      const expectedInwardVolume = 6000 - targetFace.area * 5;
+      const outwardSolidCount = kernel.getShapeType(pushPullOutward) === "solid" ? 1 : kernel.subShapeCount(pushPullOutward, "solid");
+      const inwardSolidCount = kernel.getShapeType(pushPullInward) === "solid" ? 1 : kernel.subShapeCount(pushPullInward, "solid");
+      if (!kernel.isValid(pushPullOutward) || !kernel.isValid(pushPullInward) ||
+          outwardSolidCount !== 1 || inwardSolidCount !== 1 ||
+          Math.abs(outwardVolume - expectedOutwardVolume) > 1e-6 ||
+          Math.abs(inwardVolume - expectedInwardVolume) > 1e-6) {
+        throw new Error("Push/Pull did not preserve a valid single solid or expected analytic volume");
+      }
+    } finally {
+      if (pushPullOutward) kernel.release(pushPullOutward);
+      if (pushPullInward) kernel.release(pushPullInward);
+      pushPullFaces.forEach(face => kernel.release(face));
+      kernel.release(pushPullBase);
+    }
+
     // Explicitly release all tracked shapes and prove the kernel remains reusable.
     kernel.releaseAll();
     const reuseBox = kernel.makeBox(2, 2, 2);
@@ -121,6 +171,13 @@ self.addEventListener("message", async (event) => {
         expectedVolume: expectedThinVolume,
         solidCount: thinSolidCount,
         triangleCount: thinMesh.triangleCount
+      },
+      pushPullStress: {
+        status: "passed",
+        faceAreaMM2: targetFace.area,
+        outwardVolumeMM3: 6000 + targetFace.area * 5,
+        inwardVolumeMM3: 6000 - targetFace.area * 5,
+        solidCount: 1
       },
       releaseAndReuse: { status: "passed", boxVolume: reuseVolume }
     });
