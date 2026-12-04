@@ -460,6 +460,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   </section>
   <aside class="right-panel" aria-label="Eigenschaften des ausgewählten Modells">
     <h2 id="groupPositionHeading" hidden>Position der Auswahl (Welt, mm)</h2><div id="groupPositionFields" hidden></div>
+    <h2 id="groupRotationHeading" hidden>Drehung der Auswahl (Welt, Δ°)</h2><div id="groupRotationFields" hidden></div>
+    <h2 id="groupScaleHeading" hidden>Skalierung der Auswahl</h2><div id="groupScaleFields" hidden></div>
     <h2>Position</h2><div id="positionFields"></div>
      
     <h2>Drehung (Grad, lokal)</h2><div id="rotationFields" aria-label="Lokale Objektdrehung in Grad"></div>
@@ -3046,6 +3048,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     $('groupPositionFields').replaceChildren();
     $('groupPositionHeading').hidden = true;
     $('groupPositionFields').hidden = true;
+    $('groupRotationFields').replaceChildren();
+    $('groupRotationHeading').hidden = true;
+    $('groupRotationFields').hidden = true;
+    $('groupScaleFields').replaceChildren();
+    $('groupScaleHeading').hidden = true;
+    $('groupScaleFields').hidden = true;
     $('rotationFields').replaceChildren();
     $('sizeFields').replaceChildren();
     $('percentFields').replaceChildren();
@@ -3083,6 +3091,51 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         input.disabled = groupLocked;
         if (groupLocked) input.title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
       });
+
+      // Numerische Gruppenrotation arbeitet um das gemeinsame Welt-Auswahlzentrum.
+      $('groupRotationHeading').hidden = false;
+      $('groupRotationFields').hidden = false;
+      ['x', 'y', 'z'].forEach(axis => {
+        makeInput($('groupRotationFields'), 'Welt-' + axis.toUpperCase() + ' (Δ°)', 0, 0.1, degrees => {
+          if (groupLocked || !Number.isFinite(degrees) || degrees === 0) return;
+          try {
+            applyGroupRotation(axis, THREE.MathUtils.degToRad(degrees), groupTargets);
+            status.textContent = 'Auswahl gemeinsam um Welt-' + axis.toUpperCase() + ' gedreht.';
+          } catch (error) {
+            status.textContent = 'Gruppendrehung nicht möglich: ' + (error.message || 'Transformation nicht darstellbar.');
+            showProperties();
+          }
+        }, { title: 'Zusätzlicher Drehwinkel um das gemeinsame Welt-Auswahlzentrum.' });
+      });
+      $('groupRotationFields').querySelectorAll('input').forEach(input => {
+        input.disabled = groupLocked;
+        if (groupLocked) input.title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
+      });
+
+      // Gleichmässige Skalierung hält den Schwerpunkt fest und vergrössert
+      // oder verkleinert die Abstände aller ausgewählten Körper proportional.
+      $('groupScaleHeading').hidden = false;
+      $('groupScaleFields').hidden = false;
+      makeInput($('groupScaleFields'), 'Gruppenfaktor (%)', 100, 0.1, percent => {
+        if (groupLocked || !Number.isFinite(percent) || percent < 1 || percent > 10000) {
+          status.textContent = 'Gruppenskalierung muss zwischen 1 % und 10000 % liegen.';
+          showProperties();
+          return;
+        }
+        try {
+          window.SILMOObjectTransform.scaleSelectionAroundWorldCenter(groupTargets, percent / 100, THREE);
+          groupTargets.forEach(item => notifyPositionChanged(item));
+          updateObjects();
+          updateMoveGizmo();
+          showProperties();
+          status.textContent = 'Auswahl gemeinsam um ' + percent.toFixed(1) + ' % skaliert.';
+        } catch (error) {
+          status.textContent = 'Gruppenskalierung nicht möglich: ' + (error.message || 'Ungültige Transformation.');
+          showProperties();
+        }
+      }, { title: '100 % = unverändert; 200 % = doppelte Grösse und doppelte Abstände zum Auswahlzentrum.' });
+      $('groupScaleFields').querySelector('input').disabled = groupLocked;
+      if (groupLocked) $('groupScaleFields').querySelector('input').title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
     }
     const objectLocked = obj.userData.locked === true;
     color.disabled = objectLocked;
