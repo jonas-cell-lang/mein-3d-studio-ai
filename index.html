@@ -2263,10 +2263,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     disposeState,
     limit: 40
   });
+  let lastHistoryRecordDiagnostics = null;
   function recordHistory() {
     if (restoringHistory) return;
+    lastHistoryRecordDiagnostics = { objectCount: objects.length, labels: objects.map(obj => obj.userData.label || obj.name || 'Objekt') };
     history.record();
   }
+  window.__silmoHistoryRecordDiagnosticsForTest = () => lastHistoryRecordDiagnostics ? JSON.parse(JSON.stringify(lastHistoryRecordDiagnostics)) : null;
   function undo() {
     if (!history.undo()) { status.textContent = 'Nichts zum Rückgängigmachen.'; return; }
     status.textContent = 'Letzte Änderung rückgängig gemacht';
