@@ -3665,6 +3665,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }))
   });
   window.__silmoHistoryStatsForTest = () => history.getStats();
+  window.__silmoHistoryDebugStateForTest = () => history.getDebugState();
   window.__silmoClearHistoryForTest = () => { history.clear(); return history.getStats(); };
   let modelingObjectIsolationBackup = null;
   window.__silmoIsolateModelingObjectForTest = objectId => {
