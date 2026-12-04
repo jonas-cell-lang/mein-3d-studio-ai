@@ -31,8 +31,11 @@
       if (totalValues > 1500000) {
         throw new Error('Das Modell ist zu komplex für den sicheren Projektexport.');
       }
-      if (Array.from(array).some(value => !Number.isFinite(value) || Math.abs(value) > 1e7)) {
-        throw new Error('Geometrie enthält ungültige oder zu grosse Zahlenwerte.');
+      for (let i = 0; i < array.length; i++) {
+        const value = array[i];
+        if (!Number.isFinite(value) || Math.abs(value) > 1e7) {
+          throw new Error('Geometrie enthält ungültige oder zu grosse Zahlenwerte.');
+        }
       }
       const count = array.length / attribute.itemSize;
       if (name === 'position') {
@@ -49,8 +52,14 @@
       const indexArray = geometry.index.array;
       if (!indexArray || !['Uint8Array', 'Uint16Array', 'Uint32Array'].includes(indexArray.constructor?.name) ||
           indexArray.length < 3 || indexArray.length > 4500000 || indexArray.length % 3 !== 0 ||
-          Array.from(indexArray).some(value => !Number.isInteger(value) || value < 0 || value >= positionCount)) {
+          false) {
         throw new Error('Geometrie enthält ungültige oder zu viele Indizes.');
+      }
+      for (let i = 0; i < indexArray.length; i++) {
+        const value = indexArray[i];
+        if (!Number.isInteger(value) || value < 0 || value >= positionCount) {
+          throw new Error('Geometrie enthält ungültige oder zu viele Indizes.');
+        }
       }
     } else if (positionCount % 3 !== 0) {
       throw new Error('Nicht-indizierte Geometrie enthält keine vollständigen Dreiecke.');
