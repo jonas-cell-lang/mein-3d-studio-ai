@@ -777,7 +777,7 @@ try {
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
   await page.keyboard.press('Control+z');
   await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
-  const undoDiagnostics = await page.evaluate(() => ({ model: window.__silmoModelingTestSnapshot(), history: window.__silmoHistoryStatsForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.() }));
+  const undoDiagnostics = await page.evaluate(() => ({ model: window.__silmoModelingTestSnapshot(), history: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.() }));
   const afterExtrusionUndo = undoDiagnostics.model;
   console.log('SILMO-ROTATED-EXTRUSION-AFTER-UNDO', JSON.stringify(undoDiagnostics));
   assert.equal(afterExtrusionUndo.objects.some(object => object.id === extrudedObjectId), false,
