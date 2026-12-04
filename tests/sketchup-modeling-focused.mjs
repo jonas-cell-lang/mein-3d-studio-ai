@@ -1050,6 +1050,7 @@ try {
   })));
   const xField = page.locator('#positionFields .field').nth(0).locator('input');
   await xField.fill('35.25');
+  await xField.blur(); // makeInput übernimmt Zahlen beim Verlassen des Feldes.
   const worldPositionInput = await page.evaluate(() => ({
     position: window.__silmoTutorialPositionSnapshot?.(),
     expected: window.SILMOUnits.mmToWorldUnits(35.25)
@@ -1058,6 +1059,7 @@ try {
     'Numerische X-Eingabe wurde nicht als Weltkoordinate angewendet: ' + JSON.stringify(worldPositionInput));
   const rotationZ = page.locator('#rotationFields .field').nth(2).locator('input');
   await rotationZ.fill('45');
+  await rotationZ.blur();
   const numericRotation = await page.evaluate(() => {
     const transforms = window.__silmoTutorialAllTransforms?.() || [];
     return transforms[transforms.length - 1];
@@ -1079,6 +1081,7 @@ try {
   const beforeGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
   const groupX = page.locator('#groupPositionFields .field').nth(0).locator('input');
   await groupX.fill('80');
+  await groupX.blur();
   const afterGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
   assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht beide Testkörper');
   const beforeDelta = beforeGroupMove.map((p, i) => afterGroupMove[i].x - p.x);
@@ -1095,6 +1098,7 @@ try {
   const beforeGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
   const groupRotationZ = page.locator('#groupRotationFields .field').nth(2).locator('input');
   await groupRotationZ.fill('90');
+  await groupRotationZ.blur();
   const afterGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
   const centerOf = positions => positions.reduce((sum, p) => ({
     x: sum.x + p.x / positions.length,
@@ -1108,6 +1112,7 @@ try {
     'Gruppendrehung hat das gemeinsame Auswahlzentrum verschoben');
   const groupScale = page.locator('#groupScaleFields input');
   await groupScale.fill('150');
+  await groupScale.blur();
   const afterGroupScale = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
   const distanceBeforeScale = Math.hypot(afterGroupRotation[0].x - rotationCenterAfter.x,
     afterGroupRotation[0].y - rotationCenterAfter.y, afterGroupRotation[0].z - rotationCenterAfter.z);
