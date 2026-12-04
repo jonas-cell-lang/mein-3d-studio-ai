@@ -6610,7 +6610,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       recordHistory();
       copies.forEach(copy => { scene.add(copy); objects.push(copy); });
     } catch (error) {
-      copies.forEach(copy => scene.remove(copy));
+      copies.forEach(copy => {
+        scene.remove(copy);
+        const index = objects.indexOf(copy);
+        if (index >= 0) objects.splice(index, 1);
+      });
       window.SILMOObjectSnapshot.disposeSnapshot(copies);
       throw error;
     }
