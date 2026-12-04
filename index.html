@@ -2479,6 +2479,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       obj.updateMatrixWorld(true);
       return new THREE.Box3().setFromObject(obj);
     });
+    const gapMM = Number($('alignGapMM').value);
+    if (operation === 'gap' && (!Number.isFinite(gapMM) || gapMM < 0 || gapMM > 100000)) {
+      status.textContent = 'Bitte einen gültigen Abstand von 0 bis 100000 mm eingeben.';
+      return;
+    }
     let deltas;
     try {
       deltas = window.SILMOObjectLayout.calculateDeltas(bounds, {
@@ -2486,7 +2491,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         operation,
         mode: $('alignMode').value,
         reference: $('alignReference').value,
-        gap: mmToWorldUnits(Number($('alignGapMM').value)),
+        gap: mmToWorldUnits(gapMM),
         overlapTolerance: window.SILMOTolerances.ALIGNMENT_OVERLAP_WORLD_UNITS
       });
     } catch (error) {
