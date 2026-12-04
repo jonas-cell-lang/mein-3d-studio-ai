@@ -64,3 +64,34 @@ test('world translation rejects invalid axes and distances', () => {
   assert.throws(() => translateObjectAlongWorldAxis(a, 'q', 1, THREE), /Weltverschiebung/);
   assert.throws(() => translateObjectAlongWorldAxis(a, 'x', NaN, THREE), /Weltverschiebung/);
 });
+
+test('places geometry on a world plane under translated, rotated and non-uniform parent', () => {
+  const parent = new THREE.Group();
+  parent.position.set(7, -4, 3);
+  parent.rotation.set(0.2, -0.3, Math.PI / 3);
+  parent.scale.set(2, 3, 4);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 6), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(1, 2, 3);
+  parent.updateMatrixWorld(true);
+  const bounds = require('../src/object-transform.js').placeObjectOnWorldPlane(object, 'z', 0, THREE);
+  assert.ok(Math.abs(bounds.min.z) < 1e-8, 'Objektunterseite liegt nicht auf der Welt-Z=0-Ebene');
+});
+
+test('preserves world bottom after arbitrary geometry scaling in a transformed parent', () => {
+  const parent = new THREE.Group();
+  parent.position.set(-3, 8, 2);
+  parent.rotation.set(0.4, 0.1, -Math.PI / 4);
+  parent.scale.set(1.5, 2.5, 3.5);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, -1, 0.5);
+  parent.updateMatrixWorld(true);
+  const api = require('../src/object-transform.js');
+  const previousBottom = api.getWorldBounds(object, THREE).min.z;
+  object.scale.set(2.2, 0.7, 1.8);
+  object.updateMatrixWorld(true);
+  const bounds = api.preserveWorldMinimumAfterTransform(object, 'z', previousBottom, THREE);
+  assert.ok(Math.abs(bounds.min.z - previousBottom) < 1e-8,
+    'Skalierung hat die Welt-Unterkante verschoben');
+});
