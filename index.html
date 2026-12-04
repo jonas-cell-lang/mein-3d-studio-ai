@@ -978,6 +978,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   let occtEdgePickMode = false;
   let occtFacePickMode = false;
+  let occtPushPullDragMode = false;
+  let occtPushPullDrag = null;
 
   function clearOcctFaceOverlay() {
     const overlay = window.__silmoOcctFaceOverlay;
@@ -985,6 +987,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (overlay?.group) overlay.group.children.forEach(mesh => { mesh.geometry?.dispose(); mesh.material?.dispose(); });
     window.__silmoOcctFaceOverlay = null;
     occtFacePickMode = false;
+    occtPushPullDragMode = false;
+    occtPushPullDrag = null;
+    const dragToggle = $('toggleOcctPushPullDrag');
+    if (dragToggle) { dragToggle.disabled = true; dragToggle.textContent = '↕ Push/Pull-Ziehen aktivieren'; }
     const toggle = $('toggleOcctFacePick');
     if (toggle) { toggle.disabled = true; toggle.textContent = '⌖ 3D-Flächenauswahl einschalten'; }
     if ($('occtFaceList')) { $('occtFaceList').replaceChildren(); $('occtFaceList').disabled = true; }
@@ -1009,6 +1015,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     if ($('applyOcctPushPull')) {
       $('applyOcctPushPull').disabled = !face || face.geometryType !== 'plane' ||
+        !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh);
+    }
+    if ($('toggleOcctPushPullDrag')) {
+      $('toggleOcctPushPullDrag').disabled = !face || face.geometryType !== 'plane' ||
         !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh);
     }
   }
@@ -1060,10 +1070,27 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     overlay.selectedIndex = value === '' ? null : Number(value);
     updateOcctFaceHighlight();
   }
+  function toggleOcctPushPullDragMode() {
+    const overlay = window.__silmoOcctFaceOverlay;
+    if (!overlay || !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh)) return;
+    occtPushPullDragMode = !occtPushPullDragMode;
+    occtFacePickMode = false;
+    $('toggleOcctFacePick').textContent = '⌖ 3D-Flächenauswahl einschalten';
+    $('toggleOcctPushPullDrag').textContent = occtPushPullDragMode
+      ? '✓ Push/Pull-Ziehen aktiv'
+      : '↕ Push/Pull-Ziehen aktivieren';
+    canvas.style.cursor = occtPushPullDragMode ? 'ns-resize' : 'default';
+    status.textContent = occtPushPullDragMode
+      ? 'Push/Pull aktiv: Eine ebene Fläche anklicken und entlang ihrer Normalen ziehen. Loslassen übernimmt die Änderung.'
+      : 'Push/Pull-Ziehen ausgeschaltet.';
+  }
+
   function toggleOcctFacePickMode() {
     if (!window.__silmoOcctFaceOverlay) return;
     occtFacePickMode = !occtFacePickMode;
     if (occtFacePickMode) {
+      occtPushPullDragMode = false;
+      $('toggleOcctPushPullDrag').textContent = '↕ Push/Pull-Ziehen aktivieren';
       occtEdgePickMode = false;
       $('toggleOcctEdgePick').textContent = '⌖ 3D-Kantenauswahl einschalten';
     }
@@ -1076,14 +1103,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       : '3D-Flächenauswahl ausgeschaltet.';
   }
 
-  async function applySelectedOcctPushPull() {
+  async function applySelectedOcctPushPull(distanceOverride = null) {
     const button = $('applyOcctPushPull');
     if (button.disabled) return;
     const sourceMesh = selected;
     const overlay = window.__silmoOcctFaceOverlay;
     const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
     const faceIndex = overlay?.sourceMesh === sourceMesh ? overlay.selectedIndex : null;
-    const distanceMM = Number($('occtPushPullDistance').value);
+    const distanceMM = Number.isFinite(distanceOverride) ? distanceOverride : Number($('occtPushPullDistance').value);
     if (!sourceMesh || !Number.isInteger(shapeId) || shapeId <= 0 || !Number.isInteger(faceIndex) || faceIndex < 0) {
       status.textContent = 'Bitte zuerst einen nativen OCCT-Körper und eine seiner Flächen auswählen.';
       return;
@@ -3407,6 +3434,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <h2>OCCT-Flächenauswahl</h2>
     <p class="note">Wähle eine native B-Rep-Fläche aus der Liste. Die Fläche wird direkt am 3D-Körper hervorgehoben; die Kennzahl stammt aus OCCT.</p>
     <button class="wide" id="toggleOcctFacePick" type="button" disabled>⌖ 3D-Flächenauswahl einschalten</button>
+    <button class="wide primary" id="toggleOcctPushPullDrag" type="button" disabled>↕ Push/Pull-Ziehen aktivieren</button>
     <div class="field"><label for="occtFaceList">Native Flächen</label><select id="occtFaceList" size="5" disabled style="width:100%;min-height:96px;padding:7px;background:#0b1422;color:#edf4ff;border:1px solid #2b405a;border-radius:8px"></select></div>
     <p class="note" id="occtFaceSummary">Lade zuerst die Topologie eines OCCT-Körpers.</p>
     <div class="panel-rule"></div>
@@ -3437,6 +3465,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('loadOcctEdges').onclick = loadSelectedOcctEdges;
   $('occtFaceList').onchange = selectOcctFaceFromList;
   $('toggleOcctFacePick').onclick = toggleOcctFacePickMode;
+  $('toggleOcctPushPullDrag').onclick = toggleOcctPushPullDragMode;
   $('applyOcctDraft').onclick = applySelectedOcctDraft;
   $('applyOcctPushPull').onclick = applySelectedOcctPushPull;
   $('toggleOcctEdgePick').onclick = toggleOcctEdgePickMode;
@@ -6482,6 +6511,46 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       gizmoModeHistory.push({ event:'canvas-pointerdown', mode:gizmoMode, sketchMode, x:e.clientX, y:e.clientY, time:performance.now() });
       const gizmoHits = moveGizmo ? raycaster.intersectObjects(moveGizmo.children, true) : [];
       const axisHit = gizmoHits.find(hit => hit.object.userData.axis || (hit.object.parent && hit.object.parent.userData.axis));
+      if (occtPushPullDragMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
+        const overlay = window.__silmoOcctFaceOverlay;
+        const faceHits = raycaster.intersectObjects(overlay.group.children, false);
+        const hit = faceHits[0];
+        const faceIndex = hit?.object?.userData?.occtFaceIndex;
+        const shapeId = window.__silmoOcctObjectHandles?.get(selected);
+        if (hit && Number.isInteger(faceIndex) && Number.isInteger(shapeId) && shapeId > 0 &&
+            overlay.faces[faceIndex]?.geometryType === 'plane') {
+          overlay.selectedIndex = faceIndex;
+          updateOcctFaceHighlight();
+          const localNormal = hit.face?.normal?.clone().normalize();
+          if (!localNormal || !Number.isFinite(localNormal.lengthSq()) || localNormal.lengthSq() < 0.99) {
+            status.textContent = 'Flächennormale konnte nicht sicher bestimmt werden.';
+          } else {
+            selected.updateMatrixWorld(true);
+            const worldNormal = localNormal.clone().applyMatrix3(
+              new THREE.Matrix3().getNormalMatrix(selected.matrixWorld)
+            ).normalize();
+            const localStart = selected.worldToLocal(hit.point.clone());
+            const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(worldNormal, hit.point);
+            occtPushPullDrag = {
+              pointerId: e.pointerId, sourceMesh: selected, shapeId, faceIndex,
+              localNormal, worldNormal, localStart, dragPlane, previewMesh: hit.object,
+              distanceMM: 0, moved: false
+            };
+            dragging = true;
+            pointerId = e.pointerId;
+            draggingObject = false;
+            rotatingView = false;
+            activeAxis = null;
+            canvas.style.cursor = 'grabbing';
+            status.textContent = 'Fläche ' + (faceIndex + 1) + ': Ziehen, um Push/Pull einzustellen.';
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        } else {
+          status.textContent = 'Bitte eine ebene native Fläche des ausgewählten OCCT-Körpers treffen.';
+        }
+        e.preventDefault();
+        return;
+      }
       if (occtFacePickMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
         const faceHits = raycaster.intersectObjects(window.__silmoOcctFaceOverlay.group.children, false);
         const faceIndex = faceHits[0]?.object.userData.occtFaceIndex;
@@ -6657,6 +6726,27 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     if (sketchMode) return; // Während des Zeichenmodus darf die Kamera nicht gedreht werden.
     if (!dragging || e.pointerId !== pointerId) return;
+    if (occtPushPullDrag && occtPushPullDrag.pointerId === e.pointerId) {
+      const drag = occtPushPullDrag;
+      setPointerRay(e);
+      const worldPoint = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(drag.dragPlane, worldPoint)) {
+        const localPoint = drag.sourceMesh.worldToLocal(worldPoint.clone());
+        const localDistance = localPoint.sub(drag.localStart).dot(drag.localNormal);
+        const distanceMM = worldUnitsToMm(localDistance);
+        if (Number.isFinite(distanceMM) && Math.abs(distanceMM) <= 2000) {
+          drag.distanceMM = Math.abs(distanceMM) < 0.01 ? 0 : distanceMM;
+          drag.moved = Math.abs(drag.distanceMM) >= 0.01;
+          drag.previewMesh.position.copy(drag.localNormal).multiplyScalar(localDistance);
+          $('occtPushPullDistance').value = drag.distanceMM.toFixed(2);
+          status.textContent = 'Push/Pull Vorschau: ' + drag.distanceMM.toFixed(2) +
+            ' mm · Loslassen übernimmt, Abbrechen verwirft.';
+        }
+      }
+      lastX = e.clientX;
+      lastY = e.clientY;
+      return;
+    }
     if (activeRotationAxis && selected) {
       setPointerRay(e);
       const direction = activeRotationAxis === 'x' ? new THREE.Vector3(1,0,0) : activeRotationAxis === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
@@ -6720,6 +6810,22 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
 
   function stopDrag(e) {
+    if (occtPushPullDrag && (!e || e.pointerId === occtPushPullDrag.pointerId)) {
+      const drag = occtPushPullDrag;
+      occtPushPullDrag = null;
+      drag.previewMesh.position.set(0, 0, 0);
+      if (e?.type === 'pointercancel' || e?.type === 'lostpointercapture') {
+        status.textContent = 'Push/Pull abgebrochen; der Körper blieb unverändert.';
+      } else if (drag.moved && objects.includes(drag.sourceMesh) &&
+          selected === drag.sourceMesh &&
+          window.__silmoOcctObjectHandles?.get(drag.sourceMesh) === drag.shapeId &&
+          window.__silmoOcctFaceOverlay?.selectedIndex === drag.faceIndex) {
+        $('occtPushPullDistance').value = drag.distanceMM.toFixed(2);
+        void applySelectedOcctPushPull(drag.distanceMM);
+      } else {
+        status.textContent = 'Keine Änderung übernommen. Ziehe die Fläche mindestens 0,01 mm.';
+      }
+    }
     if (sketchDrawing) {
       finishSketchPointer(e);
       return;
