@@ -1098,8 +1098,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           -(((screen.y - rect.top) / Math.max(1, rect.height)) * 2 - 1)
         );
         raycaster.setFromCamera(ndc, camera);
-        const firstHit = raycaster.intersectObjects(overlay.group.children, false)[0];
-        if (firstHit?.object !== faceMesh) return null;
+        const faceHits = raycaster.intersectObject(faceMesh, false);
+        // Die Testfläche wird einzeln geprüft: Andere, coplanare Overlay-Flächen
+        // dürfen den Kandidaten nicht allein durch ihre Sortierreihenfolge verwerfen.
+        if (!faceHits.length) return null;
         return { faceMesh, worldPoint, worldNormal, normalViewDot, screen };
       }).filter(Boolean).sort((a, b) => a.normalViewDot - b.normalViewDot);
       const candidate = candidates[0];
