@@ -2866,10 +2866,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(triangulatedFaceIsolated, true, 'Triangulierte Testgeometrie konnte nicht isoliert werden');
   await showDrawLeftSubtab(0);
   const planarFacePoints = [
-    [-0.72, -0.28, 0.5],
-    [0.28, 0.72, 0.5],
-    [0.72, -0.28, 0.5],
-    [-0.28, 0.72, 0.5]
+    [-0.75, -0.35, 0.5],
+    [0.35, 0.75, 0.5],
+    [0.75, -0.35, 0.5],
+    [-0.35, 0.75, 0.5]
   ];
   let triangulatedTopNormal = null;
   for (let index = 0; index < planarFacePoints.length; index++) {
