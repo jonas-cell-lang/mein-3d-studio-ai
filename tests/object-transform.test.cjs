@@ -147,12 +147,18 @@ test('rotation rejects unrepresentable shear without partially changing selectio
   parent.add(constrained);
   parent.updateMatrixWorld(true);
   safe.updateMatrixWorld(true);
-  const beforeSafe = safe.matrix.clone();
-  const beforeConstrained = constrained.matrix.clone();
+  const beforeSafe = { position: safe.position.clone(), quaternion: safe.quaternion.clone(), scale: safe.scale.clone() };
+  const beforeConstrained = { position: constrained.position.clone(), quaternion: constrained.quaternion.clone(), scale: constrained.scale.clone() };
   assert.throws(
     () => rotateAroundWorldCenter([safe, constrained], 'z', Math.PI / 4, THREE),
     /Scherung/
   );
-  assert.ok(safe.matrix.equals(beforeSafe), 'erstes Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
-  assert.ok(constrained.matrix.equals(beforeConstrained), 'zweites Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
+  assert.ok(safe.position.distanceTo(beforeSafe.position) < 1e-12 &&
+    safe.quaternion.angleTo(beforeSafe.quaternion) < 1e-12 &&
+    safe.scale.distanceTo(beforeSafe.scale) < 1e-12,
+    'erstes Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
+  assert.ok(constrained.position.distanceTo(beforeConstrained.position) < 1e-12 &&
+    constrained.quaternion.angleTo(beforeConstrained.quaternion) < 1e-12 &&
+    constrained.scale.distanceTo(beforeConstrained.scale) < 1e-12,
+    'zweites Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
 });
