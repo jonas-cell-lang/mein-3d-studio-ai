@@ -59,6 +59,37 @@ test('world-axis translation remains correct under rotated non-uniform parent sc
   assert.ok(moved.distanceTo(new THREE.Vector3(before.x + 12.5, before.y, 0)) < 1e-9);
 });
 
+test('multi-selection uniform scaling preserves center and scales offsets and object sizes', () => {
+  const { a, b } = makeScene();
+  const api = require('../src/object-transform.js');
+  const pivot = api.getWorldSelectionCenter([a, b], THREE);
+  const beforeA = a.getWorldPosition(new THREE.Vector3());
+  const beforeB = b.getWorldPosition(new THREE.Vector3());
+  const beforeScaleA = a.scale.clone();
+  const beforeScaleB = b.scale.clone();
+  api.scaleSelectionAroundWorldCenter([a, b], 1.75, THREE);
+  const afterA = a.getWorldPosition(new THREE.Vector3());
+  const afterB = b.getWorldPosition(new THREE.Vector3());
+  assert.ok(afterA.distanceTo(pivot.clone().add(beforeA.clone().sub(pivot).multiplyScalar(1.75))) < 1e-8);
+  assert.ok(afterB.distanceTo(pivot.clone().add(beforeB.clone().sub(pivot).multiplyScalar(1.75))) < 1e-8);
+  assert.ok(a.scale.distanceTo(beforeScaleA.multiplyScalar(1.75)) < 1e-8);
+  assert.ok(b.scale.distanceTo(beforeScaleB.multiplyScalar(1.75)) < 1e-8);
+  assert.ok(api.getWorldSelectionCenter([a, b], THREE).distanceTo(pivot) < 1e-8);
+});
+
+test('multi-selection scaling rejects invalid factors without changing any member', () => {
+  const { a, b } = makeScene();
+  const api = require('../src/object-transform.js');
+  const before = [a, b].map(object => ({
+    position: object.position.clone(), scale: object.scale.clone()
+  }));
+  assert.throws(() => api.scaleSelectionAroundWorldCenter([a, b], 0, THREE), /Skalierungsfaktor/);
+  [a, b].forEach((object, index) => {
+    assert.ok(object.position.distanceTo(before[index].position) < 1e-12);
+    assert.ok(object.scale.distanceTo(before[index].scale) < 1e-12);
+  });
+});
+
 test('multi-selection translation preserves spacing and moves parent-child only once', () => {
   const parent = new THREE.Group();
   parent.position.set(4, -3, 2);
