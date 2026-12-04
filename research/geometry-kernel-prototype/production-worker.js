@@ -470,6 +470,82 @@ async function execute(method, args) {
     }
   }
 
+  if (method === "pushPullFace") {
+    const { shapeId, faceIndex, distanceMM } = args;
+    const shape = shapes.get(shapeId);
+    if (!shape) throw new Error("OCCT-Körperkennung ist unbekannt oder wurde freigegeben.");
+    if (!Number.isInteger(faceIndex) || faceIndex < 0 ||
+        !Number.isFinite(distanceMM) || Math.abs(distanceMM) < 0.01 || Math.abs(distanceMM) > 2000) {
+      throw new Error("Push/Pull benötigt eine gültige Flächennummer und einen Abstand von 0,01 bis 2000 mm.");
+    }
+    if (kernel.getShapeType(shape) !== "solid") {
+      throw new Error("Push/Pull ist nur für einen einzelnen OCCT-Solid verfügbar.");
+    }
+    const faces = kernel.getSubShapes(shape, "face");
+    let prism = null;
+    let resultShape = null;
+    try {
+      if (faceIndex >= faces.length) throw new Error("Die ausgewählte Flächennummer liegt ausserhalb des Körpers.");
+      const face = faces[faceIndex];
+      if (kernel.surfaceType(face) !== "plane") {
+        throw new Error("Push/Pull unterstützt in diesem Schritt nur ebene B-Rep-Flächen.");
+      }
+      const faceMesh = serializeMesh(kernel.tessellate(face));
+      const normal = [0, 0, 0];
+      for (let i = 0; i < faceMesh.indices.length; i += 3) {
+        const ids = [faceMesh.indices[i], faceMesh.indices[i + 1], faceMesh.indices[i + 2]];
+        const point = id => [
+          faceMesh.positions[id * 3],
+          faceMesh.positions[id * 3 + 1],
+          faceMesh.positions[id * 3 + 2]
+        ];
+        const a = point(ids[0]), b = point(ids[1]), c = point(ids[2]);
+        const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        normal[0] += ab[1] * ac[2] - ab[2] * ac[1];
+        normal[1] += ab[2] * ac[0] - ab[0] * ac[2];
+        normal[2] += ab[0] * ac[1] - ab[1] * ac[0];
+      }
+      const normalLength = Math.hypot(...normal);
+      if (!Number.isFinite(normalLength) || normalLength < 1e-9) {
+        throw new Error("Die Richtung der ausgewählten Fläche konnte nicht zuverlässig bestimmt werden.");
+      }
+      for (let i = 0; i < 3; i++) normal[i] /= normalLength;
+      const signedDistance = distanceMM;
+      const direction = Math.sign(signedDistance);
+      const distance = Math.abs(signedDistance);
+      prism = kernel.extrude(
+        face,
+        normal[0] * distance * direction,
+        normal[1] * distance * direction,
+        normal[2] * distance * direction
+      );
+      // Positive Werte verlängern den Körper nach aussen; negative Werte
+      // entfernen Material nach innen. Beide Ergebnisse bleiben echte B-Reps.
+      resultShape = direction > 0 ? kernel.fuse(shape, prism) : kernel.cut(shape, prism);
+      const volumeMM3 = kernel.getVolume(resultShape);
+      const mesh = serializeMesh(kernel.tessellate(resultShape));
+      if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0 ||
+          kernel.getShapeType(resultShape) !== "solid" || !kernel.isValid(resultShape)) {
+        throw new Error("OCCT-Push/Pull lieferte keinen gültigen einzelnen Solid mit positivem Volumen.");
+      }
+      const resultId = nextShapeId++;
+      shapes.set(resultId, resultShape);
+      resultShape = null;
+      return { shapeId: resultId, volumeMM3, mesh, faceIndex, distanceMM, normal };
+    } finally {
+      if (resultShape !== null) {
+        try { kernel.release(resultShape); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      if (prism !== null) {
+        try { kernel.release(prism); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      for (const face of faces) {
+        try { kernel.release(face); } catch { /* best effort cleanup */ }
+      }
+    }
+  }
+
   if (method === "getWireframe") {
     const shape = shapes.get(args.shapeId);
     if (!shape) throw new Error("OCCT-Körperkennung ist unbekannt oder wurde freigegeben.");
