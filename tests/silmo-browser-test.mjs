@@ -2828,6 +2828,33 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
   assert.equal(faceObjectsRestored, true, 'Modellobjekte wurden nach dem Flächenskizzen-Test nicht wiederhergestellt');
 
+  // Gekrümmte Flächen dürfen nicht fälschlich als planare Zeichenebene akzeptiert werden.
+  const curvedFaceId = await page.evaluate(() =>
+    window.__silmoModelingTestSnapshot().objects.find(object => object.label === 'Kugel')?.id || null
+  );
+  assert.ok(curvedFaceId, 'Kein vorhandener Kugel-Testkörper für die Ablehnung gekrümmter Flächen gefunden');
+  const curvedObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), curvedFaceId);
+  assert.equal(curvedObjectIsolated, true, 'Kugel für den Test gekrümmter Flächen konnte nicht isoliert werden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  const curvedFacePickPoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint(id, [1, 0, 0]), curvedFaceId);
+  assert.ok(curvedFacePickPoint, 'Testpunkt auf der gekrümmten Kugeloberfläche konnte nicht berechnet werden');
+  await page.mouse.click(curvedFacePickPoint.x, curvedFacePickPoint.y);
+  const curvedFaceRejection = await page.evaluate(() => ({
+    status: document.querySelector('#status')?.textContent || '',
+    button: document.querySelector('#pickFaceSketchPlane')?.textContent || '',
+    planeSelectDisabled: !!document.querySelector('#sketchPlaneSelect')?.disabled
+  }));
+  assert.match(curvedFaceRejection.status, /gekrümmt oder nicht eindeutig eben/,
+    'Gekrümmte Kugelfläche wurde nicht mit einer verständlichen Meldung abgewiesen: ' + JSON.stringify(curvedFaceRejection));
+  assert.match(curvedFaceRejection.button, /Jetzt Modellfläche anklicken/,
+    'Flächenauswahl wurde nach Ablehnung einer gekrümmten Fläche unerwartet beendet');
+  assert.equal(curvedFaceRejection.planeSelectDisabled, false,
+    'Ablehnung der gekrümmten Fläche hat die bisherige Zeichenebene unerwartet gesperrt');
+  await page.locator('#cancelSketch').click();
+  const curvedObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
+  assert.equal(curvedObjectsRestored, true, 'Modellobjekte wurden nach dem Test gekrümmter Flächen nicht wiederhergestellt');
+
   // Ellipse: unabhängige Breite und Tiefe sowie Extrusion prüfen.
   await showDrawRightSubtab(0);
   await page.locator('#sketchTool').selectOption('ellipse');
