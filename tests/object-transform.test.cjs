@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const THREE = require('three');
-const { getWorldSelectionCenter, rotateAroundWorldCenter } = require('../src/object-transform.js');
+const { getWorldSelectionCenter, translateObjectAlongWorldAxis, rotateAroundWorldCenter } = require('../src/object-transform.js');
 
 function makeScene() {
   const parent = new THREE.Group();
@@ -19,7 +19,7 @@ function makeScene() {
 test('selection pivot uses world positions, not local parent coordinates', () => {
   const { a, b } = makeScene();
   const center = getWorldSelectionCenter([a, b], THREE);
-  assert.deepEqual(center.toArray(), [-1, 4, 0]);
+  assert.ok(center.distanceTo(new THREE.Vector3(-1, 4, 0)) < 1e-10);
 });
 
 test('rotates multiple objects around shared world pivot under transformed parent', () => {
@@ -37,6 +37,30 @@ test('rotates multiple objects around shared world pivot under transformed paren
 test('rejects invalid axis, angle and empty selection', () => {
   const { a } = makeScene();
   assert.throws(() => rotateAroundWorldCenter([], 'x', 1, THREE), /Objekte/);
-  assert.throws(() => rotateAroundWorldCenter([a], 'q', 1, THREE), /Rotation/);
-  assert.throws(() => rotateAroundWorldCenter([a], 'x', Infinity, THREE), /Rotation/);
+  assert.throws(() => rotateAroundWorldCenter([a], 'q', 1, THREE), /Gruppenrotation/);
+  assert.throws(() => rotateAroundWorldCenter([a], 'x', Infinity, THREE), /Gruppenrotation/);
+});
+
+test('world-axis translation remains correct under rotated non-uniform parent scale', () => {
+  const parent = new THREE.Group();
+  parent.position.set(5, -2, 7);
+  parent.rotation.z = Math.PI / 3;
+  parent.scale.set(2, 3, 4);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(1, 2, 3);
+  parent.updateMatrixWorld(true);
+  const before = object.getWorldPosition(new THREE.Vector3());
+  translateObjectAlongWorldAxis(object, 'z', -before.z, THREE);
+  const after = object.getWorldPosition(new THREE.Vector3());
+  assert.ok(after.distanceTo(new THREE.Vector3(before.x, before.y, 0)) < 1e-9);
+  translateObjectAlongWorldAxis(object, 'x', 12.5, THREE);
+  const moved = object.getWorldPosition(new THREE.Vector3());
+  assert.ok(moved.distanceTo(new THREE.Vector3(before.x + 12.5, before.y, 0)) < 1e-9);
+});
+
+test('world translation rejects invalid axes and distances', () => {
+  const { a } = makeScene();
+  assert.throws(() => translateObjectAlongWorldAxis(a, 'q', 1, THREE), /Weltverschiebung/);
+  assert.throws(() => translateObjectAlongWorldAxis(a, 'x', NaN, THREE), /Weltverschiebung/);
 });
