@@ -2879,7 +2879,13 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       {id: triangulatedFaceId, localPoint: planarFacePoints[index]});
     assert.ok(point, 'Testpunkt auf triangulierter Planarfläche fehlt: ' + planarFacePoints[index].join(','));
     await page.mouse.click(point.x, point.y);
-    await page.waitForFunction(() => document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.', null, { timeout: 5000 });
+    await page.waitForFunction(() => {
+      const message = document.querySelector('#status')?.textContent || '';
+      return message !== 'Flächenauswahl aktiv.';
+    }, null, { timeout: 5000 });
+    const pickStatus = await page.locator('#status').textContent();
+    assert.equal(pickStatus, 'Zeichenebene auf Modelloberfläche gesetzt.',
+      'Triangulierte Fläche wurde an Punkt ' + index + ' (' + planarFacePoints[index].join(',') + ') nicht ausgewählt: ' + pickStatus);
     const frame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
     const alignment = frame.normal.reduce((sum, value, axis) => sum + value * point.normal[axis], 0);
     assert.ok(alignment > 0.99999, 'Triangulierte Planarfläche liefert inkonsistente Normale: ' + JSON.stringify(frame));
