@@ -37,6 +37,28 @@
     object.updateMatrixWorld(true);
     return object;
   }
+  function getWorldBounds(object, THREE) {
+    validate([object], THREE);
+    if (!THREE.Box3) throw new Error('Für Weltgrenzen wird Box3 benötigt.');
+    object.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (bounds.isEmpty() || ![bounds.min.x,bounds.min.y,bounds.min.z,bounds.max.x,bounds.max.y,bounds.max.z].every(Number.isFinite)) {
+      throw new Error('Das Objekt besitzt keine gültigen Weltgrenzen.');
+    }
+    return bounds;
+  }
+  function placeObjectOnWorldPlane(object, axis, coordinate, THREE) {
+    if (!AXES.has(axis) || !Number.isFinite(coordinate)) throw new Error('Ungültige Auflageebene.');
+    const bounds = getWorldBounds(object, THREE);
+    translateObjectAlongWorldAxis(object, axis, coordinate - bounds.min[axis], THREE);
+    return getWorldBounds(object, THREE);
+  }
+  function preserveWorldMinimumAfterTransform(object, axis, previousMinimum, THREE) {
+    if (!AXES.has(axis) || !Number.isFinite(previousMinimum)) throw new Error('Ungültige Positionserhaltung.');
+    const bounds = getWorldBounds(object, THREE);
+    translateObjectAlongWorldAxis(object, axis, previousMinimum - bounds.min[axis], THREE);
+    return getWorldBounds(object, THREE);
+  }
   function rotateAroundWorldCenter(objects, axis, radians, THREE) {
     validate(objects, THREE);
     if (!AXES.has(axis) || !Number.isFinite(radians)) throw new Error('Ungültige Gruppenrotation.');
@@ -57,5 +79,5 @@
     });
     return pivot;
   }
-  return Object.freeze({ getWorldSelectionCenter, translateObjectAlongWorldAxis, rotateAroundWorldCenter });
+  return Object.freeze({ getWorldSelectionCenter, translateObjectAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
 });
