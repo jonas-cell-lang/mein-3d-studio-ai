@@ -3930,6 +3930,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
   }
   function clampSketchPoint(point, marginMM = 0) {
+    // Auf einer ausgewählten Modellfläche sind X/Y lokale Flächenkoordinaten,
+    // keine Druckplattenkoordinaten. Die echte Weltgrenze wird beim Erstellen
+    // des Körpers nach Anwendung des Flächenrahmens geprüft.
+    if (faceSketchPlaneActive) return point;
     const margin = Math.max(0, Math.min(mmToWorldUnits(marginMM), mmToWorldUnits(bedWidthMM / 2), mmToWorldUnits(bedDepthMM / 2)));
     const halfW = mmToWorldUnits(bedWidthMM / 2);
     const halfD = mmToWorldUnits(bedDepthMM / 2);
@@ -4214,6 +4218,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     return visible;
   }
 
+  function isWorldPointOnActiveSketchPlane(worldPoint, toleranceMM = 0.5) {
+    if (!faceSketchPlaneActive) return true;
+    const projected = window.SILMOInference?.projectPointToPlane?.(worldPoint, {
+      origin: faceSketchFrame.origin.toArray(),
+      u: faceSketchFrame.u.toArray(),
+      v: faceSketchFrame.v.toArray(),
+      normal: faceSketchFrame.normal.toArray()
+    });
+    return !!projected && Math.abs(projected.distance) <= mmToWorldUnits(toleranceMM);
+  }
+  window.__silmoFacePlaneMembershipForTest = worldPoint =>
+    isWorldPointOnActiveSketchPlane(worldPoint, 0.5);
+
   function findEndpointSnapCandidate() {
     if (!window.SILMOInference) return null;
     const endpointsEnabled = !!document.getElementById('sketchEndpointSnapEnabled')?.checked;
@@ -4228,6 +4245,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     };
     const pointSnap = window.SILMOInference.findNearestPoint(candidates, pointer, 12,
       candidate => (candidate.kind === 'vertex' ? endpointsEnabled : midpointsEnabled) &&
+        isWorldPointOnActiveSketchPlane(candidate.world) &&
         endpointSnapCandidateIsVisible(candidate, rect));
     const edgeSnap = edgeEnabled && window.SILMOInference.findNearestPointOnSegments
       ? window.SILMOInference.findNearestPointOnSegments(segments, pointer, 12,
@@ -4236,6 +4254,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             const sourceT = Number.isFinite(segment.worldT) ? segment.worldT : segment.t;
             const sourceWorld = segment.sourceStart.map((value, index) =>
               value + (segment.sourceEnd[index] - value) * sourceT);
+            if (!isWorldPointOnActiveSketchPlane(sourceWorld)) return false;
             // Die Zeichenebenen-Projektion kann auf einem anderen Pixel liegen
             // als die echte 3D-Kante. Sichtbarkeit deshalb am projizierten
             // Originalpunkt prüfen, nicht am künstlich auf die Ebene verschobenen Punkt.
@@ -4292,7 +4311,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         };
         const firstSource = sourcePointAt(first, candidate.firstT);
         const secondSource = sourcePointAt(second, candidate.secondT);
-        if (!firstSource || !secondSource) continue;
+        if (!firstSource || !secondSource ||
+            !isWorldPointOnActiveSketchPlane(firstSource) ||
+            !isWorldPointOnActiveSketchPlane(secondSource)) continue;
         const sourceSeparation = Math.hypot(
           firstSource[0] - secondSource[0],
           firstSource[1] - secondSource[1],
