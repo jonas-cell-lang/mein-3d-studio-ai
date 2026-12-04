@@ -2510,8 +2510,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     deltas.forEach((delta, index) => {
       if (Math.abs(delta) <= tolerance) return;
       const obj = targets[index];
-      obj.position[axis] += delta;
-      obj.updateMatrixWorld(true);
+      // Die berechneten Deltas beziehen sich auf Weltachsen. Bei einem
+      // rotierten/skalierten Parent muss die Verschiebung zurück in dessen
+      // lokalen Koordinatenraum umgerechnet werden.
+      window.SILMOObjectLayout.applyWorldDelta(obj, axis, delta, THREE);
       notifyPositionChanged(obj);
     });
     updateObjects();
