@@ -87,11 +87,13 @@ self.addEventListener("message", async (event) => {
     const pushPullFaces = kernel.getSubShapes(pushPullBase, "face");
     let pushPullOutward = null;
     let pushPullInward = null;
+    let pushPullFaceAreaMM2 = 0;
     try {
       const faceAreas = pushPullFaces.map((face, index) => ({
         face, index, area: kernel.getSurfaceArea(face)
       }));
       const targetFace = faceAreas.reduce((best, entry) => entry.area > best.area ? entry : best);
+      pushPullFaceAreaMM2 = targetFace.area;
       const faceMesh = kernel.tessellate(targetFace.face);
       const normal = [0, 0, 0];
       for (let i = 0; i < faceMesh.indices.length; i += 3) {
@@ -174,9 +176,9 @@ self.addEventListener("message", async (event) => {
       },
       pushPullStress: {
         status: "passed",
-        faceAreaMM2: targetFace.area,
-        outwardVolumeMM3: 6000 + targetFace.area * 5,
-        inwardVolumeMM3: 6000 - targetFace.area * 5,
+        faceAreaMM2: pushPullFaceAreaMM2,
+        outwardVolumeMM3: 6000 + pushPullFaceAreaMM2 * 5,
+        inwardVolumeMM3: 6000 - pushPullFaceAreaMM2 * 5,
         solidCount: 1
       },
       releaseAndReuse: { status: "passed", boxVolume: reuseVolume }
