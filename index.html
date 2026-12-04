@@ -3662,7 +3662,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       y: rect.top + (1 - center.y) * rect.height / 2
     };
   };
-  window.__silmoFaceSketchTestPoint = (objectId, localNormal = [1, 0, 0]) => {
+  window.__silmoAddTriangulatedFaceTestObject = () => {
+    const geometry = new THREE.BoxGeometry(2, 2, 1, 2, 2, 1);
+    const material = new THREE.MeshStandardMaterial({ color: 0x6d9fe8, roughness: 0.8 });
+    const object = new THREE.Mesh(geometry, material);
+    object.position.set(0, 0, 0);
+    object.userData.label = 'Triangulierte Flächentest-Geometrie';
+    scene.add(object);
+    objects.push(object);
+    selectObject(object);
+    updateObjects();
+    return object.uuid;
+  };
+  window.__silmoFaceSketchTestPoint = (objectId, localNormal = [1, 0, 0], localPoint = null) => {
     const object = objects.find(item => item.uuid === objectId);
     if (!object || !Array.isArray(localNormal) || localNormal.length !== 3) return null;
     object.updateMatrixWorld(true);
@@ -3675,6 +3687,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const sign = Math.sign(localNormal[axis]) || 1;
     localCenter.setComponent(axis,
       sign > 0 ? object.geometry.boundingBox.max.getComponent(axis) : object.geometry.boundingBox.min.getComponent(axis));
+    if (localPoint !== null) {
+      if (!Array.isArray(localPoint) || localPoint.length !== 3 || !localPoint.every(Number.isFinite)) return null;
+      localCenter.fromArray(localPoint);
+    }
     const world = localCenter.applyMatrix4(object.matrixWorld);
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(object.matrixWorld);
     const worldNormal = new THREE.Vector3(...localNormal).applyMatrix3(normalMatrix).normalize();
