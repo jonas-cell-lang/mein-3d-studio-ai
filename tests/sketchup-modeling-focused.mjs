@@ -1106,18 +1106,18 @@ try {
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
-  // Die Navigation erzeugt für die Objektliste einen eigenen Unterreiter.
-  // Diesen explizit öffnen, bevor Einträge gezählt oder angeklickt werden.
-  await page.locator('#pane-create-left .inner-tab-nav button')
-    .filter({ hasText: 'Objektliste' }).click();
+  // Die Modellieren-Seite trennt Grundformen und Objektliste in zwei Unterreiter.
   // Zuerst die maximierte 3D-Ansicht verlassen, weil sie das linke Panel ausblendet.
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
   }
-  // Mehrfachauswahl: Der Test isoliert die zwei zuletzt angelegten Körper.
-  // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
-  const objectCountBeforeGroupTest = await page.locator('#objects .object-select:visible').count();
+  const createSubtab = page.locator('#pane-create-left .inner-tab-nav button');
+  await createSubtab.filter({ hasText: 'Grundformen' }).click();
+  // Die Objektliste bleibt im DOM, ist aber in ihrem Unterreiter ausgeblendet.
+  // Deshalb wird die Ausgangszahl unabhängig von der Sichtbarkeit ermittelt.
+  const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
   await page.locator('#addCube').click();
+  await createSubtab.filter({ hasText: 'Objektliste' }).click();
   const objectListDiagnostic = await page.evaluate(() => {
     const list = document.querySelector('#objects');
     const panel = document.querySelector('.left-panel');
