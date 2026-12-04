@@ -13,6 +13,34 @@ await page.route('https://**/*', route => route.abort());
 try {
   await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#viewport canvas', { timeout: 20000 });
+
+  // Browser-Integration: Die tatsächlich geladene App verwendet dieselbe
+  // getestete Layout-Engine für Ausrichten, Verteilen und feste Abstände.
+  const layoutRuntime = await page.evaluate(() => {
+    const engine = window.SILMOObjectLayout;
+    if (!engine || typeof engine.calculateDeltas !== 'function') return { available: false };
+    const bounds = [
+      { min: { x: 0, y: 0, z: 0 }, max: { x: 2, y: 2, z: 2 } },
+      { min: { x: 10, y: 0, z: 0 }, max: { x: 14, y: 2, z: 2 } },
+      { min: { x: 18, y: 0, z: 0 }, max: { x: 20, y: 2, z: 2 } }
+    ];
+    return {
+      available: true,
+      align: engine.calculateDeltas(bounds, {
+        axis: 'x', operation: 'align', mode: 'center', reference: 'first'
+      }),
+      distribute: engine.calculateDeltas(bounds, {
+        axis: 'x', operation: 'distribute'
+      }),
+      fixedGap: engine.calculateDeltas(bounds, {
+        axis: 'x', operation: 'gap', gap: 3
+      })
+    };
+  });
+  assert.equal(layoutRuntime.available, true, '3D-Objektanordnung wurde nicht in die Browser-App geladen');
+  assert.deepEqual(layoutRuntime.align, [0, -11, -18], 'Browser-Ausrichtung berechnet falsche Mittelpunkt-Verschiebungen');
+  assert.deepEqual(layoutRuntime.distribute, [0, -2, 0], 'Browser-Verteilung berechnet keine gleichmässigen Lücken');
+  assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -11], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
   // Shift-Achsenfang: Browser-Laufzeit muss die aktive Skizzenebene korrekt beschränken.
   const axisLockRuntime = await page.evaluate(() => {
     const constrain = window.SILMOInference?.constrainPointToPlaneAxis;
