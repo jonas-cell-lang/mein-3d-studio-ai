@@ -42,3 +42,19 @@ test('doppelte Materialreferenzen werden nur einmal freigegeben', () => {
   assert.equal(geometry.disposeCalls, 1);
   assert.equal(material.disposeCalls, 1);
 });
+
+test('ein Freigabefehler verhindert nicht die Freigabe weiterer Ressourcen', () => {
+  const geometry = {
+    disposeCalls: 0,
+    dispose() { this.disposeCalls += 1; throw new Error('Geometrie konnte nicht freigegeben werden'); }
+  };
+  const firstMaterial = {
+    disposeCalls: 0,
+    dispose() { this.disposeCalls += 1; throw new Error('Material konnte nicht freigegeben werden'); }
+  };
+  const secondMaterial = trackedResource();
+  resources.disposeIfUnused({ geometry, material: [firstMaterial, secondMaterial] }, []);
+  assert.equal(geometry.disposeCalls, 1);
+  assert.equal(firstMaterial.disposeCalls, 1);
+  assert.equal(secondMaterial.disposeCalls, 1);
+});
