@@ -4468,7 +4468,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       new THREE.MeshStandardMaterial({ color: '#9aa4b2', side: THREE.DoubleSide, roughness: 1 })
     );
     occluder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), viewDirection);
-    occluder.position.copy(reference.position).addScaledVector(viewDirection, mmToWorldUnits(4));
+    // Der Versatz muss grösser als die halbe räumliche Ausdehnung des
+    // Referenzkörpers sein; 4 mm liessen bei langen Körpern noch Vorderflächen
+    // vor der Testebene stehen und machten den Verdeckungstest uneindeutig.
+    occluder.position.copy(reference.position).addScaledVector(viewDirection, mmToWorldUnits(20));
     occluder.userData = { label: 'Verdeckungs-Testfläche' };
     scene.add(occluder);
     objects.push(occluder);
