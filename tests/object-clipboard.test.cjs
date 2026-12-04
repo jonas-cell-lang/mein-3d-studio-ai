@@ -59,3 +59,25 @@ test('leere oder ungültige Zwischenablage wird kontrolliert abgelehnt', () => {
   assert.throws(() => clipboard.paste([], THREE, restore), /keine gültigen Objekte/);
   assert.throws(() => clipboard.capture([], null), /nicht erfassen/);
 });
+
+
+test('Neuer Clipboard-Inhalt wird auch bei Freigabefehler des alten Inhalts übernommen', () => {
+  const oldItems = [{ geometry: {}, material: {} }];
+  const nextItems = [{ geometry: {}, material: {} }];
+  const snapshotApi = {
+    disposeSnapshot() { throw new Error('simulierter Freigabefehler'); }
+  };
+
+  assert.doesNotThrow(() => clipboard.replace(oldItems, nextItems, snapshotApi));
+  assert.equal(clipboard.replace([], nextItems, snapshotApi), nextItems);
+});
+
+test('Ungültiger neuer Clipboard-Inhalt verändert den bisherigen Inhalt nicht', () => {
+  const oldItems = [{ keep: true }];
+  let disposeCalls = 0;
+  const snapshotApi = { disposeSnapshot() { disposeCalls += 1; } };
+
+  assert.throws(() => clipboard.replace(oldItems, null, snapshotApi), /Neuer Zwischenablageinhalt ist ungültig/);
+  assert.equal(disposeCalls, 0);
+  assert.equal(oldItems[0].keep, true);
+});
