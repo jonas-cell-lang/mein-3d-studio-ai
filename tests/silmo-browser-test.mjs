@@ -2851,7 +2851,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Flächenauswahl wurde nach Ablehnung einer gekrümmten Fläche unerwartet beendet');
   assert.equal(curvedFaceRejection.planeSelectDisabled, false,
     'Ablehnung der gekrümmten Fläche hat die bisherige Zeichenebene unerwartet gesperrt');
-  await page.locator('#cancelSketch').click();
+  // Die Flächenauswahl lässt sich über dieselbe Schaltfläche abbrechen, ohne den Zeichenmodus zu starten.
+  await page.locator('#pickFaceSketchPlane').click();
+  assert.match(await page.locator('#pickFaceSketchPlane').textContent(), /Zeichenfläche auf Modell wählen/,
+    'Flächenauswahl ließ sich nach Ablehnung der gekrümmten Fläche nicht abbrechen');
   const curvedObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
   assert.equal(curvedObjectsRestored, true, 'Modellobjekte wurden nach dem Test gekrümmter Flächen nicht wiederhergestellt');
 
