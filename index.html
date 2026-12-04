@@ -3671,9 +3671,15 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   window.__silmoHistoryDebugStateForTest = () => history.getDebugState();
   window.__silmoUndoForTest = () => {
     const before = history.getStats();
-    const applied = history.undo();
-    return { applied, before, after: history.getStats(), modelObjectCount: objects.length,
-      selectedId: selected?.uuid || null };
+    try {
+      const applied = history.undo();
+      return { applied, before, after: history.getStats(), modelObjectCount: objects.length,
+        selectedId: selected?.uuid || null };
+    } catch (error) {
+      return { applied: false, before, after: history.getStats(), modelObjectCount: objects.length,
+        error: { name: error?.name, message: error?.message, stack: error?.stack,
+          causes: Array.isArray(error?.errors) ? error.errors.map(item => ({ name: item?.name, message: item?.message, stack: item?.stack })) : [] } };
+    }
   };
   window.__silmoClearHistoryForTest = () => { history.clear(); historyRecordDiagnostics.length = 0; lastHistoryRecordDiagnostics = null; return history.getStats(); };
   let modelingObjectIsolationBackup = null;
