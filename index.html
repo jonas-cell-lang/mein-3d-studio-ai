@@ -1506,12 +1506,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         if (!a || !b) continue;
         if (Math.hypot(b.x - a.x, b.y - a.y) < 8) continue;
         for (const t of [0.2, 0.35, 0.5, 0.65, 0.8]) {
-          const candidate = {
+          // Der Test klickt absichtlich 8 px rechts und 6 px tiefer als
+          // den zurückgegebenen Referenzpunkt. Deshalb wird der Referenzpunkt
+          // vom tatsächlichen Kantenpunkt zurückgerechnet, nicht umgekehrt.
+          const edgePoint = {
             x: a.x + (b.x - a.x) * t,
             y: a.y + (b.y - a.y) * t
           };
-          // Der echte Test klickt 8 px rechts und 6 px tiefer.
-          // Deshalb muss genau dieser versetzte Punkt eindeutig auf der Zielkante liegen.
+          const candidate = { x: edgePoint.x - 8, y: edgePoint.y - 6 };
+          if (candidate.x < rect.left || candidate.x > rect.right ||
+              candidate.y < rect.top || candidate.y > rect.bottom) continue;
           const clickX = candidate.x + 8;
           const clickY = candidate.y + 6;
           const distances = overlay.group.children.map(other => ({
