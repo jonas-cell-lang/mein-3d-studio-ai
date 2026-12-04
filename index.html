@@ -6636,7 +6636,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
               new THREE.Matrix3().getNormalMatrix(selected.matrixWorld)
             ).normalize();
             const localStart = selected.worldToLocal(hit.point.clone());
-            const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(worldNormal, hit.point);
+            // Die Zieh-Ebene muss die Flächennormale enthalten. Eine Ebene mit
+            // der Flächennormale als eigener Normalenvektor liegt dagegen parallel
+            // zur Fläche und liefert beim Mausziehen keine Tiefe entlang der Normale.
+            const dragPlaneNormal = new THREE.Vector3().crossVectors(worldNormal, camera.getWorldDirection(new THREE.Vector3())).normalize();
+            const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+              dragPlaneNormal.lengthSq() > 1e-8 ? dragPlaneNormal : worldNormal, hit.point
+            );
             const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
             const normalViewDot = worldNormal.dot(cameraDirection);
             const cameraDistance = camera.position.distanceTo(hit.point);
