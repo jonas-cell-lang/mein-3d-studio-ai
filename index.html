@@ -3945,7 +3945,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
   function sketchDrawingMarginMM() {
     const tool = document.getElementById('sketchTool')?.value;
-    return ['line3d','line2d','curve2d'].includes(tool)
+    return ['line3d','line2d','curve2d','arc2d'].includes(tool)
       ? Math.max(0, Number(document.getElementById('sketchDiameterMM')?.value || 0) / 2)
       : 0;
   }
@@ -4823,9 +4823,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function updateSketchPreview() {
     if (!sketchDraft) return;
     clearSketchPreview();
-    if (['line3d','line2d','curve2d'].includes(sketchDraft.type)) {
+    if (['line3d','line2d','curve2d','arc2d'].includes(sketchDraft.type)) {
       if (!Array.isArray(sketchDraft.points) || sketchDraft.points.length < 2) return;
-      const points = sketchDraft.points.map(point => new THREE.Vector3(point.x, point.y, point.z + (sketchDraft.type === 'line3d' ? 0 : window.SILMOTolerances.SKETCH_PREVIEW_OFFSET_WORLD_UNITS)));
+      let previewPath = sketchDraft.points;
+      if (sketchDraft.type === 'arc2d') {
+        try {
+          const curve = window.SILMOSketchGeometry.createPathCurve(
+            sketchDraft.points.map(point => [point.x, point.y, point.z]), 'arc2d'
+          );
+          previewPath = curve.getPoints(64);
+        } catch (_) {
+          return;
+        }
+      }
+      const points = previewPath.map(point => new THREE.Vector3(point.x, point.y, point.z + (sketchDraft.type === 'line3d' ? 0 : window.SILMOTolerances.SKETCH_PREVIEW_OFFSET_WORLD_UNITS)));
       const geometry = new THREE.BufferGeometry().setFromPoints(points);
       sketchPreview = new THREE.Line(geometry, new THREE.LineBasicMaterial({
         color: sketchDraft.type === 'line3d' ? 0xffd166 :
@@ -4898,10 +4909,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       document.getElementById('sketchStatus').textContent = 'Freiform bereit: ' + sketchDraft.points.length + ' Konturpunkte. Extrusionshöhe festlegen und Körper erstellen.';
       return;
     }
-    if (['line3d','line2d','curve2d'].includes(sketchDraft.type)) {
-      document.getElementById('createSketchSolid').disabled = sketchDraft.points.length < 2;
+    if (['line3d','line2d','curve2d','arc2d'].includes(sketchDraft.type)) {
+      document.getElementById('createSketchSolid').disabled = sketchDraft.points.length < (sketchDraft.type === 'arc2d' ? 3 : 2);
       document.getElementById('cancelSketch').disabled = false;
-      const label = sketchDraft.type === 'line3d' ? '3D-Linie' : sketchDraft.type === 'line2d' ? '2D-Linie' : '2D-Kurve';
+      const label = sketchDraft.type === 'line3d' ? '3D-Linie' : sketchDraft.type === 'line2d' ? '2D-Linie' : sketchDraft.type === 'arc2d' ? '2D-Bogen' : '2D-Kurve';
       const plane = sketchDraft.type === 'line3d' ? document.getElementById('sketchPlaneSelect').selectedOptions[0].textContent : 'XY';
       document.getElementById('sketchStatus').textContent = label + ' bereit: ' + sketchDraft.points.length + ' Punkt(e) auf ' + plane + '. Linienstärke festlegen.';
       return;
@@ -4918,7 +4929,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       'Skizze bereit: ' + width.toFixed(1) + ' × ' + depth.toFixed(1) + ' mm. Du kannst die Masse links exakt anpassen.';
   }
   function refreshSketchDraftFromInputs() {
-    if (!sketchDraft || ['line3d','line2d','curve2d'].includes(sketchDraft.type)) return;
+    if (!sketchDraft || ['line3d','line2d','curve2d','arc2d'].includes(sketchDraft.type)) return;
     try {
       const dims = sketchDimensionsFromInputs();
       sketchDraft.width = dims.width;
@@ -5191,7 +5202,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!sketchDrawing || (e && e.pointerId !== sketchPointerId)) return false;
     if (e) setPointerRay(e);
     const activeTool = document.getElementById('sketchTool').value;
-    if (['line3d','line2d','curve2d'].includes(activeTool)) {
+    if (['line3d','line2d','curve2d','arc2d'].includes(activeTool)) {
       if (e && intersectSketchPlane(e, sketchPoint)) {
         snapSketchPoint(sketchPoint);
         if (e.shiftKey) {
@@ -5203,12 +5214,24 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         else if (!points.length || points[points.length - 1].distanceTo(sketchPoint) > window.SILMOTolerances.SKETCH_POLYLINE_SAMPLE_MIN_DISTANCE_WORLD_UNITS) points.push(sketchPoint.clone());
         sketchDraft = { type: activeTool, points };
       }
-      if (sketchDraft?.type === activeTool && sketchDraft.points.length >= 2 && sketchDraft.points[0].distanceTo(sketchDraft.points[sketchDraft.points.length - 1]) > window.SILMOTolerances.SKETCH_POLYLINE_MIN_LENGTH_WORLD_UNITS) {
+      const minimumPathPoints = activeTool === 'arc2d' ? 3 : 2;
+      let validPath = sketchDraft?.type === activeTool && sketchDraft.points.length >= minimumPathPoints &&
+        sketchDraft.points[0].distanceTo(sketchDraft.points[sketchDraft.points.length - 1]) > window.SILMOTolerances.SKETCH_POLYLINE_MIN_LENGTH_WORLD_UNITS;
+      if (validPath && activeTool === 'arc2d') {
+        try {
+          window.SILMOSketchGeometry.createPathCurve(sketchDraft.points.map(point => [point.x, point.y, point.z]), 'arc2d');
+        } catch (error) {
+          validPath = false;
+          document.getElementById('sketchStatus').textContent = error.message || 'Der Bogen ist ungültig.';
+        }
+      }
+      if (validPath) {
         updateSketchInputsFromDraft();
         updateSketchPreview();
       } else {
         sketchDraft = null;
-        document.getElementById('sketchStatus').textContent = 'Die Linie ist zu kurz. Ziehe eine längere Linie oder Kurve.';
+        if (activeTool !== 'arc2d') document.getElementById('sketchStatus').textContent = 'Die Linie ist zu kurz. Ziehe eine längere Linie oder Kurve.';
+        else if (!document.getElementById('sketchStatus').textContent.includes('Bogen')) document.getElementById('sketchStatus').textContent = 'Für einen Bogen müssen drei nicht kollineare Punkte gezeichnet werden.';
       }
     } else if (activeTool === 'freeform2d') {
       if (e && intersectSketchPlane(e, sketchPoint)) {
@@ -5271,7 +5294,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     document.getElementById('cancelSketch').textContent = sketchDraft ? 'Skizze verwerfen' : 'Zeichenmodus beenden';
     if (sketchDraft) {
       document.getElementById('createSketchSolid').disabled = false;
-      status.textContent = ['line3d','line2d','curve2d'].includes(sketchDraft.type) ? 'Linie/Kurve vorbereitet. Linienstärke prüfen und Körper erstellen.' : '2D-Skizze vorbereitet. Masse prüfen und als 3D-Körper erstellen.';
+      status.textContent = sketchDraft.type === 'arc2d' ? 'Drei-Punkt-Bogen vorbereitet. Linienstärke prüfen und Körper erstellen.' : ['line3d','line2d','curve2d','arc2d'].includes(sketchDraft.type) ? 'Linie/Kurve vorbereitet. Linienstärke prüfen und Körper erstellen.' : '2D-Skizze vorbereitet. Masse prüfen und als 3D-Körper erstellen.';
     } else {
       document.getElementById('startSketch').textContent = '✎ Weiter zeichnen';
       status.textContent = 'Keine gültige Skizze. Der Zeichenmodus bleibt gesperrt; zeichne erneut oder beende ihn.';
@@ -5798,13 +5821,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         for(let i=1;i<sketchDraft.points.length;i++)sketchDraft.points[i][axis]=first[axis];
       }
       let geometry, meshPosition = new THREE.Vector3(), sketchMetadata, label;
-      if (['line3d','line2d','curve2d'].includes(tool)) {
+      if (['line3d','line2d','curve2d','arc2d'].includes(tool)) {
         const diameterMM = Number(document.getElementById('sketchDiameterMM').value);
         if (!Number.isFinite(diameterMM) || diameterMM < 0.2 || diameterMM > 50) {
           throw new Error('Der Liniendurchmesser muss zwischen 0,2 und 50 mm liegen.');
         }
         const points = sketchDraft.points.map(point => point.clone());
-        if (points.length < 2) throw new Error('Eine Linie oder Kurve braucht mindestens zwei Punkte.');
+        if (points.length < (tool === 'arc2d' ? 3 : 2)) throw new Error(tool === 'arc2d' ? 'Ein Bogen braucht mindestens drei Punkte.' : 'Eine Linie oder Kurve braucht mindestens zwei Punkte.');
         const pathData=points.map(point=>[point.x,point.y,point.z]);
         const pathResult=window.SILMOSketchGeometry.createPathTubeGeometry(pathData,tool,mmToWorldUnits(diameterMM)/2,tool==='line2d'?24:Math.max(24,Math.min(300,points.length*4)),8);
         const curve=pathResult.curve;
@@ -5820,7 +5843,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           lengthMM: worldUnitsToMm(curve.getLength()),
           pathPoints: points.map(point=>[point.x-center.x,point.y-center.y,point.z-center.z])
         };
-        label = tool === 'line3d' ? '3D-Linie' : tool === 'line2d' ? '2D-Linie' : '2D-Kurve';
+        label = tool === 'line3d' ? '3D-Linie' : tool === 'line2d' ? '2D-Linie' : tool === 'arc2d' ? '2D-Bogen' : '2D-Kurve';
       } else if (tool === 'freeform2d') {
         const points = sketchDraft.points.map(point => point.clone());
         if (points.length < 3) throw new Error('Eine Freiform braucht mindestens drei Konturpunkte.');
@@ -5888,7 +5911,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         };
         label = tool === 'circle' ? 'Skizze Kreis' : tool === 'ellipse' ? 'Skizze Ellipse' : tool === 'triangle' ? 'Skizze Dreieck' : tool === 'roundedRectangle' ? 'Abgerundete Rechteck-Skizze' : 'Skizze Rechteck';
       }
-      if (!['line3d','line2d','curve2d'].includes(tool)) {
+      if (!['line3d','line2d','curve2d','arc2d'].includes(tool)) {
         const exactX=document.getElementById('sketchPositionXMM')?.value;
         const exactY=document.getElementById('sketchPositionYMM')?.value;
         if(exactX!==undefined&&exactX.trim()!==''){const value=Number(exactX);if(!Number.isFinite(value)||Math.abs(value)>2000)throw new Error('Mittelpunkt X muss zwischen −2000 und 2000 mm liegen.');meshPosition.x=window.SILMOUnits.mmToWorldUnits(value);}
@@ -6095,7 +6118,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function updateSketchToolFields() {
     const tool = document.getElementById('sketchTool').value;
     const is3DLine = tool === 'line3d';
-    const isPath = ['line3d','line2d','curve2d'].includes(tool);
+    const isPath = ['line3d','line2d','curve2d','arc2d'].includes(tool);
     const isFreeform = tool === 'freeform2d';
     document.getElementById('sketchPlaneWrap').hidden = !is3DLine;
     document.getElementById('sketchDiameterWrap').hidden = !isPath;
@@ -6308,7 +6331,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       sketchAxisInference = null;
       sketchStart.copy(sketchPoint);
       const startTool = document.getElementById('sketchTool').value;
-      if (['freeform2d','curve2d','line2d'].includes(startTool)) sketchDraft = { type: startTool, points: [sketchStart.clone()] };
+      if (['freeform2d','curve2d','line2d','arc2d'].includes(startTool)) sketchDraft = { type: startTool, points: [sketchStart.clone()] };
       sketchDrawing = true;
       sketchPointerId = e.pointerId;
       try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -6484,7 +6507,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           constrainSketchPointToAxis(sketchPoint);
         } else inferSketchPointOnAxis(sketchPoint);
         const tool = document.getElementById('sketchTool').value;
-        if (tool === 'line3d' || tool === 'curve2d') {
+        if (tool === 'line3d' || tool === 'curve2d' || tool === 'arc2d') {
           const points = sketchDraft?.type === tool ? sketchDraft.points : [sketchStart.clone()];
           if (points[points.length - 1].distanceTo(sketchPoint) > window.SILMOTolerances.SKETCH_DRAW_POINT_MIN_DISTANCE_WORLD_UNITS) {
             points.push(sketchPoint.clone());
