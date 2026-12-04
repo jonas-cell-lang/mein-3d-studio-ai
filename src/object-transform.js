@@ -4,6 +4,17 @@
   if (root) root.SILMOObjectTransform = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const AXES = new Set(['x', 'y', 'z']);
+  function normalizeSelection(objects) {
+    const unique = [...new Set(objects || [])];
+    return unique.filter(object => {
+      let parent = object?.parent;
+      while (parent) {
+        if (unique.includes(parent)) return false;
+        parent = parent.parent;
+      }
+      return true;
+    });
+  }
   function validate(objects, THREE) {
     if (!Array.isArray(objects) || !objects.length || !THREE?.Vector3 || !THREE?.Matrix4) {
       throw new Error('Für die Gruppentransformation werden Objekte und eine 3D-Engine benötigt.');
@@ -14,6 +25,7 @@
   }
   function getWorldSelectionCenter(objects, THREE) {
     validate(objects, THREE);
+    objects = normalizeSelection(objects);
     const center = new THREE.Vector3();
     objects.forEach(object => {
       object.updateMatrixWorld(true);
@@ -78,22 +90,37 @@
   function rotateAroundWorldCenter(objects, axis, radians, THREE) {
     validate(objects, THREE);
     if (!AXES.has(axis) || !Number.isFinite(radians)) throw new Error('Ungültige Gruppenrotation.');
+    objects = normalizeSelection(objects);
     const pivot = getWorldSelectionCenter(objects, THREE);
     const direction = new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
     const rotation = new THREE.Matrix4().makeRotationAxis(direction, radians);
     const toPivot = new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z);
     const fromPivot = new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z);
-    objects.forEach(object => {
+    const prepared = objects.map(object => {
       object.updateMatrixWorld(true);
       const world = toPivot.clone().multiply(rotation).multiply(fromPivot).multiply(object.matrixWorld.clone());
       const local = object.parent
         ? object.parent.matrixWorld.clone().invert().multiply(world)
         : world;
-      local.decompose(object.position, object.quaternion, object.scale);
+      const position = new THREE.Vector3();
+      const quaternion = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      local.decompose(position, quaternion, scale);
+      const reconstructed = new THREE.Matrix4().compose(position, quaternion, scale);
+      const maxError = Math.max(...local.elements.map((value, index) => Math.abs(value - reconstructed.elements[index])));
+      if (!Number.isFinite(maxError) || maxError > 1e-7) {
+        throw new Error('Diese Drehung würde eine Scherung erzeugen, die das aktuelle Objektformat nicht verlustfrei darstellen kann.');
+      }
+      return { object, position, quaternion, scale };
+    });
+    prepared.forEach(({ object, position, quaternion, scale }) => {
+      object.position.copy(position);
+      object.quaternion.copy(quaternion);
+      object.scale.copy(scale);
       object.updateMatrix();
       object.updateMatrixWorld(true);
     });
     return pivot;
   }
-  return Object.freeze({ getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
+  return Object.freeze({ normalizeSelection, getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
 });
