@@ -553,6 +553,19 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
            drafted = { error: String(error?.message || error) };
          }
        }
+       let pushedOut = null;
+       let pushedIn = null;
+       let pushPullError = null;
+       try {
+         pushedOut = await client.pushPullFace(source.shapeId, 0, 5);
+         pushedIn = await client.pushPullFace(source.shapeId, 0, -5);
+       } catch (error) {
+         pushPullError = String(error?.message || error);
+       }
+       const invalidPushPullIndexRejected = await client.pushPullFace(source.shapeId, 999, 5)
+         .then(() => false, () => true);
+       const invalidPushPullDistanceRejected = await client.pushPullFace(source.shapeId, 0, 0)
+         .then(() => false, () => true);
        const invalidIndexRejected = await client.filletEdges(source.shapeId, [999], 1)
         .then(() => false, () => true);
       const impossibleChamferRejected = await client.chamferEdges(source.shapeId, [2], 2000)
@@ -584,12 +597,21 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
          draftError: drafted?.error || null,
          chamferError: chamfered?.error || null,
         impossibleChamferRejected,
+        pushPullOutwardVolume: pushedOut?.volumeMM3 ?? null,
+        pushPullInwardVolume: pushedIn?.volumeMM3 ?? null,
+        pushPullOutwardWorkerVolume: pushedOut?.shapeId ? await client.getVolume(pushedOut.shapeId) : null,
+        pushPullInwardWorkerVolume: pushedIn?.shapeId ? await client.getVolume(pushedIn.shapeId) : null,
+        pushPullError,
+        invalidPushPullIndexRejected,
+        invalidPushPullDistanceRejected,
         invalidIndexRejected
       };
       await client.releaseShape(rounded.shapeId);
       if (multiRounded?.shapeId) await client.releaseShape(multiRounded.shapeId);
       if (variableRounded?.shapeId) await client.releaseShape(variableRounded.shapeId);
       if (drafted?.shapeId) await client.releaseShape(drafted.shapeId);
+      if (pushedOut?.shapeId) await client.releaseShape(pushedOut.shapeId);
+      if (pushedIn?.shapeId) await client.releaseShape(pushedIn.shapeId);
        if (chamfered?.shapeId) await client.releaseShape(chamfered.shapeId);
       return result;
     } finally {
@@ -644,6 +666,20 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
      'Geneigter OCCT-Körper ist im Worker nicht dauerhaft abfragbar');
    assert.equal(topologyAndFillet.impossibleChamferRejected, true,
     'Geometrisch unmögliche Kantenfase muss kontrolliert abgewiesen werden');
+
+  assert.ok(Number.isFinite(topologyAndFillet.pushPullOutwardVolume) &&
+    Math.abs(topologyAndFillet.pushPullOutwardVolume - 10000) < 1e-5,
+    'Push/Pull nach aussen muss den 20-mm-Würfel auf 10000 mm³ erweitern: ' + String(topologyAndFillet.pushPullError));
+  assert.ok(Number.isFinite(topologyAndFillet.pushPullInwardVolume) &&
+    Math.abs(topologyAndFillet.pushPullInwardVolume - 6000) < 1e-5,
+    'Push/Pull nach innen muss den 20-mm-Würfel auf 6000 mm³ verkleinern: ' + String(topologyAndFillet.pushPullError));
+  assert.ok(Math.abs(topologyAndFillet.pushPullOutwardWorkerVolume - topologyAndFillet.pushPullOutwardVolume) < 1e-7 &&
+    Math.abs(topologyAndFillet.pushPullInwardWorkerVolume - topologyAndFillet.pushPullInwardVolume) < 1e-7,
+    'Push/Pull-Ergebnisse sind im Worker nicht dauerhaft abfragbar');
+  assert.equal(topologyAndFillet.invalidPushPullIndexRejected, true,
+    'Push/Pull muss Flächenindizes ausserhalb der Topologie ablehnen');
+  assert.equal(topologyAndFillet.invalidPushPullDistanceRejected, true,
+    'Push/Pull muss einen Abstand von null ablehnen');
 
   const torusResult = await page.evaluate(async () => {
     const created = window.__silmoOcctLastCreated;
