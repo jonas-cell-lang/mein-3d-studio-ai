@@ -448,6 +448,15 @@ test("OCCT client validates extrusion contours and height before starting the wo
   await assert.rejects(client.createExtrusion([triangle], 5, {
     u: [1, 0, 0], v: [0, 1, 0], normal: [0, Infinity, 1]
   }), /Extrusion benötigt/);
+  const invalidFrames = [
+    { u: [2, 0, 0], v: [0, 1, 0], normal: [0, 0, 1] },
+    { u: [1, 0, 0], v: [1, 1, 0], normal: [0, 0, 1] },
+    { u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, -1] },
+    { u: [1, 0, 0], v: [0, 1, 0], normal: [0.01, 0, 1] }
+  ];
+  for (const frame of invalidFrames) {
+    await assert.rejects(client.createExtrusion([triangle], 5, frame), /Extrusion benötigt/);
+  }
   assert.equal(workerCount, 0, "Ungültige Extrusionsdaten dürfen keinen Worker starten");
   const valid = await client.createExtrusion([triangle], 0.01, {
     u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, 1]
