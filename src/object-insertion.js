@@ -16,12 +16,22 @@
       });
       return copies;
     } catch (error) {
+      let allRemoved = true;
       copies.forEach(copy => {
-        try { scene.remove(copy); } catch (_) {}
+        try {
+          scene.remove(copy);
+        } catch (_) {
+          allRemoved = false;
+          return;
+        }
         const index = objects.indexOf(copy);
         if (index >= 0) objects.splice(index, 1);
       });
-      try { snapshotApi.disposeSnapshot(copies); } catch (_) {}
+      // Ressourcen nicht freigeben, solange ein Objekt möglicherweise noch in
+      // der Szene hängt. Das verhindert ungültige Geometrie-/Materialreferenzen.
+      if (allRemoved) {
+        try { snapshotApi.disposeSnapshot(copies); } catch (_) {}
+      }
       throw error;
     }
   }
