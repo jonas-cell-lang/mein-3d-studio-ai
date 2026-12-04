@@ -1155,14 +1155,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         sourceMatrixWorld: source.matrixWorld.elements.slice(), diagnostics };
       overlay.selectedIndex = candidate.faceMesh.userData.occtFaceIndex;
       updateOcctFaceHighlight();
-      const cameraDistance = camera.position.distanceTo(candidate.worldPoint);
-      const worldUnitsPerPixel = 2 * cameraDistance *
-        Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) /
-        Math.max(1, canvas.clientHeight);
-      const screenDelta = window.SILMOUnits.mmToWorldUnits(5) / worldUnitsPerPixel;
-      const end = { ...candidate.screen, y: candidate.screen.y + screenDelta * Math.sign(candidate.normalViewDot) };
+      // Den Test-Endpunkt nicht nur vertikal schätzen: Bei schrägen Flächen
+      // entspricht ein Pixel nicht direkt einer Bewegung entlang der Normale.
+      // Stattdessen einen bekannten 5-mm-Weltpunkt entlang der Flächennormale
+      // projizieren. Der echte Maus-Ray trifft damit exakt die gewünschte Tiefe.
+      const targetWorldPoint = candidate.worldPoint.clone().addScaledVector(
+        candidate.worldNormal, window.SILMOUnits.mmToWorldUnits(5)
+      );
+      const targetScreenPoint = project(targetWorldPoint);
+      const end = { x: targetScreenPoint.x, y: targetScreenPoint.y };
       return { start: candidate.screen, end, faceIndex: overlay.selectedIndex,
-        normalViewDot: candidate.normalViewDot, visibleCandidateCount: candidates.length };
+        normalViewDot: candidate.normalViewDot, visibleCandidateCount: candidates.length,
+        targetDistanceMM: 5 };
     };
   }
   function selectOcctFaceFromList() {
