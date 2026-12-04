@@ -95,6 +95,36 @@ try {
     Math.abs(sharedTransformRuntime.afterBottom) < 1e-8 && sharedTransformRuntime.positionError < 1e-8,
     'Druckbettkontakt geht bei Parent-Transformation oder Skalierung verloren: ' + JSON.stringify(sharedTransformRuntime));
 
+  const hierarchySafetyRuntime = await page.evaluate(() => {
+    const api = window.SILMOObjectTransform;
+    const group = new THREE.Group();
+    const child = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    child.position.set(2, 0, 0);
+    group.add(child);
+    group.updateMatrixWorld(true);
+    api.rotateAroundWorldCenter([group, child], 'z', Math.PI / 2, THREE);
+    const hierarchyPosition = child.getWorldPosition(new THREE.Vector3());
+    const safe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    safe.position.set(-4, 0, 0);
+    const scaledParent = new THREE.Group();
+    scaledParent.scale.set(2, 3, 4);
+    const constrained = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    constrained.position.set(2, 0, 0);
+    scaledParent.add(constrained);
+    scaledParent.updateMatrixWorld(true);
+    safe.updateMatrixWorld(true);
+    const before = safe.position.clone();
+    let rejectedShear = false;
+    try { api.rotateAroundWorldCenter([safe, constrained], 'z', Math.PI / 4, THREE); }
+    catch (error) { rejectedShear = /Scherung/.test(error.message); }
+    return { hierarchyPosition: hierarchyPosition.toArray(), rejectedShear,
+      safeUnchanged: safe.position.distanceTo(before) < 1e-12 };
+  });
+  assert.ok(Math.abs(hierarchySafetyRuntime.hierarchyPosition[0]) < 1e-8 &&
+    Math.abs(hierarchySafetyRuntime.hierarchyPosition[1] - 2) < 1e-8 &&
+    hierarchySafetyRuntime.rejectedShear && hierarchySafetyRuntime.safeUnchanged,
+    'Hierarchie- oder Scherungsschutz fehlgeschlagen: ' + JSON.stringify(hierarchySafetyRuntime));
+
   const parentTransformRuntime = await page.evaluate(() => {
     const parent = new THREE.Group();
     parent.rotation.z = Math.PI / 2;
