@@ -997,6 +997,10 @@ try {
   assert.deepEqual(positionLabels, [
     'Weltposition X (mm)', 'Weltposition Y (mm)', 'Unterseite Z (mm)'
   ], 'Positionsfelder sind nicht eindeutig als Weltkoordinaten beschriftet');
+  const rotationLabels = await page.locator('#rotationFields label').allTextContents();
+  assert.deepEqual(rotationLabels, [
+    'Drehung X (°)', 'Drehung Y (°)', 'Drehung Z (°)'
+  ], 'Numerische Drehfelder fehlen oder sind falsch beschriftet');
   const xField = page.locator('#positionFields .field').nth(0).locator('input');
   await xField.fill('35.25');
   const worldPositionInput = await page.evaluate(() => ({
@@ -1005,6 +1009,15 @@ try {
   }));
   assert.ok(Math.abs(worldPositionInput.position.x - worldPositionInput.expected) < 1e-8,
     'Numerische X-Eingabe wurde nicht als Weltkoordinate angewendet: ' + JSON.stringify(worldPositionInput));
+  const rotationZ = page.locator('#rotationFields .field').nth(2).locator('input');
+  await rotationZ.fill('45');
+  const numericRotation = await page.evaluate(() => {
+    const transforms = window.__silmoTutorialAllTransforms?.() || [];
+    return transforms[transforms.length - 1];
+  });
+  assert.ok(Math.abs(numericRotation.qz - Math.SQRT1_2 * Math.sin(Math.PI / 4)) < 1e-8 &&
+    Math.abs(numericRotation.qw - Math.SQRT1_2 * Math.cos(Math.PI / 4)) < 1e-8,
+    'Numerische Drehung Z wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
