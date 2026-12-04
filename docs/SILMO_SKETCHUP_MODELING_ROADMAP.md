@@ -438,3 +438,24 @@ Als Nächstes wird die Projekt-Persistenz geprüft: Eine gedrehte Flächenskizze
 ### Nächster Umsetzungsschritt
 
 Als Nächstes werden weitere frei gedrehte Flächenwinkel sowie Innenkonturen/Hohlprofile getestet. Danach folgt eine gezielte Prüfung von Flächen-Skizzen auf mehreren gekrümmten oder nicht-planaren Flächen, wobei nicht-planare Flächen nur dann als unterstützt gelten dürfen, wenn eine echte lokale Projektion und gültige B-Rep-Topologie vorhanden ist.
+
+### Gedrehte Flächenskizzen mit Innenkontur – 4. Dezember 2026
+
+- Der OCCT-Browser-Test prüft eine quadratische Aussenkontur (10 × 10 mm) mit quadratischer Innenkontur (4 × 4 mm) und 3 mm Extrusion.
+- Derselbe Fall wird auf drei unterschiedlich gedrehten Zeichenebenen ausgeführt.
+- **Erwartetes und geprüftes Volumen:** 252 mm³ je Testkörper. Zusätzlich werden Solid-Typ, Worker-Volumen, Dreiecksnetz und die Extrusionsausdehnung entlang der tatsächlichen Flächennormalen geprüft.
+- **Verifiziert:** Code-Prüfungen, isolierter OCCT-Kerntest und vollständiger Browser-Workflow für Commit `911c218` erfolgreich.
+- Damit sind beliebig ausgerichtete Zeichenebenen und Innenkonturen in den konkret geprüften Fällen abgedeckt; dies ist keine allgemeine Aussage über alle Konturformen oder beliebige B-Rep-Topologien.
+
+### Gekrümmte Flächen korrekt abweisen und Flächenauswahl abbrechen – 4. Dezember 2026
+
+- Der Browser-Test wählt eine gekrümmte Kugelfläche und prüft, dass sie nicht fälschlich als ebene Zeichenfläche akzeptiert wird.
+- Die Anwendung zeigt den Hinweis, dass die Fläche gekrümmt oder nicht eindeutig eben ist. Der Flächenauswahlmodus bleibt aktiv, damit eine andere Fläche gewählt werden kann.
+- Der Test prüft zusätzlich, dass die Auswahl über einen erneuten Klick auf die Flächenauswahl-Schaltfläche sauber abgebrochen werden kann.
+- **Verifiziert für Commit `bafe794`:** Code-Prüfungen erfolgreich (Workflow 47292938644), isolierter OCCT-Kerntest erfolgreich (Workflow 47292938552) und vollständiger Browser-Workflow erfolgreich (Workflow 47292938559).
+- Gekrümmte Flächen werden damit bewusst abgewiesen und sind **noch nicht** für direktes Flächenzeichnen oder Push/Pull unterstützt. Eine echte Unterstützung benötigt eine eigene gekrümmte Skizzen-/Projektionslogik und darf nicht durch eine ebene Näherung vorgetäuscht werden.
+- Branch bleibt in Draft-PR #74. Kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die Flächenauswahl auf unterschiedlich triangulierten planaren Meshes geprüft: Ein und dieselbe ebene Fläche kann aus mehreren Dreiecken bestehen. Der Test soll sicherstellen, dass die Flächenerkennung nicht an internen Triangulationskanten scheitert, die Zeichenebene stabil bleibt und die Flächenauswahl bei echten scharfen Kanten weiterhin eindeutig ist. Erst danach wird der Push/Pull-Ablauf auf wiederholte Extrusionen und komplexere Konturen ausgeweitet.
