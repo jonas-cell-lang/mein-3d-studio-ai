@@ -1110,9 +1110,9 @@ try {
   // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
   const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
   await page.locator('#addCube').click();
-  await page.locator('.tool-tab[data-tab="edit"]').click();
-  // Der Objektlisten-Test benötigt die normale Seitenleistenansicht. Ein
-  // vorheriger Viewport-Maximierungsschritt darf die Liste nicht verstecken.
+  // Die Objektliste gehört zum Modellieren-Bereich. Erst dort die beiden
+  // Testkörper auswählen; danach in „Bearbeiten“ die Gruppenfelder prüfen.
+  // Ein vorheriger Viewport-Maximierungsschritt darf die Liste nicht verstecken.
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
   }
@@ -1124,6 +1124,7 @@ try {
   assert.ok(objectCountBeforeGroupTest >= 1, 'Für den Mehrfachauswahltest fehlt der erste Testkörper');
   await newestObject.click();
   await previousObject.click({ modifiers: ['Control'] });
+  await page.locator('.tool-tab[data-tab="edit"]').click();
   const groupLabels = await page.locator('#groupPositionFields label').allTextContents();
   assert.deepEqual(groupLabels, [
     'Auswahlzentrum X (mm)', 'Auswahlzentrum Y (mm)', 'Auswahlzentrum Z (mm)'
