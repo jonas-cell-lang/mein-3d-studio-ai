@@ -1141,8 +1141,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       scene.add(mesh);
       window.__silmoOcctObjectHandles ||= new WeakMap();
       window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
-      sourceMesh.geometry.dispose();
-      (Array.isArray(sourceMesh.material) ? sourceMesh.material : [sourceMesh.material]).forEach(material => material.dispose());
+      window.SILMOResourceLifecycle.disposeIfUnused(sourceMesh, objects);
       selectObject(mesh);
       window.__silmoOcctLastDraft = { shapeId: result.shapeId, volumeMM3: result.volumeMM3, faceIndices, angleDeg, direction, neutralPlane };
       await window.__silmoOcctClient.releaseShape(shapeId).catch(() => {});
@@ -1487,8 +1486,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       scene.add(mesh);
       window.__silmoOcctObjectHandles ||= new WeakMap();
       window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
-      sourceMesh.geometry.dispose();
-      (Array.isArray(sourceMesh.material) ? sourceMesh.material : [sourceMesh.material]).forEach(material => material.dispose());
+      window.SILMOResourceLifecycle.disposeIfUnused(sourceMesh, objects);
       selectObject(mesh);
       window.__silmoOcctLastFillet = {
         shapeId: result.shapeId, volumeMM3: result.volumeMM3,
@@ -1572,8 +1570,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       scene.add(mesh);
       window.__silmoOcctObjectHandles ||= new WeakMap();
       window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
-      sourceMesh.geometry.dispose();
-      (Array.isArray(sourceMesh.material) ? sourceMesh.material : [sourceMesh.material]).forEach(material => material.dispose());
+      window.SILMOResourceLifecycle.disposeIfUnused(sourceMesh, objects);
       selectObject(mesh);
       window.__silmoOcctLastChamfer = {
         shapeId: result.shapeId, volumeMM3: result.volumeMM3,
