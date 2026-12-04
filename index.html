@@ -6776,28 +6776,34 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const drag = occtPushPullDrag;
       setPointerRay(e);
       const worldPoint = new THREE.Vector3();
-      if (raycaster.ray.intersectPlane(drag.dragPlane, worldPoint)) {
+      const intersectsDragPlane = raycaster.ray.intersectPlane(drag.dragPlane, worldPoint);
+      let localDistance = 0;
+      if (intersectsDragPlane) {
         const localPoint = drag.sourceMesh.worldToLocal(worldPoint.clone());
-        let localDistance = localPoint.sub(drag.localStart).dot(drag.localNormal);
-        // Bei einer nahezu kamerazugewandten Fläche liegt die Zieh-Ebene
-        // fast parallel zum Mausstrahl: Der Ebenenschnitt bewegt sich dann
-        // nicht messbar entlang der Flächennormalen. In diesem Sonderfall
-        // wird die vertikale Bildschirmbewegung perspektivisch in Tiefe
-        // umgerechnet und anhand der Blickrichtung korrekt vorzeichenbehaftet.
-        if (Math.abs(drag.normalViewDot) > 0.85 &&
-            Number.isFinite(drag.worldUnitsPerPixel) && drag.worldUnitsPerPixel > 0) {
-          const screenDeltaY = e.clientY - drag.startClientY;
-          localDistance = screenDeltaY * drag.worldUnitsPerPixel * Math.sign(drag.normalViewDot);
-        }
-        const distanceMM = worldUnitsToMm(localDistance);
-        if (Number.isFinite(distanceMM) && Math.abs(distanceMM) <= 2000) {
-          drag.distanceMM = Math.abs(distanceMM) < 0.01 ? 0 : distanceMM;
-          drag.moved = Math.abs(drag.distanceMM) >= 0.01;
-          drag.previewMesh.position.copy(drag.localNormal).multiplyScalar(localDistance);
-          $('occtPushPullDistance').value = drag.distanceMM.toFixed(2);
-          status.textContent = 'Push/Pull Vorschau: ' + drag.distanceMM.toFixed(2) +
-            ' mm · Loslassen übernimmt, Abbrechen verwirft.';
-        }
+        localDistance = localPoint.sub(drag.localStart).dot(drag.localNormal);
+      }
+      // Bei einer nahezu kamerazugewandten Fläche liegt die Zieh-Ebene
+      // fast parallel zum Mausstrahl. Der Ebenenschnitt kann dann sogar
+      // vollständig ausfallen. Deshalb ist die Bildschirm-Tiefenmessung
+      // unabhängig vom Ebenenschnitt und funktioniert auch bei exakt
+      // kameragerichteten Flächennormalen.
+      if (Math.abs(drag.normalViewDot) > 0.85 &&
+          Number.isFinite(drag.worldUnitsPerPixel) && drag.worldUnitsPerPixel > 0) {
+        const screenDeltaY = e.clientY - drag.startClientY;
+        localDistance = screenDeltaY * drag.worldUnitsPerPixel * Math.sign(drag.normalViewDot);
+      } else if (!intersectsDragPlane) {
+        lastX = e.clientX;
+        lastY = e.clientY;
+        return;
+      }
+      const distanceMM = worldUnitsToMm(localDistance);
+      if (Number.isFinite(distanceMM) && Math.abs(distanceMM) <= 2000) {
+        drag.distanceMM = Math.abs(distanceMM) < 0.01 ? 0 : distanceMM;
+        drag.moved = Math.abs(drag.distanceMM) >= 0.01;
+        drag.previewMesh.position.copy(drag.localNormal).multiplyScalar(localDistance);
+        $('occtPushPullDistance').value = drag.distanceMM.toFixed(2);
+        status.textContent = 'Push/Pull Vorschau: ' + drag.distanceMM.toFixed(2) +
+          ' mm · Loslassen übernimmt, Abbrechen verwirft.';
       }
       lastX = e.clientX;
       lastY = e.clientY;
