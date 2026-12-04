@@ -801,6 +801,37 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Die sichtbare Kantenliste zeigt keine vollständige native Quader-Topologie');
   assert.equal(await page.locator('#occtEdgeList option:not([disabled])').count(), 12,
     'Nicht alle zwölf Quaderkanten sind für die 3D-Auswahl verfügbar');
+
+  // Zweiter, entgegengesetzter Push/Pull-Schritt: Material abtragen,
+  // Undo/Redo prüfen und anschliessend die native Topologie neu laden.
+  await page.locator('#occtFaceList').selectOption('0');
+  await page.locator('#occtPushPullDistance').fill('-1');
+  const inwardUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.locator('#applyOcctPushPull').click();
+  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const inwardPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(inwardPushPullResult.volumeMM3 > 0 && inwardPushPullResult.volumeMM3 < 8000 &&
+    Math.abs(inwardPushPullResult.workerVolumeMM3 - inwardPushPullResult.volumeMM3) < 1e-7,
+    'Negatives Push/Pull hat kein gültiges Material abgetragen: ' + JSON.stringify(inwardPushPullResult));
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(inwardUndoGeneration);
+  const inwardUndoVolume = await page.evaluate(async () =>
+    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+  assert.ok(Math.abs(inwardUndoVolume - 8000) < 1e-7,
+    'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt');
+  const inwardRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+y');
+  await waitForOcctRestore(inwardRedoGeneration);
+  const inwardRedoVolume = await page.evaluate(async () =>
+    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+  assert.ok(Math.abs(inwardRedoVolume - inwardPushPullResult.volumeMM3) < 1e-7,
+    'Redo hat das Ergebnis des negativen Push/Pull nicht exakt rekonstruiert');
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length === 12, null, { timeout: 45000 });
   await page.locator('#toggleOcctEdgePick').click();
   let edgePickTarget = null;
   for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
