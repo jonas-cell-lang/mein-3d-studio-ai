@@ -55,10 +55,12 @@ test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
   const scene = {
     add(object) {
       if (object.id === 2) throw new Error('simulierter Einfügefehler');
-      objects.push(object);
+      sceneObjects.push(object);
     },
     remove(object) {
       if (object.id === 1) throw new Error('Szenenentfernung fehlgeschlagen');
+      const index = sceneObjects.indexOf(object);
+      if (index >= 0) sceneObjects.splice(index, 1);
       removed.push(object);
     }
   };
@@ -70,6 +72,7 @@ test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
     /simulierter Einfügefehler/
   );
   assert.deepEqual(objects, [copies[0]], 'Objekt bleibt registriert, wenn die Szene es nicht entfernen konnte');
+  assert.deepEqual(sceneObjects, [copies[0]], 'Objekt bleibt in der Szene, wenn remove fehlschlägt');
   assert.deepEqual(removed, [copies[1]], 'Rollback versucht auch nach dem ersten Fehler weitere Entfernungen');
   assert.equal(disposed, 0, 'aktive Ressourcen werden nicht freigegeben');
 });
