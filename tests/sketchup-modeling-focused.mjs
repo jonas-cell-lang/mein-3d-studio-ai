@@ -1054,6 +1054,31 @@ try {
   assert.ok(Math.abs(beforeSpacing - afterSpacing) < 1e-8,
     'Abstand zwischen ausgewählten Körpern wurde bei Gruppenverschiebung verändert');
 
+  // Gemeinsame Rotation und Skalierung im Eigenschaftenfenster.
+  const beforeGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const groupRotationZ = page.locator('#groupRotationFields .field').nth(2).locator('input');
+  await groupRotationZ.fill('90');
+  const afterGroupRotation = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const centerOf = positions => positions.reduce((sum, p) => ({
+    x: sum.x + p.x / positions.length,
+    y: sum.y + p.y / positions.length,
+    z: sum.z + p.z / positions.length
+  }), { x: 0, y: 0, z: 0 });
+  const rotationCenterBefore = centerOf(beforeGroupRotation);
+  const rotationCenterAfter = centerOf(afterGroupRotation);
+  assert.ok(Math.hypot(rotationCenterBefore.x - rotationCenterAfter.x,
+    rotationCenterBefore.y - rotationCenterAfter.y, rotationCenterBefore.z - rotationCenterAfter.z) < 1e-7,
+    'Gruppendrehung hat das gemeinsame Auswahlzentrum verschoben');
+  const groupScale = page.locator('#groupScaleFields input');
+  await groupScale.fill('150');
+  const afterGroupScale = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const distanceBeforeScale = Math.hypot(afterGroupRotation[0].x - rotationCenterAfter.x,
+    afterGroupRotation[0].y - rotationCenterAfter.y, afterGroupRotation[0].z - rotationCenterAfter.z);
+  const distanceAfterScale = Math.hypot(afterGroupScale[0].x - rotationCenterAfter.x,
+    afterGroupScale[0].y - rotationCenterAfter.y, afterGroupScale[0].z - rotationCenterAfter.z);
+  assert.ok(Math.abs(distanceAfterScale - distanceBeforeScale * 1.5) < 1e-7,
+    'Gruppenskalierung hat den Abstand zum Auswahlzentrum nicht proportional verändert');
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
