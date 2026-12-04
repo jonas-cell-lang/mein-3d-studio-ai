@@ -3674,6 +3674,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
     return object.uuid;
   };
+  window.__silmoRemoveTriangulatedFaceTestObject = objectId => {
+    const index = objects.findIndex(item => item.uuid === objectId && item.userData.label === 'Triangulierte Flächentest-Geometrie');
+    if (index < 0) return false;
+    const object = objects[index];
+    scene.remove(object);
+    object.geometry.dispose();
+    if (Array.isArray(object.material)) object.material.forEach(material => material.dispose());
+    else object.material.dispose();
+    objects.splice(index, 1);
+    if (selected === object) selected = objects[0] || null;
+    updateObjects();
+    return true;
+  };
   window.__silmoFaceSketchTestPoint = (objectId, localNormal = [1, 0, 0], localPoint = null) => {
     const object = objects.find(item => item.uuid === objectId);
     if (!object || !Array.isArray(localNormal) || localNormal.length !== 3) return null;
