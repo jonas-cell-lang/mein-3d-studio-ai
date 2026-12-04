@@ -207,7 +207,19 @@
       throw new TypeError('Ein 2D-Bogen benötigt mindestens drei gültige 3D-Punkte.');
     }
     const points = pathPoints.map(point => new THREE.Vector3(point[0], point[1], point[2]));
-    const start = points[0], middle = points[Math.floor((points.length - 1) / 2)], end = points[points.length - 1];
+    const start = points[0], end = points[points.length - 1];
+    const chordX = end.x - start.x, chordY = end.y - start.y;
+    const chordLength = Math.hypot(chordX, chordY);
+    if (!Number.isFinite(chordLength) || chordLength <= 1e-9) {
+      throw new Error('Start- und Endpunkt des Bogens müssen verschieden sein.');
+    }
+    let middle = null, maximumDeviation = -1;
+    for (let index = 1; index < points.length - 1; index++) {
+      const point = points[index];
+      const deviation = Math.abs(chordX * (point.y - start.y) - chordY * (point.x - start.x)) / chordLength;
+      if (deviation > maximumDeviation) { maximumDeviation = deviation; middle = point; }
+    }
+    if (!middle) throw new TypeError('Ein 2D-Bogen benötigt einen Zwischenpunkt.');
     const z = (start.z + middle.z + end.z) / 3;
     const planeTolerance = 1e-7 * Math.max(1, ...points.map(point => Math.abs(point.z)));
     if (points.some(point => Math.abs(point.z - z) > planeTolerance)) {
