@@ -780,6 +780,8 @@ try {
   const historyImmediatelyBeforeUndo = await page.evaluate(() => ({ stats: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
   const directUndoResult = await page.evaluate(() => window.__silmoUndoForTest?.());
   console.log('SILMO-DIRECT-UNDO-RESULT', JSON.stringify(directUndoResult));
+  assert.equal(directUndoResult?.applied, true,
+    'Direktes Undo ist fehlgeschlagen: ' + JSON.stringify(directUndoResult));
   await page.waitForFunction(id => !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id), extrudedObjectId);
   const undoDiagnostics = await page.evaluate(() => ({ model: window.__silmoModelingTestSnapshot(), history: window.__silmoHistoryStatsForTest?.(), stacks: window.__silmoHistoryDebugStateForTest?.(), capture: window.__silmoHistoryRecordDiagnosticsForTest?.(), recordLog: window.__silmoHistoryRecordLogForTest?.() }));
   const afterExtrusionUndo = undoDiagnostics.model;
