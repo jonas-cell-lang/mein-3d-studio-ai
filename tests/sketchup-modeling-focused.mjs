@@ -1131,7 +1131,7 @@ try {
     return { bodyClass: document.body.className, list: describe(list),
       panel: describe(panel), rows: [...document.querySelectorAll('#objects .object-select')].map(describe),
       activeTabs: [...document.querySelectorAll('.tool-tab[aria-selected="true"]')].map(tab => tab.dataset.tab),
-      objectSnapshotCount: window.__silmoModelingTestSnapshot?.().objects.length };
+      objectSnapshotCount: window.__silmoTutorialAllTransforms?.().length ?? null };
   });
   console.log('SILMO-GROUP-OBJECT-LIST-DIAGNOSTIC', JSON.stringify({
     objectCountBeforeGroupTest, objectListDiagnostic
