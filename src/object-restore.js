@@ -9,13 +9,16 @@
     }
     let geometry = null;
     const clonedMaterials = [];
+    const materialClones = new Map();
     try {
       geometry = item.geometry.clone();
       const cloneMaterial = material => {
         if (!material || typeof material.clone !== 'function') {
           throw new Error('Undo/Redo-Snapshot enthält ein ungültiges Material.');
         }
+        if (materialClones.has(material)) return materialClones.get(material);
         const clone = material.clone();
+        materialClones.set(material, clone);
         clonedMaterials.push(clone);
         return clone;
       };
