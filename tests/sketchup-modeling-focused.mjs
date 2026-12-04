@@ -771,6 +771,8 @@ try {
 
   // Undo/Redo prüft Objektanzahl und Skizzen-Metadaten. restoreState erzeugt bewusst neue Three.js-UUIDs, daher ist die alte ID nach Redo nicht stabil.
   const countAfterRotatedExtrusion = await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length);
+  const rotatedExtrusionHistoryCapture = await page.evaluate(() => window.__silmoHistoryRecordDiagnosticsForTest?.());
+  console.log('SILMO-ROTATED-EXTRUSION-HISTORY-CAPTURE', JSON.stringify({ countBeforeRotatedExtrusion, countAfterRotatedExtrusion, rotatedExtrusionHistoryCapture }));
   assert.equal(countAfterRotatedExtrusion, countBeforeRotatedExtrusion + 1,
     'Extrusion hat nicht genau einen neuen Modellkörper erzeugt');
   await page.keyboard.press('Control+z');
