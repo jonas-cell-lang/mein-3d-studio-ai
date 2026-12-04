@@ -2696,7 +2696,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
     obj.updateMatrixWorld(true);
     const afterBounds = new THREE.Box3().setFromObject(obj);
-    obj.position.z += oldBottom - afterBounds.min.z;
+    window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', oldBottom - afterBounds.min.z, THREE);
     obj.updateMatrixWorld(true);
     updateMoveGizmo();
     showProperties();
@@ -2732,7 +2732,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     obj.updateMatrixWorld(true);
     const afterBounds = new THREE.Box3().setFromObject(obj);
-    obj.position.z += oldBottom - afterBounds.min.z;
+    window.SILMOObjectTransform.translateObjectAlongWorldAxis(obj, 'z', oldBottom - afterBounds.min.z, THREE);
     updateMoveGizmo();
     showProperties();
     status.textContent = 'Skalierung angepasst.';
