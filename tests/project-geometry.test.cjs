@@ -141,3 +141,47 @@ test('Geometrie ohne Index wird nach dem Roundtrip weiterhin nicht-indiziert auf
   }
 });
 
+
+test('Teilweise Wiederherstellung eines Verbundobjekts gibt Geometrie und Material frei', () => {
+  const source = new THREE.BufferGeometry();
+  source.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0
+  ], 3));
+  const serialized = projectGeometry.serializeGeometry(source);
+  source.dispose();
+
+  const originalCompute = THREE.BufferGeometry.prototype.computeBoundingBox;
+  const originalGeometryDispose = THREE.BufferGeometry.prototype.dispose;
+  const originalMaterialDispose = THREE.MeshStandardMaterial.prototype.dispose;
+  let computeCalls = 0;
+  let geometryDisposeCalls = 0;
+  let materialDisposeCalls = 0;
+  THREE.BufferGeometry.prototype.computeBoundingBox = function () {
+    computeCalls += 1;
+    if (computeCalls === 2) throw new Error('simulierter Fehler nach Ressourcenaufbau');
+    return originalCompute.call(this);
+  };
+  THREE.BufferGeometry.prototype.dispose = function () {
+    geometryDisposeCalls += 1;
+    return originalGeometryDispose.call(this);
+  };
+  THREE.MeshStandardMaterial.prototype.dispose = function () {
+    materialDisposeCalls += 1;
+    return originalMaterialDispose.call(this);
+  };
+
+  try {
+    assert.throws(() => projectGeometry.restoreObjectForUnion({
+      geometry: serialized,
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1]
+    }), /simulierter Fehler nach Ressourcenaufbau/);
+    assert.equal(geometryDisposeCalls, 1);
+    assert.equal(materialDisposeCalls, 1);
+  } finally {
+    THREE.BufferGeometry.prototype.computeBoundingBox = originalCompute;
+    THREE.BufferGeometry.prototype.dispose = originalGeometryDispose;
+    THREE.MeshStandardMaterial.prototype.dispose = originalMaterialDispose;
+  }
+});
