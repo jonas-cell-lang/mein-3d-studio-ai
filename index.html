@@ -6549,6 +6549,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           if (!localNormal || !Number.isFinite(localNormal.lengthSq()) || localNormal.lengthSq() < 0.99) {
             status.textContent = 'Flächennormale konnte nicht sicher bestimmt werden.';
           } else {
+            selected.geometry.computeBoundingBox();
+            const localBodyCenter = selected.geometry.boundingBox.getCenter(new THREE.Vector3());
+            const localHitPoint = selected.worldToLocal(hit.point.clone());
+            if (localNormal.dot(localHitPoint.sub(localBodyCenter)) < 0) localNormal.negate();
             selected.updateMatrixWorld(true);
             const worldNormal = localNormal.clone().applyMatrix3(
               new THREE.Matrix3().getNormalMatrix(selected.matrixWorld)
