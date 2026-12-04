@@ -120,3 +120,52 @@ test('ein Fehler beim Freigeben eines Materials verhindert keine weiteren Freiga
     geometry.dispose(); first.dispose(); second.dispose();
   }
 });
+
+test('gemeinsame Geometrien und Materialien bleiben über mehrere Objekte erhalten', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const sharedMaterial = new THREE.MeshStandardMaterial();
+  const first = new THREE.Mesh(geometry, sharedMaterial);
+  const second = new THREE.Mesh(geometry, [sharedMaterial, sharedMaterial]);
+  const state = snapshots.capture([first, second]);
+  try {
+    assert.equal(state[0].geometry, state[1].geometry);
+    assert.equal(state[0].material, state[1].material[0]);
+    assert.equal(state[1].material[0], state[1].material[1]);
+    assert.notEqual(state[0].geometry, geometry);
+    assert.notEqual(state[0].material, sharedMaterial);
+  } finally {
+    snapshots.disposeSnapshot(state);
+    geometry.dispose();
+    sharedMaterial.dispose();
+  }
+});
+
+test('Snapshot-Freigabe gibt gemeinsam verwendete Ressourcen nur einmal frei', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const originalGeometryDispose = THREE.BufferGeometry.prototype.dispose;
+  const originalMaterialDispose = THREE.Material.prototype.dispose;
+  let geometryDisposals = 0;
+  let materialDisposals = 0;
+  THREE.BufferGeometry.prototype.dispose = function () {
+    if (this === geometry) geometryDisposals += 1;
+    return originalGeometryDispose.call(this);
+  };
+  THREE.Material.prototype.dispose = function () {
+    if (this === material) materialDisposals += 1;
+    return originalMaterialDispose.call(this);
+  };
+  try {
+    snapshots.disposeSnapshot([
+      { geometry, material },
+      { geometry, material: [material, material] }
+    ]);
+    assert.equal(geometryDisposals, 1);
+    assert.equal(materialDisposals, 1);
+  } finally {
+    THREE.BufferGeometry.prototype.dispose = originalGeometryDispose;
+    THREE.Material.prototype.dispose = originalMaterialDispose;
+    geometry.dispose();
+    material.dispose();
+  }
+});
