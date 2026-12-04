@@ -109,3 +109,16 @@ test('sets absolute world position without drifting under transformed parents', 
   require('../src/object-transform.js').setObjectWorldPosition(object, target, THREE);
   assert.ok(object.getWorldPosition(new THREE.Vector3()).distanceTo(target) < 1e-8);
 });
+
+test('incremental world-axis rotations compose around one stable group center', () => {
+  const { a, b } = makeScene();
+  const api = require('../src/object-transform.js');
+  const pivot = api.getWorldSelectionCenter([a, b], THREE);
+  const startA = a.getWorldPosition(new THREE.Vector3());
+  const startB = b.getWorldPosition(new THREE.Vector3());
+  for (let step = 0; step < 12; step++) api.rotateAroundWorldCenter([a, b], 'z', Math.PI / 24, THREE);
+  const expectedA = startA.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2).add(pivot);
+  const expectedB = startB.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2).add(pivot);
+  assert.ok(a.getWorldPosition(new THREE.Vector3()).distanceTo(expectedA) < 1e-7);
+  assert.ok(b.getWorldPosition(new THREE.Vector3()).distanceTo(expectedB) < 1e-7);
+});
