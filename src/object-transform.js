@@ -65,6 +65,13 @@
     object.updateMatrixWorld(true);
     return object;
   }
+  function translateSelectionAlongWorldAxis(objects, axis, distance, THREE) {
+    validate(objects, THREE);
+    if (!AXES.has(axis) || !Number.isFinite(distance)) throw new Error('Ungültige Verschiebung der Auswahl.');
+    const targets = normalizeSelection(objects);
+    targets.forEach(object => translateObjectAlongWorldAxis(object, axis, distance, THREE));
+    return getWorldSelectionCenter(targets, THREE);
+  }
   function getWorldBounds(object, THREE) {
     validate([object], THREE);
     if (!THREE.Box3) throw new Error('Für Weltgrenzen wird Box3 benötigt.');
@@ -122,5 +129,5 @@
     });
     return pivot;
   }
-  return Object.freeze({ normalizeSelection, getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
+  return Object.freeze({ normalizeSelection, getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, translateSelectionAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
 });
