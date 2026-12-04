@@ -7,7 +7,7 @@
     const remaining = Array.isArray(remainingObjects) ? remainingObjects : [];
     const geometry = object && object.geometry;
     if (geometry && !remaining.some(candidate => candidate && candidate !== object && candidate.geometry === geometry)) {
-      geometry.dispose();
+      try { geometry.dispose(); } catch (_) { /* Weitere Ressourcen trotzdem freigeben. */ }
     }
     const materialValue = object && object.material;
     const materials = Array.isArray(materialValue) ? materialValue : [materialValue];
@@ -18,7 +18,9 @@
         const candidateValue = candidate.material;
         return Array.isArray(candidateValue) ? candidateValue.includes(material) : candidateValue === material;
       });
-      if (!isStillUsed) material.dispose();
+      if (!isStillUsed) {
+        try { material.dispose(); } catch (_) { /* Andere Materialien unabhängig freigeben. */ }
+      }
     });
   }
   return Object.freeze({ disposeIfUnused });
