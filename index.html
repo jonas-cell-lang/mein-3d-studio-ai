@@ -3065,14 +3065,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     clearOptionalField('groupScaleFields');
     hideOptionalField('groupScaleHeading');
     hideOptionalField('groupScaleFields');
-    $('rotationFields').replaceChildren();
-    $('sizeFields').replaceChildren();
-    $('percentFields').replaceChildren();
+    const rotationFields = $('rotationFields');
+    const sizeFields = $('sizeFields');
+    const percentFields = $('percentFields');
+    if (rotationFields) rotationFields.replaceChildren();
+    if (sizeFields) sizeFields.replaceChildren();
+    if (percentFields) percentFields.replaceChildren();
     const color = $('color');
 
     if (!selected) {
-      color.disabled = true;
-      $('scaleLock').disabled = true;
+      if (color) color.disabled = true;
+      const scaleLockButton = $('scaleLock');
+      if (scaleLockButton) scaleLockButton.disabled = true;
       return;
     }
 
@@ -3150,13 +3154,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (groupLocked) $('groupScaleFields').querySelector('input').title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
     }
     const objectLocked = obj.userData.locked === true;
-    color.disabled = objectLocked;
-    $('scaleLock').disabled = objectLocked;
-    rotationAngleLabel.disabled = objectLocked;
-    rotationAngleLabel.title = objectLocked ? 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.' : 'Gradzahl direkt eingeben und mit Enter bestätigen.';
-    if (objectLocked) color.title = 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.';
-    else color.removeAttribute('title');
-    color.value = '#' + obj.material.color.getHexString();
+    if (color) {
+      color.disabled = objectLocked;
+      if (objectLocked) color.title = 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.';
+      else color.removeAttribute('title');
+      color.value = '#' + obj.material.color.getHexString();
+    }
+    const scaleLockButton = $('scaleLock');
+    if (scaleLockButton) scaleLockButton.disabled = objectLocked;
+    if (rotationAngleLabel) {
+      rotationAngleLabel.disabled = objectLocked;
+      rotationAngleLabel.title = objectLocked ? 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.' : 'Gradzahl direkt eingeben und mit Enter bestätigen.';
+    }
 
     // Positionswerte sind konsequent Weltkoordinaten in mm – unabhängig
     // davon, ob das Objekt später in einer transformierten Gruppe liegt.
@@ -3190,7 +3199,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     });
 
     ['x', 'y', 'z'].forEach(axis => {
-      makeInput($('rotationFields'), 'Drehung ' + axis.toUpperCase() + ' (°)',
+      if (rotationFields) makeInput(rotationFields, 'Drehung ' + axis.toUpperCase() + ' (°)',
         THREE.MathUtils.radToDeg(obj.rotation[axis]), 0.1, value => {
           if (obj.userData.locked === true || !Number.isFinite(value)) return;
           obj.rotation[axis] = THREE.MathUtils.degToRad(value);
@@ -3204,7 +3213,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
     const dimensionLabels = { x: 'Breite X (mm)', y: 'Tiefe Y (mm)', z: 'Höhe Z (mm)' };
     ['x', 'y', 'z'].forEach(axis => {
-      const field = makeInput($('sizeFields'), dimensionLabels[axis],
+      if (sizeFields) makeInput(sizeFields, dimensionLabels[axis],
         currentSizeMM(obj, axis), 0.1, value => { if (obj.userData.locked !== true) applySizeAxis(axis, value); }, {
           min: 0.1,
           max: 2000,
@@ -3213,15 +3222,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     });
 
     ['x', 'y', 'z'].forEach(axis => {
-      makeInput($('percentFields'), 'Skalierung ' + axis.toUpperCase() + ' (%)',
+      if (percentFields) makeInput(percentFields, 'Skalierung ' + axis.toUpperCase() + ' (%)',
         obj.userData.percent[axis], 0.01, value => { if (obj.userData.locked !== true) applyPercentAxis(axis, value); });
     });
 
-    $('scaleLock').classList.toggle('active', uniform);
-    $('scaleLock').textContent = uniform ? '🔒 Einheitlich: EIN' : '🔓 Einheitlich: AUS';
-    $('scaleLock').setAttribute('aria-pressed', String(uniform));
+    if (scaleLockButton) {
+      scaleLockButton.classList.toggle('active', uniform);
+      scaleLockButton.textContent = uniform ? '🔒 Einheitlich: EIN' : '🔓 Einheitlich: AUS';
+      scaleLockButton.setAttribute('aria-pressed', String(uniform));
+    }
     ['positionFields','rotationFields','sizeFields','percentFields'].forEach(id => {
-      $(id).querySelectorAll('input').forEach(input => {
+      const fieldContainer = $(id);
+      if (!fieldContainer) return;
+      fieldContainer.querySelectorAll('input').forEach(input => {
         input.disabled = objectLocked;
         if (objectLocked) input.title = 'Objekt ist gesperrt. Zum Bearbeiten zuerst entsperren.';
       });
