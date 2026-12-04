@@ -832,6 +832,38 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6 &&
     document.querySelectorAll('#occtEdgeList option:not([disabled])').length === 12, null, { timeout: 45000 });
+
+  // Dritter Modellierschritt auf dem bereits veränderten und wiederhergestellten
+  // Körper: erneut Material hinzufügen und die Historie nochmals exakt prüfen.
+  await page.locator('#occtFaceList').selectOption('1');
+  await page.locator('#occtPushPullDistance').fill('0.5');
+  const sequentialUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.locator('#applyOcctPushPull').click();
+  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const sequentialPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(sequentialPushPullResult.volumeMM3 > inwardRedoVolume &&
+    Math.abs(sequentialPushPullResult.workerVolumeMM3 - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Ein weiteres Push/Pull auf dem bereits bearbeiteten Körper ist fehlgeschlagen: ' + JSON.stringify(sequentialPushPullResult));
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(sequentialUndoGeneration);
+  const sequentialUndoVolume = await page.evaluate(async () =>
+    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+  assert.ok(Math.abs(sequentialUndoVolume - inwardRedoVolume) < 1e-7,
+    'Undo hat den Zustand vor dem dritten Push/Pull nicht exakt wiederhergestellt');
+  const sequentialRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+y');
+  await waitForOcctRestore(sequentialRedoGeneration);
+  const sequentialRedoVolume = await page.evaluate(async () =>
+    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+  assert.ok(Math.abs(sequentialRedoVolume - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Redo hat den dritten Push/Pull-Schritt nicht exakt rekonstruiert');
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
+
   await page.locator('#toggleOcctEdgePick').click();
   let edgePickTarget = null;
   for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
