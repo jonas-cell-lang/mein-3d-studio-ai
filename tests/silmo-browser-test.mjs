@@ -194,6 +194,27 @@ try {
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createContourFrameGeometry), 'function', 'Hohlrahmen-Geometrie ist nicht verfügbar');
   assert.equal(await page.evaluate(() => window.SILMOProjectSchema?.CURRENT_PROJECT_VERSION), 3, 'Projektformat-Version 3 ist nicht registriert');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.serializeGeometry), 'function', 'Projektgeometrie-Serialisierung ist nicht verfügbar');
+assert.equal(await page.evaluate(() => typeof window.SILMOResourceLifecycle?.disposeIfUnused), 'function', 'Ressourcen-Lifecycle-Modul ist nicht verfügbar');
+const sharedResourceCheck = await page.evaluate(() => {
+  const geometry = new THREE.BufferGeometry();
+  const sharedMaterial = new THREE.MeshBasicMaterial();
+  const uniqueMaterial = new THREE.MeshBasicMaterial();
+  const first = { geometry, material: [sharedMaterial, uniqueMaterial] };
+  const second = { geometry, material: [sharedMaterial] };
+  const disposed = { geometry: 0, shared: 0, unique: 0 };
+  geometry.addEventListener('dispose', () => disposed.geometry++);
+  sharedMaterial.addEventListener('dispose', () => disposed.shared++);
+  uniqueMaterial.addEventListener('dispose', () => disposed.unique++);
+  window.SILMOResourceLifecycle.disposeIfUnused(first, [second]);
+  const afterFirst = { ...disposed };
+  window.SILMOResourceLifecycle.disposeIfUnused(second, []);
+  const result = { afterFirst, afterSecond: { ...disposed } };
+  return result;
+});
+assert.deepEqual(sharedResourceCheck, {
+  afterFirst: { geometry: 0, shared: 0, unique: 1 },
+  afterSecond: { geometry: 1, shared: 1, unique: 1 }
+}, 'Löschen gibt gemeinsam genutzte Geometrie oder Materialien zu früh frei');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.restoreGeometry), 'function', 'Projektgeometrie-Wiederaufbau ist nicht verfügbar');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.serializeObjectForUnion), 'function', 'Union-Serialisierung ist nicht verfügbar');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.restoreObjectForUnion), 'function', 'Union-Wiederherstellung ist nicht verfügbar');
