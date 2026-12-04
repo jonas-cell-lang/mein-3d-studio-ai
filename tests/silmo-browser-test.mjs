@@ -763,12 +763,17 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
   assert.ok(pushPullPoints && Number.isFinite(pushPullPoints.start.x) &&
-    Number.isFinite(pushPullPoints.end.x) && pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1,
-    'Für die ausgewählte native Fläche konnte kein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
+    Number.isFinite(pushPullPoints.end.x) && pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1 &&
+    pushPullPoints.normalViewDot < -0.05 && pushPullPoints.visibleCandidateCount >= 1,
+    'Für keine sichtbare, nach aussen gerichtete native Fläche konnte ein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
+  assert.equal(await page.locator('#occtFaceList').inputValue(), String(pushPullPoints.faceIndex),
+    'Der Drag-Test hat die sichtbare Fläche nicht synchron in der Flächenliste ausgewählt');
+  await page.evaluate(() => { window.__silmoLastRotationPointerDown = null; });
   await page.mouse.move(pushPullPoints.start.x, pushPullPoints.start.y);
   await page.mouse.down();
   await page.mouse.move(pushPullPoints.end.x, pushPullPoints.end.y, { steps: 8 });
   await page.mouse.up();
+  await page.waitForFunction(() => Boolean(window.__silmoLastRotationPointerDown), null, { timeout: 5000 });
   try {
     await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   } catch (error) {
@@ -776,6 +781,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       status: document.querySelector('#status')?.textContent || '',
       distanceMM: document.querySelector('#occtPushPullDistance')?.value || '',
       selectedFace: window.__silmoOcctFaceOverlay?.selectedIndex ?? null,
+      dragPoints: window.__silmoOcctPushPullDragTestPoints?.() || null,
+      pointerDown: window.__silmoLastRotationPointerDown || null,
       dragActive: Boolean(window.__silmoOcctPushPullDragTestPoints),
       lastPushPull: window.__silmoOcctLastPushPull || null
     }));
