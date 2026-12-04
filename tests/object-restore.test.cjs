@@ -118,3 +118,59 @@ test('gemeinsam referenzierte Materialien bleiben nach Undo/Redo gemeinsam', () 
     sharedMaterial.dispose();
   }
 });
+
+test('RestoreMany erhält gemeinsame Geometrien und Materialien über mehrere Objekte', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const sharedMaterial = new THREE.MeshStandardMaterial();
+  const first = makeSnapshot(sharedMaterial);
+  const second = makeSnapshot([sharedMaterial, sharedMaterial]);
+  first.geometry.dispose();
+  second.geometry.dispose();
+  first.geometry = geometry;
+  second.geometry = geometry;
+  const restored = objectRestore.restoreMany([first, second], THREE);
+  try {
+    assert.equal(restored[0].geometry, restored[1].geometry);
+    assert.equal(restored[0].material, restored[1].material[0]);
+    assert.equal(restored[1].material[0], restored[1].material[1]);
+  } finally {
+    restored[0].geometry.dispose();
+    restored[0].material.dispose();
+    geometry.dispose();
+    sharedMaterial.dispose();
+  }
+});
+
+test('RestoreMany gibt gemeinsame Klone bei einem späteren Fehler nur einmal frei', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const first = makeSnapshot(material);
+  const second = makeSnapshot(null);
+  first.geometry.dispose();
+  second.geometry.dispose();
+  first.geometry = geometry;
+  second.geometry = geometry;
+  second.material = null;
+  const originalGeometryDispose = THREE.BufferGeometry.prototype.dispose;
+  const originalMaterialDispose = THREE.Material.prototype.dispose;
+  let geometryDisposals = 0;
+  let materialDisposals = 0;
+  THREE.BufferGeometry.prototype.dispose = function () {
+    if (this !== geometry) geometryDisposals += 1;
+    return originalGeometryDispose.call(this);
+  };
+  THREE.Material.prototype.dispose = function () {
+    if (this !== material) materialDisposals += 1;
+    return originalMaterialDispose.call(this);
+  };
+  try {
+    assert.throws(() => objectRestore.restoreMany([first, second], THREE), /ungültiges Material/);
+    assert.equal(geometryDisposals, 1);
+    assert.equal(materialDisposals, 1);
+  } finally {
+    THREE.BufferGeometry.prototype.dispose = originalGeometryDispose;
+    THREE.Material.prototype.dispose = originalMaterialDispose;
+    geometry.dispose();
+    material.dispose();
+  }
+});
