@@ -77,6 +77,34 @@ test('multi-selection uniform scaling preserves center and scales offsets and ob
   assert.ok(api.getWorldSelectionCenter([a, b], THREE).distanceTo(pivot) < 1e-8);
 });
 
+test('multi-selection scaling normalizes nested parent-child selections', () => {
+  const parent = new THREE.Group();
+  parent.position.set(3, -2, 4);
+  parent.rotation.z = Math.PI / 5;
+  parent.scale.set(2, 3, 1.5);
+  const child = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 1), new THREE.MeshBasicMaterial());
+  const sibling = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(child, sibling);
+  child.position.set(1, 0, 0);
+  sibling.position.set(4, 2, 0);
+  parent.updateMatrixWorld(true);
+  const api = require('../src/object-transform.js');
+  const pivot = api.getWorldSelectionCenter([parent, child, sibling], THREE);
+  const beforeChild = child.getWorldPosition(new THREE.Vector3());
+  const beforeSibling = sibling.getWorldPosition(new THREE.Vector3());
+  const childScale = child.scale.clone();
+  api.scaleSelectionAroundWorldCenter([parent, child, sibling], 2, THREE);
+  const expectedParent = parent.getWorldPosition(new THREE.Vector3());
+  assert.ok(expectedParent.distanceTo(pivot.clone().add(
+    new THREE.Vector3(0, 0, 0).sub(pivot).multiplyScalar(2))) < 1e-8);
+  const expectedChild = pivot.clone().add(beforeChild.sub(pivot).multiplyScalar(2));
+  const expectedSibling = pivot.clone().add(beforeSibling.sub(pivot).multiplyScalar(2));
+  assert.ok(child.getWorldPosition(new THREE.Vector3()).distanceTo(expectedChild) < 1e-8);
+  assert.ok(sibling.getWorldPosition(new THREE.Vector3()).distanceTo(expectedSibling) < 1e-8);
+  assert.ok(child.scale.distanceTo(childScale) < 1e-8,
+    'Kindobjekt wurde trotz Auswahl des Elternobjekts doppelt skaliert');
+});
+
 test('multi-selection scaling rejects invalid factors without changing any member', () => {
   const { a, b } = makeScene();
   const api = require('../src/object-transform.js');
