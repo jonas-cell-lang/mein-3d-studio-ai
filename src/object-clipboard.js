@@ -12,7 +12,19 @@
 
   function dispose(items, snapshotApi) {
     if (!Array.isArray(items) || !items.length) return;
-    snapshotApi?.disposeSnapshot?.(items);
+    try { snapshotApi?.disposeSnapshot?.(items); } catch (_) {
+      // Aufräumen ist Best Effort: Fehler dürfen den aktiven Clipboard-Inhalt nicht beschädigen.
+    }
+  }
+
+  function replace(currentItems, nextItems, snapshotApi) {
+    if (!Array.isArray(nextItems)) {
+      throw new Error('Neuer Zwischenablageinhalt ist ungültig.');
+    }
+    // Erst wurde nextItems vollständig erfasst. Danach darf ein Fehler beim
+    // Freigeben des alten Inhalts den Wechsel nicht mehr verhindern.
+    dispose(currentItems, snapshotApi);
+    return nextItems;
   }
 
   function paste(items, THREE, restoreApi, offset = 0.3) {
@@ -45,5 +57,5 @@
     }
   }
 
-  return Object.freeze({ capture, dispose, paste });
+  return Object.freeze({ capture, dispose, replace, paste });
 });
