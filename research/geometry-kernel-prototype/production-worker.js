@@ -571,9 +571,23 @@ async function execute(method, args) {
       if (resultType !== "solid") {
         const solidCount = kernel.subShapeCount(resultShape, "solid");
         if (solidCount !== 1) {
+          // Boolean-Fehler genauer lokalisieren: Ein leeres Compound kann
+          // sowohl von einem ungültigen Extrusionsprisma als auch von einer
+          // fehlgeschlagenen Fuse/Cut-Operation stammen.
+          const prismType = kernel.getShapeType(prism);
+          const prismValid = kernel.isValid(prism);
+          const prismVolumeMM3 = kernel.getVolume(prism);
+          const sourceVolumeMM3 = kernel.getVolume(shape);
+          const resultVolumeMM3 = kernel.getVolume(resultShape);
           throw new Error(
             "OCCT-Push/Pull muss genau einen Solid ergeben (Ergebnis=" +
-            resultType + ", enthaltene Solids=" + solidCount + ")."
+            resultType + ", enthaltene Solids=" + solidCount +
+            ", Prisma=" + prismType + ", Prisma gültig=" + prismValid +
+            ", Prisma-Volumen=" + prismVolumeMM3 + " mm³" +
+            ", Ausgangsvolumen=" + sourceVolumeMM3 + " mm³" +
+            ", Ergebnisvolumen=" + resultVolumeMM3 + " mm³" +
+            ", Operation=" + (direction > 0 ? "Fuse" : "Cut") +
+            ", Fläche=" + faceIndex + ", Abstand=" + distanceMM + " mm)."
           );
         }
         const solids = kernel.getSubShapes(resultShape, "solid");
