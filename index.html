@@ -700,7 +700,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   const CSG_EPSILON = window.SILMOTolerances.CSG_GEOMETRY_WORLD_UNITS;
 
   function getOcctSourceDescriptor(obj) {
-    if (['box', 'sphere', 'cylinder', 'cone', 'torus', 'boolean', 'step', 'fillet', 'chamfer', 'draft'].includes(obj.userData.occtSource?.kind)) {
+    if (['box', 'sphere', 'cylinder', 'cone', 'torus', 'boolean', 'step', 'fillet', 'chamfer', 'draft', 'pushPull'].includes(obj.userData.occtSource?.kind)) {
       return JSON.parse(JSON.stringify(obj.userData.occtSource));
     }
     if (obj.userData.sketch?.outlinePoints) {
@@ -989,6 +989,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (toggle) { toggle.disabled = true; toggle.textContent = '⌖ 3D-Flächenauswahl einschalten'; }
     if ($('occtFaceList')) { $('occtFaceList').replaceChildren(); $('occtFaceList').disabled = true; }
     if ($('applyOcctDraft')) $('applyOcctDraft').disabled = true;
+    if ($('applyOcctPushPull')) $('applyOcctPushPull').disabled = true;
   }
   function updateOcctFaceHighlight() {
     const overlay = window.__silmoOcctFaceOverlay;
@@ -1005,6 +1006,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       : overlay.faces.length + ' native B-Rep-Flächen geladen. Wähle eine Fläche, um sie im 3D-Modell hervorzuheben.';
     if ($('applyOcctDraft')) {
       $('applyOcctDraft').disabled = !face || !['plane', 'cylinder', 'cone'].includes(face.geometryType);
+    }
+    if ($('applyOcctPushPull')) {
+      $('applyOcctPushPull').disabled = !face || face.geometryType !== 'plane' ||
+        !window.__silmoOcctObjectHandles?.get(overlay.sourceMesh);
     }
   }
   function buildOcctFaceOverlay(sourceMesh, faceMeshes, faceInfo) {
@@ -1069,6 +1074,100 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     status.textContent = occtFacePickMode
       ? 'Klicke direkt auf eine Fläche des 3D-Körpers. Die getroffene native Fläche wird orange markiert.'
       : '3D-Flächenauswahl ausgeschaltet.';
+  }
+
+  async function applySelectedOcctPushPull() {
+    const button = $('applyOcctPushPull');
+    if (button.disabled) return;
+    const sourceMesh = selected;
+    const overlay = window.__silmoOcctFaceOverlay;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    const faceIndex = overlay?.sourceMesh === sourceMesh ? overlay.selectedIndex : null;
+    const distanceMM = Number($('occtPushPullDistance').value);
+    if (!sourceMesh || !Number.isInteger(shapeId) || shapeId <= 0 || !Number.isInteger(faceIndex) || faceIndex < 0) {
+      status.textContent = 'Bitte zuerst einen nativen OCCT-Körper und eine seiner Flächen auswählen.';
+      return;
+    }
+    if (overlay.faces[faceIndex]?.geometryType !== 'plane') {
+      status.textContent = 'Push/Pull unterstützt derzeit nur ebene Flächen.';
+      return;
+    }
+    if (!Number.isFinite(distanceMM) || Math.abs(distanceMM) < 0.01 || Math.abs(distanceMM) > 2000) {
+      status.textContent = 'Der Push/Pull-Abstand muss mindestens 0,01 mm und höchstens 2000 mm betragen. Negative Werte drücken nach innen.';
+      return;
+    }
+    const baseSource = getOcctSourceDescriptor(sourceMesh);
+    if (!baseSource) {
+      status.textContent = 'Für Undo/Redo benötigt dieser Körper eine gespeicherte OCCT-Konstruktionsquelle. Dieser Körper kann noch nicht parametrisch verändert werden.';
+      return;
+    }
+    button.disabled = true;
+    let result = null;
+    let geometry = null;
+    try {
+      status.textContent = 'OCCT berechnet Push/Pull als echte B-Rep-Flächenoperation …';
+      result = await window.__silmoOcctClient.pushPullFace(shapeId, faceIndex, distanceMM);
+      if (!objects.includes(sourceMesh) || selected !== sourceMesh ||
+          window.__silmoOcctObjectHandles?.get(sourceMesh) !== shapeId ||
+          window.__silmoOcctFaceOverlay?.sourceMesh !== sourceMesh ||
+          window.__silmoOcctFaceOverlay?.selectedIndex !== faceIndex) {
+        throw new Error('Körper oder Flächenauswahl haben sich während der Berechnung geändert. Ergebnis wurde nicht eingesetzt.');
+      }
+      const mmToWorld = window.SILMOUnits.mmToWorldUnits(1);
+      const positions = new Float32Array(result.mesh.positions.length);
+      for (let i = 0; i < positions.length; i++) positions[i] = result.mesh.positions[i] * mmToWorld;
+      geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(result.mesh.indices), 1));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      const size = new THREE.Vector3();
+      geometry.boundingBox.getSize(size);
+      if (![size.x, size.y, size.z].every(value => Number.isFinite(value) && value > 0)) {
+        throw new Error('Das Push/Pull-Ergebnis besitzt ungültige Abmessungen.');
+      }
+      const mesh = new THREE.Mesh(geometry, sourceMesh.material.clone());
+      geometry = null;
+      mesh.position.copy(sourceMesh.position);
+      mesh.rotation.copy(sourceMesh.rotation);
+      mesh.scale.copy(sourceMesh.scale);
+      mesh.userData.baseDimensions = { x: size.x, y: size.y, z: size.z };
+      mesh.userData.percent = { ...(sourceMesh.userData.percent || { x: 100, y: 100, z: 100 }) };
+      mesh.userData.label = (sourceMesh.userData.label || 'OCCT-Körper') + ' · Push/Pull';
+      mesh.userData.geometryKernel = 'occt-wasm';
+      mesh.userData.occtVolumeMM3 = result.volumeMM3;
+      mesh.userData.occtSource = {
+        kind: 'pushPull', base: JSON.parse(JSON.stringify(baseSource)), faceIndex, distanceMM
+      };
+      recordHistory();
+      const oldIndex = objects.indexOf(sourceMesh);
+      clearOcctFaceOverlay();
+      clearOcctEdgeOverlay();
+      scene.remove(sourceMesh);
+      if (oldIndex >= 0) objects.splice(oldIndex, 1, mesh); else objects.push(mesh);
+      scene.add(mesh);
+      window.__silmoOcctObjectHandles ||= new WeakMap();
+      window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
+      window.SILMOResourceLifecycle.disposeIfUnused(sourceMesh, objects);
+      selectObject(mesh);
+      await window.__silmoOcctClient.releaseShape(shapeId).catch(() => {});
+      $('occtTopologySummary').textContent = 'Push/Pull erfolgreich: ' + distanceMM.toFixed(2) +
+        ' mm · neues Volumen ' + result.volumeMM3.toFixed(2) + ' mm³.';
+      status.textContent = 'Push/Pull erfolgreich. Die Fläche wurde als echter OCCT-B-Rep-Körper verändert; Undo/Redo und Projektspeicherung verwenden die Konstruktionsquelle.';
+      window.__silmoOcctLastPushPull = {
+        shapeId: result.shapeId, faceIndex, distanceMM, volumeMM3: result.volumeMM3, normal: result.normal
+      };
+      result = null;
+    } catch (error) {
+      if (result?.shapeId && window.__silmoOcctClient) {
+        await window.__silmoOcctClient.releaseShape(result.shapeId).catch(() => {});
+      }
+      status.textContent = 'Push/Pull fehlgeschlagen: ' + (error.message || 'Unbekannter OCCT-Fehler');
+    } finally {
+      if (geometry) geometry.dispose();
+      button.disabled = false;
+    }
   }
 
   async function applySelectedOcctDraft() {
@@ -2027,6 +2126,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       ownedHandles.push(result.shapeId);
       return result;
     }
+    if (source.kind === 'pushPull' && source.base &&
+        Number.isInteger(source.faceIndex) && source.faceIndex >= 0 &&
+        Number.isFinite(source.distanceMM) && Math.abs(source.distanceMM) >= 0.01) {
+      const base = await createOcctShapeFromSource(source.base, ownedHandles);
+      const result = await window.__silmoOcctClient.pushPullFace(
+        base.shapeId, source.faceIndex, source.distanceMM
+      );
+      ownedHandles.push(result.shapeId);
+      return result;
+    }
     throw new Error('Gespeicherte OCCT-Konstruktionsquelle kann nicht rekonstruiert werden.');
   }
 
@@ -2037,7 +2146,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       return;
     }
     const source = mesh.userData.occtSource;
-    if (source?.kind === 'boolean' || source?.kind === 'fillet' || source?.kind === 'chamfer' || source?.kind === 'draft') {
+    if (source?.kind === 'boolean' || source?.kind === 'fillet' || source?.kind === 'chamfer' || source?.kind === 'draft' || source?.kind === 'pushPull') {
       const createdHandles = [];
       let rebuiltResult = null;
       try {
@@ -2240,7 +2349,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       window.__silmoOcctLastRestored = null;
       window.__silmoOcctRestorePromise = Promise.all(restoredObjects.map(obj => {
         if (obj.userData.sketch?.outlinePoints ||
-            ['box', 'sphere', 'cylinder', 'cone', 'torus', 'step', 'boolean', 'fillet', 'chamfer', 'draft'].includes(obj.userData.occtSource?.kind)) {
+            ['box', 'sphere', 'cylinder', 'cone', 'torus', 'step', 'boolean', 'fillet', 'chamfer', 'draft', 'pushPull'].includes(obj.userData.occtSource?.kind)) {
           return rebuildOcctObjectHandle(obj);
         }
         return null;
@@ -3300,6 +3409,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <button class="wide" id="toggleOcctFacePick" type="button" disabled>⌖ 3D-Flächenauswahl einschalten</button>
     <div class="field"><label for="occtFaceList">Native Flächen</label><select id="occtFaceList" size="5" disabled style="width:100%;min-height:96px;padding:7px;background:#0b1422;color:#edf4ff;border:1px solid #2b405a;border-radius:8px"></select></div>
     <p class="note" id="occtFaceSummary">Lade zuerst die Topologie eines OCCT-Körpers.</p>
+    <div class="panel-rule"></div>
+    <h2>Push/Pull – Fläche herausziehen oder hineindrücken</h2>
+    <p class="note">Wähle eine ebene native Fläche aus. Positive Werte ziehen Material nach aussen, negative Werte drücken die Fläche nach innen. Die Änderung wird als echter OCCT-B-Rep berechnet.</p>
+    <div class="field"><label for="occtPushPullDistance">Abstand (mm, + nach aussen / − nach innen)</label><input id="occtPushPullDistance" type="number" min="-2000" max="2000" step="0.1" value="5"></div>
+    <button class="wide primary" id="applyOcctPushPull" type="button" disabled>↕ Push/Pull anwenden</button>
     <div class="field"><label for="occtDraftAngle">Neigungswinkel (Grad)</label><input id="occtDraftAngle" type="number" min="-20" max="20" step="0.5" value="5"></div>
     <p class="note">Alle Vektoren beziehen sich auf die lokalen Modellkoordinaten in mm. Zugrichtung bestimmt die Neigungsrichtung. Die Neutralebene wird durch ihren Ursprung und ihre Normale festgelegt.</p>
     <div class="field"><label>Zugrichtung (X / Y / Z)</label><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px"><input id="occtDraftDirectionX" aria-label="Zugrichtung X" type="number" step="0.1" value="0"><input id="occtDraftDirectionY" aria-label="Zugrichtung Y" type="number" step="0.1" value="0"><input id="occtDraftDirectionZ" aria-label="Zugrichtung Z" type="number" step="0.1" value="1"></div></div>
@@ -3324,6 +3438,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('occtFaceList').onchange = selectOcctFaceFromList;
   $('toggleOcctFacePick').onclick = toggleOcctFacePickMode;
   $('applyOcctDraft').onclick = applySelectedOcctDraft;
+  $('applyOcctPushPull').onclick = applySelectedOcctPushPull;
   $('toggleOcctEdgePick').onclick = toggleOcctEdgePickMode;
   $('occtEdgeList').onchange = syncOcctEdgeSelectionFromList;
   $('applyOcctFillet').onclick = applySelectedOcctFillet;
