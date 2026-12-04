@@ -1117,6 +1117,25 @@ try {
   if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
     await page.locator('#expandToggle').click();
   }
+  const objectListDiagnostic = await page.evaluate(() => {
+    const list = document.querySelector('#objects');
+    const panel = document.querySelector('.left-panel');
+    const describe = element => {
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return { id: element.id, className: element.className, hidden: element.hidden,
+        display: style.display, visibility: style.visibility, opacity: style.opacity,
+        width: rect.width, height: rect.height, childCount: element.children.length };
+    };
+    return { bodyClass: document.body.className, list: describe(list),
+      panel: describe(panel), rows: [...document.querySelectorAll('#objects .object-select')].map(describe),
+      activeTabs: [...document.querySelectorAll('.tool-tab[aria-selected="true"]')].map(tab => tab.dataset.tab),
+      objectSnapshotCount: window.__silmoModelingTestSnapshot?.().objects.length };
+  });
+  console.log('SILMO-GROUP-OBJECT-LIST-DIAGNOSTIC', JSON.stringify({
+    objectCountBeforeGroupTest, objectListDiagnostic
+  }));
   const objectRows = page.locator('#objects .object-select:visible');
   assert.equal(await objectRows.count(), objectCountBeforeGroupTest + 1,
     'Der zweite Testkörper wurde nicht genau einmal angelegt');
