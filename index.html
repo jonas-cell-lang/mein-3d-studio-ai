@@ -1064,37 +1064,56 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     };
     window.__silmoOcctPushPullDragTestPoints = () => {
       const overlay = window.__silmoOcctFaceOverlay;
-      if (!overlay || !Number.isInteger(overlay.selectedIndex)) return null;
-      const faceMesh = overlay.group.children.find(mesh => mesh.userData.occtFaceIndex === overlay.selectedIndex);
-      if (!faceMesh) return null;
-      faceMesh.geometry.computeBoundingBox();
-      const localPoint = faceMesh.geometry.boundingBox.getCenter(new THREE.Vector3());
-      const normals = faceMesh.geometry.getAttribute('normal');
-      if (!normals || normals.count < 1) return null;
-      const localNormal = new THREE.Vector3().fromBufferAttribute(normals, 0).normalize();
+      if (!overlay) return null;
       const source = overlay.sourceMesh;
       source.updateMatrixWorld(true);
-      const worldPoint = source.localToWorld(localPoint.clone());
-      const worldNormal = localNormal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(source.matrixWorld)).normalize();
+      source.geometry.computeBoundingBox();
+      const bodyCenter = source.geometry.boundingBox.getCenter(new THREE.Vector3());
+      const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
+      const rect = canvas.getBoundingClientRect();
       const project = value => {
         const point = value.project(camera);
-        const rect = canvas.getBoundingClientRect();
         return { x: rect.left + (point.x + 1) * rect.width / 2,
           y: rect.top + (1 - point.y) * rect.height / 2, z: point.z };
       };
-      const start = project(worldPoint.clone());
-      let end = project(worldPoint.clone().addScaledVector(worldNormal, window.SILMOUnits.mmToWorldUnits(5)));
-      const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
-      const normalViewDot = worldNormal.dot(cameraDirection);
-      if (Math.abs(normalViewDot) > 0.85) {
-        const cameraDistance = camera.position.distanceTo(worldPoint);
-        const worldUnitsPerPixel = 2 * cameraDistance *
-          Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) /
-          Math.max(1, canvas.clientHeight);
-        const screenDelta = window.SILMOUnits.mmToWorldUnits(5) / worldUnitsPerPixel;
-        end = { ...start, y: start.y + screenDelta * Math.sign(normalViewDot) };
-      }
-      return { start, end, faceIndex: overlay.selectedIndex };
+      // Nicht blind die zuvor gewählte Fläche verwenden: Der Test muss eine
+      // tatsächlich sichtbare, zur Kamera gerichtete Fläche treffen.
+      const candidates = overlay.group.children.map(faceMesh => {
+        faceMesh.geometry.computeBoundingBox();
+        const localPoint = faceMesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+        const normals = faceMesh.geometry.getAttribute('normal');
+        if (!normals || normals.count < 1) return null;
+        const localNormal = new THREE.Vector3().fromBufferAttribute(normals, 0).normalize();
+        if (localNormal.dot(localPoint.clone().sub(bodyCenter)) < 0) localNormal.negate();
+        const worldPoint = source.localToWorld(localPoint.clone());
+        const worldNormal = localNormal.clone().applyMatrix3(
+          new THREE.Matrix3().getNormalMatrix(source.matrixWorld)
+        ).normalize();
+        const normalViewDot = worldNormal.dot(cameraDirection);
+        const screen = project(worldPoint.clone());
+        if (screen.z < -1 || screen.z > 1 || screen.x < rect.left || screen.x > rect.right ||
+            screen.y < rect.top || screen.y > rect.bottom || normalViewDot >= -0.05) return null;
+        const ndc = new THREE.Vector2(
+          ((screen.x - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+          -(((screen.y - rect.top) / Math.max(1, rect.height)) * 2 - 1)
+        );
+        raycaster.setFromCamera(ndc, camera);
+        const firstHit = raycaster.intersectObjects(overlay.group.children, false)[0];
+        if (firstHit?.object !== faceMesh) return null;
+        return { faceMesh, worldPoint, worldNormal, normalViewDot, screen };
+      }).filter(Boolean).sort((a, b) => a.normalViewDot - b.normalViewDot);
+      const candidate = candidates[0];
+      if (!candidate) return null;
+      overlay.selectedIndex = candidate.faceMesh.userData.occtFaceIndex;
+      updateOcctFaceHighlight();
+      const cameraDistance = camera.position.distanceTo(candidate.worldPoint);
+      const worldUnitsPerPixel = 2 * cameraDistance *
+        Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) /
+        Math.max(1, canvas.clientHeight);
+      const screenDelta = window.SILMOUnits.mmToWorldUnits(5) / worldUnitsPerPixel;
+      const end = { ...candidate.screen, y: candidate.screen.y + screenDelta * Math.sign(candidate.normalViewDot) };
+      return { start: candidate.screen, end, faceIndex: overlay.selectedIndex,
+        normalViewDot: candidate.normalViewDot, visibleCandidateCount: candidates.length };
     };
   }
   function selectOcctFaceFromList() {
