@@ -562,9 +562,37 @@ async function execute(method, args) {
       // Positive Werte verlängern den Körper nach aussen; negative Werte
       // entfernen Material nach innen. Beide Ergebnisse bleiben echte B-Reps.
       resultShape = direction > 0 ? kernel.fuse(shape, prism) : kernel.cut(shape, prism);
+
+      // OCCT Boolean APIs may wrap a single resulting solid in a Compound.
+      // Normalize that one-solid container to its actual Solid so later
+      // face/edge selection and subsequent Push/Pull operations see a B-Rep
+      // Solid, while refusing genuinely multi-solid results.
+      let resultType = kernel.getShapeType(resultShape);
+      if (resultType !== "solid") {
+        const solidCount = kernel.subShapeCount(resultShape, "solid");
+        if (solidCount !== 1) {
+          throw new Error(
+            "OCCT-Push/Pull muss genau einen Solid ergeben (Ergebnis=" +
+            resultType + ", enthaltene Solids=" + solidCount + ")."
+          );
+        }
+        const solids = kernel.getSubShapes(resultShape, "solid");
+        if (!Array.isArray(solids) || solids.length !== 1) {
+          if (Array.isArray(solids)) {
+            for (const solid of solids) {
+              try { kernel.release(solid); } catch { /* best effort cleanup */ }
+            }
+          }
+          throw new Error("OCCT konnte den einzelnen Solid aus dem Boolean-Compound nicht sicher extrahieren.");
+        }
+        const compoundShape = resultShape;
+        resultShape = solids[0];
+        try { kernel.release(compoundShape); } catch { /* extracted solid remains independently owned */ }
+        resultType = kernel.getShapeType(resultShape);
+      }
+
       const volumeMM3 = kernel.getVolume(resultShape);
       const mesh = serializeMesh(kernel.tessellate(resultShape));
-      const resultType = kernel.getShapeType(resultShape);
       const resultValid = kernel.isValid(resultShape);
       if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0 ||
           resultType !== "solid" || !resultValid) {
