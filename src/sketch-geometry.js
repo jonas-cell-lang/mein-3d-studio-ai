@@ -256,6 +256,7 @@
       }
     }
     const curve = new CircularArcCurve3();
+    curve.arcLengthDivisions = 2048;
     curve.arcData = { center: [centerX, centerY, z], radius, startAngle, deltaAngle };
     return curve;
   }
