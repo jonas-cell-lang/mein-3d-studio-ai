@@ -1082,9 +1082,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         return { x: rect.left + (point.x + 1) * rect.width / 2,
           y: rect.top + (1 - point.y) * rect.height / 2, z: point.z };
       };
-      return { start: project(worldPoint.clone()),
-        end: project(worldPoint.clone().addScaledVector(worldNormal, window.SILMOUnits.mmToWorldUnits(5))),
-        faceIndex: overlay.selectedIndex };
+      const start = project(worldPoint.clone());
+      let end = project(worldPoint.clone().addScaledVector(worldNormal, window.SILMOUnits.mmToWorldUnits(5)));
+      const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
+      const normalViewDot = worldNormal.dot(cameraDirection);
+      if (Math.abs(normalViewDot) > 0.85) {
+        const cameraDistance = camera.position.distanceTo(worldPoint);
+        const worldUnitsPerPixel = 2 * cameraDistance *
+          Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) /
+          Math.max(1, canvas.clientHeight);
+        const screenDelta = window.SILMOUnits.mmToWorldUnits(5) / worldUnitsPerPixel;
+        end = { ...start, y: start.y + screenDelta * Math.sign(normalViewDot) };
+      }
+      return { start, end, faceIndex: overlay.selectedIndex };
     };
   }
   function selectOcctFaceFromList() {
@@ -6559,9 +6569,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             ).normalize();
             const localStart = selected.worldToLocal(hit.point.clone());
             const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(worldNormal, hit.point);
+            const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
+            const normalViewDot = worldNormal.dot(cameraDirection);
+            const cameraDistance = camera.position.distanceTo(hit.point);
+            const worldUnitsPerPixel = 2 * cameraDistance *
+              Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) /
+              Math.max(1, canvas.clientHeight);
             occtPushPullDrag = {
               pointerId: e.pointerId, sourceMesh: selected, shapeId, faceIndex,
               localNormal, worldNormal, localStart, dragPlane, previewMesh: hit.object,
+              startClientX: e.clientX, startClientY: e.clientY,
+              normalViewDot, worldUnitsPerPixel,
               distanceMM: 0, moved: false
             };
             dragging = true;
@@ -6760,7 +6778,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const worldPoint = new THREE.Vector3();
       if (raycaster.ray.intersectPlane(drag.dragPlane, worldPoint)) {
         const localPoint = drag.sourceMesh.worldToLocal(worldPoint.clone());
-        const localDistance = localPoint.sub(drag.localStart).dot(drag.localNormal);
+        let localDistance = localPoint.sub(drag.localStart).dot(drag.localNormal);
+        // Bei einer nahezu kamerazugewandten Fläche liegt die Zieh-Ebene
+        // fast parallel zum Mausstrahl: Der Ebenenschnitt bewegt sich dann
+        // nicht messbar entlang der Flächennormalen. In diesem Sonderfall
+        // wird die vertikale Bildschirmbewegung perspektivisch in Tiefe
+        // umgerechnet und anhand der Blickrichtung korrekt vorzeichenbehaftet.
+        if (Math.abs(drag.normalViewDot) > 0.85 &&
+            Number.isFinite(drag.worldUnitsPerPixel) && drag.worldUnitsPerPixel > 0) {
+          const screenDeltaY = e.clientY - drag.startClientY;
+          localDistance = screenDeltaY * drag.worldUnitsPerPixel * Math.sign(drag.normalViewDot);
+        }
         const distanceMM = worldUnitsToMm(localDistance);
         if (Number.isFinite(distanceMM) && Math.abs(distanceMM) <= 2000) {
           drag.distanceMM = Math.abs(distanceMM) < 0.01 ? 0 : distanceMM;
