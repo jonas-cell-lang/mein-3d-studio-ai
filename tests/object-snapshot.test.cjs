@@ -78,3 +78,45 @@ test('fehlgeschlagene Benutzerdaten-Kopie gibt den aktuellen Snapshot frei', () 
     mesh.geometry.dispose(); mesh.material.dispose();
   }
 });
+
+
+test('Fehler bei einem späteren Objekt gibt auch frühere Snapshots frei', () => {
+  const first = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  const second = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+  second.userData.circular = second.userData;
+  const originalDispose = THREE.BufferGeometry.prototype.dispose;
+  const disposed = [];
+  THREE.BufferGeometry.prototype.dispose = function () {
+    if (this !== first.geometry && this !== second.geometry) disposed.push(this);
+    return originalDispose.call(this);
+  };
+  try {
+    assert.throws(() => snapshots.capture([first, second]), /circular|cyclic/i);
+    assert.equal(disposed.length, 2, 'Der Snapshot des ersten und des zweiten Objekts müssen freigegeben sein');
+    assert.equal(new Set(disposed).size, 2, 'Jede geklonte Geometrie wird genau einmal freigegeben');
+  } finally {
+    THREE.BufferGeometry.prototype.dispose = originalDispose;
+    first.geometry.dispose(); first.material.dispose();
+    second.geometry.dispose(); second.material.dispose();
+  }
+});
+
+test('ein Fehler beim Freigeben eines Materials verhindert keine weiteren Freigaben', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const first = new THREE.MeshStandardMaterial();
+  const second = new THREE.MeshStandardMaterial();
+  const originalDispose = THREE.Material.prototype.dispose;
+  let secondDisposed = 0;
+  THREE.Material.prototype.dispose = function () {
+    if (this === first) throw new Error('simulierter Dispose-Fehler');
+    if (this === second) secondDisposed += 1;
+    return originalDispose.call(this);
+  };
+  try {
+    assert.doesNotThrow(() => snapshots.disposeSnapshot([{ geometry, material: [first, second] }]));
+    assert.equal(secondDisposed, 1);
+  } finally {
+    THREE.Material.prototype.dispose = originalDispose;
+    geometry.dispose(); first.dispose(); second.dispose();
+  }
+});
