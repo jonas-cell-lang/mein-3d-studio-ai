@@ -148,12 +148,26 @@
             loop.every(point => Array.isArray(point) && point.length === 2 &&
               point.every(value => Number.isFinite(value) && Math.abs(value) <= 200000)));
         const totalPoints = validLoops ? loops.reduce((sum, loop) => sum + loop.length, 0) : 0;
-        const validPlaneFrame = planeFrame === null || (
-          planeFrame && ["u", "v", "normal"].every(key =>
+        const validPlaneFrame = planeFrame === null || (() => {
+          if (!planeFrame || !["u", "v", "normal"].every(key =>
             Array.isArray(planeFrame[key]) && planeFrame[key].length === 3 &&
-            planeFrame[key].every(Number.isFinite) &&
-            Math.hypot(...planeFrame[key]) > 1e-9)
-        );
+            planeFrame[key].every(Number.isFinite))) return false;
+          const [u, v, normal] = [planeFrame.u, planeFrame.v, planeFrame.normal];
+          const length = vector => Math.hypot(...vector);
+          const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+          const cross = (a, b) => [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]
+          ];
+          const tolerance = 1e-5;
+          const lengths = [length(u), length(v), length(normal)];
+          return lengths.every(value => Math.abs(value - 1) <= tolerance) &&
+            Math.abs(dot(u, v)) <= tolerance &&
+            Math.abs(dot(u, normal)) <= tolerance &&
+            Math.abs(dot(v, normal)) <= tolerance &&
+            dot(cross(u, v), normal) >= 1 - tolerance;
+        })();
         if (!validLoops || totalPoints > 100000 ||
             !Number.isFinite(heightMM) || heightMM < 0.01 || heightMM > 2000 ||
             !validPlaneFrame) {
