@@ -84,11 +84,15 @@ try {
     object.updateMatrixWorld(true);
     api.preserveWorldMinimumAfterTransform(object, 'z', bedBottom, THREE);
     const after = new THREE.Box3().setFromObject(object);
-    return { available: true, bedBottom, afterBottom: after.min.z };
+    const requestedPosition = new THREE.Vector3(-6, 9, 0);
+    api.setObjectWorldPosition(object, requestedPosition, THREE);
+    const actualPosition = object.getWorldPosition(new THREE.Vector3());
+    return { available: true, bedBottom, afterBottom: after.min.z,
+      positionError: actualPosition.distanceTo(requestedPosition) };
   });
   assert.equal(sharedTransformRuntime.available, true, 'Gemeinsame Welt-Transformationsfunktionen fehlen');
   assert.ok(Math.abs(sharedTransformRuntime.bedBottom) < 1e-8 &&
-    Math.abs(sharedTransformRuntime.afterBottom) < 1e-8,
+    Math.abs(sharedTransformRuntime.afterBottom) < 1e-8 && sharedTransformRuntime.positionError < 1e-8,
     'Druckbettkontakt geht bei Parent-Transformation oder Skalierung verloren: ' + JSON.stringify(sharedTransformRuntime));
 
   const parentTransformRuntime = await page.evaluate(() => {
