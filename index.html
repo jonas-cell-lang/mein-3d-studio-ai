@@ -651,6 +651,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   window.__silmoTutorialAllPositions = () => objects.map(obj => ({ uuid: obj.uuid, x: obj.position.x, y: obj.position.y, z: obj.position.z }));
   // Test snapshot includes scale signs so mirror operations can be verified, not just their status text.
   window.__silmoTutorialAllTransforms = () => objects.map(obj => ({ uuid: obj.uuid, x: obj.position.x, y: obj.position.y, z: obj.position.z, sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z, qx: obj.quaternion.x, qy: obj.quaternion.y, qz: obj.quaternion.z, qw: obj.quaternion.w }));
+  window.__silmoTutorialAllWorldPositions = () => objects.map(obj => { obj.updateMatrixWorld(true); const p = obj.getWorldPosition(new THREE.Vector3()); return { uuid: obj.uuid, x: p.x, y: p.y, z: p.z }; });
   let uniform = true;
   const mmToWorldUnits = window.SILMOUnits.mmToWorldUnits;
   const worldUnitsToMm = window.SILMOUnits.worldUnitsToMm;
