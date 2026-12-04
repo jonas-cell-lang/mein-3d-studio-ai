@@ -42,6 +42,11 @@ try {
   assert.ok(Math.abs(result.thinWallStress.volume - result.thinWallStress.expectedVolume) < 1e-6,
     "thin-wall result has incorrect analytic volume");
   assert.ok(result.thinWallStress.triangleCount > 0, "thin-wall result did not tessellate");
+  assert.equal(result.pushPullStress?.status, "passed", "worker did not verify Push/Pull operations");
+  assert.equal(result.pushPullStress?.solidCount, 1, "Push/Pull did not retain one solid in each direction");
+  assert.ok(result.pushPullStress.faceAreaMM2 > 0, "Push/Pull test did not find a planar face");
+  assert.ok(result.pushPullStress.outwardVolumeMM3 > 6000 && result.pushPullStress.inwardVolumeMM3 < 6000,
+    "Push/Pull did not distinguish outward addition from inward removal");
   assert.equal(result.releaseAndReuse?.status, "passed", "kernel could not be reused after releaseAll");
   assert.ok(Math.abs(result.releaseAndReuse.boxVolume - 8) < 1e-7,
     "kernel reuse returned incorrect geometry");
