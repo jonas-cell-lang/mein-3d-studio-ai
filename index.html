@@ -3050,6 +3050,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   };
 
   function showProperties() {
+    // Bei aktiver Objektbearbeitung muss der Eigenschaftenbereich sichtbar sein.
+    // Die maximierte 3D-Ansicht behält dagegen absichtlich ihre ausgeblendeten Seitenleisten.
+    const propertiesPanel = document.querySelector('.right-panel');
+    if (propertiesPanel && !document.body.classList.contains('viewport-expanded')) {
+      propertiesPanel.hidden = false;
+      propertiesPanel.style.display = 'block';
+      propertiesPanel.style.visibility = 'visible';
+    }
     $('positionFields').replaceChildren();
     // Gruppenfelder sind optionale Erweiterungen der Eigenschaftenanzeige.
     // Fehlt ein solches Element (z. B. in einem reduzierten Einbettungs-/Testlayout),
