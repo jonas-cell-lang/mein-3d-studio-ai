@@ -6609,16 +6609,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const targets = selectedObjects.length ? selectedObjects.slice() : (selected ? [selected] : []);
     if (!targets.length) return false;
     const copies = window.SILMOObjectClone.cloneMany(targets, THREE, 0.3);
+    let insertionStarted = false;
     try {
       recordHistory();
-      copies.forEach(copy => { scene.add(copy); objects.push(copy); });
+      insertionStarted = true;
+      window.SILMOObjectInsertion.insertMany(
+        copies, scene, objects, window.SILMOObjectSnapshot
+      );
     } catch (error) {
-      copies.forEach(copy => {
-        scene.remove(copy);
-        const index = objects.indexOf(copy);
-        if (index >= 0) objects.splice(index, 1);
-      });
-      window.SILMOObjectSnapshot.disposeSnapshot(copies);
+      if (!insertionStarted) {
+        // Bei einem History-Fehler existieren die Klone noch ausserhalb der Szene.
+        window.SILMOObjectSnapshot.disposeSnapshot(copies);
+      }
+      // Nach Beginn der Einfügung besitzt insertMany den vollständigen Rollback.
       throw error;
     }
     selectedObjects = copies;
