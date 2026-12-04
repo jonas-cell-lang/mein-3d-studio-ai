@@ -41,6 +41,25 @@ try {
   assert.deepEqual(layoutRuntime.align, [0, -11, -18], 'Browser-Ausrichtung berechnet falsche Mittelpunkt-Verschiebungen');
   assert.deepEqual(layoutRuntime.distribute, [0, -2, 0], 'Browser-Verteilung berechnet keine gleichmässigen Lücken');
   assert.deepEqual(layoutRuntime.fixedGap, [0, -5, -6], 'Browser-Abstandswerkzeug berechnet falsche Abstände');
+  const parentTransformRuntime = await page.evaluate(() => {
+    const parent = new THREE.Group();
+    parent.rotation.z = Math.PI / 2;
+    parent.scale.set(2, 3, 1);
+    const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    parent.add(object);
+    object.position.set(1, 2, 0);
+    parent.updateMatrixWorld(true);
+    const before = object.getWorldPosition(new THREE.Vector3());
+    window.SILMOObjectLayout.applyWorldDelta(object, 'x', 2, THREE);
+    const after = object.getWorldPosition(new THREE.Vector3());
+    return { dx: after.x - before.x, dy: after.y - before.y, dz: after.z - before.z };
+  });
+  assert.ok(Math.abs(parentTransformRuntime.dx - 2) < 1e-8 &&
+    Math.abs(parentTransformRuntime.dy) < 1e-8 &&
+    Math.abs(parentTransformRuntime.dz) < 1e-8,
+    'Weltachsen-Verschiebung wird in einer gedrehten/skalierten Gruppe falsch umgesetzt: ' +
+      JSON.stringify(parentTransformRuntime));
+
   // Shift-Achsenfang: Browser-Laufzeit muss die aktive Skizzenebene korrekt beschränken.
   const axisLockRuntime = await page.evaluate(() => {
     const constrain = window.SILMOInference?.constrainPointToPlaneAxis;
