@@ -6320,8 +6320,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         rotationLastVector.copy(rotationCurrentVector);
         // Die gemeinsame Transformations-Engine arbeitet mit Weltmatrizen und
         // berücksichtigt dadurch Parent-Position, -Drehung und -Skalierung.
-        window.SILMOObjectTransform.rotateAroundWorldCenter(dragTargets, activeRotationAxis, stepAngle, THREE);
-        dragTargets.forEach(notifyPositionChanged);
+        try {
+          window.SILMOObjectTransform.rotateAroundWorldCenter(dragTargets, activeRotationAxis, stepAngle, THREE);
+          dragTargets.forEach(notifyPositionChanged);
+        } catch (error) {
+          // Keine Teilrotation zulassen, wenn die Parent-Transformation eine
+          // nicht darstellbare Scherung erzwingen würde.
+          status.textContent = error?.message || 'Drehung konnte nicht verlustfrei ausgeführt werden.';
+          activeRotationAxis = null;
+          canvas.style.cursor = 'default';
+          return;
+        }
         showProperties();
         updateMoveGizmo();
         updateRotationAngleLabel();
