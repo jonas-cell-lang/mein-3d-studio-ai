@@ -336,7 +336,73 @@
     return result;
   }
 
-  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis, inferPointToPlaneAxis, inferPointToSegmentDirection });
+
+  // Orthonormaler lokaler Rahmen für Skizzen auf beliebig ausgerichteten Flächen.
+  // Die Achsen sind rechtshändig: u × v = normal.
+  function createPlaneFrame(origin, normal, preferredU = null) {
+    const validVector = value => Array.isArray(value) && value.length >= 3 &&
+      value.slice(0, 3).every(Number.isFinite);
+    if (!validVector(origin) || !validVector(normal)) return null;
+    const nLength = Math.hypot(...normal.slice(0, 3));
+    if (nLength <= 1e-12) return null;
+    const n = normal.slice(0, 3).map(value => value / nLength);
+    let sourceU;
+    if (preferredU !== null) {
+      if (!validVector(preferredU)) return null;
+      sourceU = preferredU.slice(0, 3);
+    } else {
+      // Wähle die Weltachse mit der kleinsten Parallelkomponente zur Normalen.
+      const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      sourceU = axes.reduce((best, axis) =>
+        Math.abs(axis[0] * n[0] + axis[1] * n[1] + axis[2] * n[2]) <
+        Math.abs(best[0] * n[0] + best[1] * n[1] + best[2] * n[2]) ? axis : best);
+    }
+    const projection = sourceU[0] * n[0] + sourceU[1] * n[1] + sourceU[2] * n[2];
+    const u = sourceU.map((value, index) => value - n[index] * projection);
+    const uLength = Math.hypot(...u);
+    if (uLength <= 1e-12) return null;
+    for (let index = 0; index < 3; index++) u[index] /= uLength;
+    const v = [
+      n[1] * u[2] - n[2] * u[1],
+      n[2] * u[0] - n[0] * u[2],
+      n[0] * u[1] - n[1] * u[0]
+    ];
+    return { origin: origin.slice(0, 3), u, v, normal: n };
+  }
+
+  function isValidPlaneFrame(frame) {
+    if (!frame || !['origin', 'u', 'v', 'normal'].every(key =>
+      Array.isArray(frame[key]) && frame[key].length === 3 && frame[key].every(Number.isFinite))) return false;
+    const [u, v, n] = [frame.u, frame.v, frame.normal];
+    const length = vector => Math.hypot(...vector);
+    const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+    return [u, v, n].every(axis => Math.abs(length(axis) - 1) <= 1e-6) &&
+      Math.abs(dot(u, v)) <= 1e-6 && Math.abs(dot(u, n)) <= 1e-6 &&
+      Math.abs(dot(v, n)) <= 1e-6 &&
+      dot([
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0]
+      ], n) >= 1 - 1e-6;
+  }
+
+  function projectPointToPlane(point, frame) {
+    if (!Array.isArray(point) || point.length < 3 || !point.slice(0, 3).every(Number.isFinite) ||
+        !isValidPlaneFrame(frame)) return null;
+    const delta = point.slice(0, 3).map((value, index) => value - frame.origin[index]);
+    const dot = axis => delta.reduce((sum, value, index) => sum + value * axis[index], 0);
+    return { uv: [dot(frame.u), dot(frame.v)], distance: dot(frame.normal) };
+  }
+
+  function liftPlanePoint(uv, frame, normalDistance = 0) {
+    if (!Array.isArray(uv) || uv.length < 2 || !uv.slice(0, 2).every(Number.isFinite) ||
+        !Number.isFinite(normalDistance) || !isValidPlaneFrame(frame)) return null;
+    return frame.origin.map((value, index) =>
+      value + frame.u[index] * uv[0] + frame.v[index] * uv[1] +
+      frame.normal[index] * normalDistance);
+  }
+
+  const api = Object.freeze({ findNearestPoint, chooseBestSnapCandidate, findNearestPointOnSegments, findSegmentIntersections, findFeatureEdgeMidpoints, constrainPointToPlaneAxis, inferPointToPlaneAxis, inferPointToSegmentDirection, createPlaneFrame, projectPointToPlane, liftPlanePoint });
   if (typeof window !== 'undefined') window.SILMOInference = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
