@@ -6318,11 +6318,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const stepAngle = Math.atan2(direction.dot(cross), rotationLastVector.dot(rotationCurrentVector));
         rotationAccumulatedAngle += stepAngle;
         rotationLastVector.copy(rotationCurrentVector);
-        const deltaRotation = new THREE.Quaternion().setFromAxisAngle(direction, rotationAccumulatedAngle);
-        dragTargets.forEach((obj, index) => {
-          obj.position.copy(dragStartPositions[index]).sub(rotationCenter).applyQuaternion(deltaRotation).add(rotationCenter);
-          obj.quaternion.copy(deltaRotation).multiply(rotationStartQuaternions[index]);
-        });
+        // Die gemeinsame Transformations-Engine arbeitet mit Weltmatrizen und
+        // berücksichtigt dadurch Parent-Position, -Drehung und -Skalierung.
+        window.SILMOObjectTransform.rotateAroundWorldCenter(dragTargets, activeRotationAxis, stepAngle, THREE);
+        dragTargets.forEach(notifyPositionChanged);
         showProperties();
         updateMoveGizmo();
         updateRotationAngleLabel();
