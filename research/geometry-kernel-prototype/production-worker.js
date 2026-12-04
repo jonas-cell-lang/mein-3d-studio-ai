@@ -482,6 +482,7 @@ async function execute(method, args) {
       throw new Error("Push/Pull ist nur für einen einzelnen OCCT-Solid verfügbar.");
     }
     const faces = kernel.getSubShapes(shape, "face");
+    let translatedFace = null;
     let prism = null;
     let resultShape = null;
     try {
@@ -538,11 +539,25 @@ async function execute(method, args) {
       const signedDistance = distanceMM;
       const direction = Math.sign(signedDistance);
       const distance = Math.abs(signedDistance);
-      prism = kernel.extrude(
+      // OCCT-Booleanoperationen sind an einer exakt koplanaren Kontaktfläche
+      // empfindlich. Die extrudierte Fläche wird deshalb um 0,01 mm in den
+      // bestehenden Körper (Fuse) bzw. aus dem Körper heraus (Cut) versetzt.
+      // So überlappen die Operanden minimal, während die gewünschte Endfläche
+      // geometrisch exakt an der angeforderten Distanz bleibt.
+      const booleanOverlapMM = 0.01;
+      const startOffset = direction > 0 ? -booleanOverlapMM : booleanOverlapMM;
+      translatedFace = kernel.translate(
         face,
-        normal[0] * distance * direction,
-        normal[1] * distance * direction,
-        normal[2] * distance * direction
+        normal[0] * startOffset,
+        normal[1] * startOffset,
+        normal[2] * startOffset
+      );
+      const extrusionDistance = distance + booleanOverlapMM;
+      prism = kernel.extrude(
+        translatedFace,
+        normal[0] * extrusionDistance * direction,
+        normal[1] * extrusionDistance * direction,
+        normal[2] * extrusionDistance * direction
       );
       // Positive Werte verlängern den Körper nach aussen; negative Werte
       // entfernen Material nach innen. Beide Ergebnisse bleiben echte B-Reps.
@@ -563,6 +578,9 @@ async function execute(method, args) {
       }
       if (prism !== null) {
         try { kernel.release(prism); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      if (translatedFace !== null) {
+        try { kernel.release(translatedFace); } catch { /* Fehlerpfad: best effort cleanup. */ }
       }
       for (const face of faces) {
         try { kernel.release(face); } catch { /* best effort cleanup */ }
