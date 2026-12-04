@@ -6018,12 +6018,32 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!obj || !obj.userData.sketch) return null;
     const box = new THREE.Box3().setFromObject(obj);
     const size = new THREE.Vector3(); box.getSize(size);
+    const frame = obj.userData.sketch.planeFrame;
+    let measured = { width: size.x, depth: size.y, height: size.z };
+    const position = obj.geometry?.getAttribute?.('position');
+    if (frame && position?.count) {
+      obj.updateWorldMatrix(true, false);
+      const u = new THREE.Vector3(...frame.u).normalize();
+      const v = new THREE.Vector3(...frame.v).normalize();
+      const normal = new THREE.Vector3(...frame.normal).normalize();
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      const point = new THREE.Vector3();
+      for (let index = 0; index < position.count; index++) {
+        point.fromBufferAttribute(position, index).applyMatrix4(obj.matrixWorld);
+        const projections = [point.dot(u), point.dot(v), point.dot(normal)];
+        for (let axis = 0; axis < 3; axis++) {
+          min[axis] = Math.min(min[axis], projections[axis]);
+          max[axis] = Math.max(max[axis], projections[axis]);
+        }
+      }
+      measured = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] - min[2] };
+    }
     return {
       label: obj.userData.label,
       ...obj.userData.sketch,
-      actualWidthMM: worldUnitsToMm(size.x),
-      actualDepthMM: worldUnitsToMm(size.y),
-      actualHeightMM: worldUnitsToMm(size.z),
+      actualWidthMM: worldUnitsToMm(measured.width),
+      actualDepthMM: worldUnitsToMm(measured.depth),
+      actualHeightMM: worldUnitsToMm(measured.height),
       geometryKernel: obj.userData.geometryKernel || 'three-mesh',
       occtVolumeMM3: obj.userData.occtVolumeMM3 ?? null
     };
