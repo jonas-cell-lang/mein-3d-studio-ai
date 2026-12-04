@@ -1029,6 +1029,31 @@ try {
     Math.abs(numericRotation.qw - Math.cos(Math.PI / 8)) < 1e-8,
     'Numerische Drehung Z wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
 
+  // Mehrfachauswahl: Beide Körper müssen bei einer numerischen Weltverschiebung
+  // denselben Delta-Wert erhalten; ihr gegenseitiger Abstand bleibt unverändert.
+  await page.locator('#addCube').click();
+  const objectRows = page.locator('#objects .object-select');
+  assert.equal(await objectRows.count(), 2, 'Zwei Testkörper konnten nicht angelegt werden');
+  await objectRows.first().click({ modifiers: ['Control'] });
+  const groupLabels = await page.locator('#groupPositionFields label').allTextContents();
+  assert.deepEqual(groupLabels, [
+    'Auswahlzentrum X (mm)', 'Auswahlzentrum Y (mm)', 'Auswahlzentrum Z (mm)'
+  ], 'Numerische Gruppenposition wird bei Mehrfachauswahl nicht angezeigt');
+  const beforeGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  const groupX = page.locator('#groupPositionFields .field').nth(0).locator('input');
+  await groupX.fill('80');
+  const afterGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
+  assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht beide Testkörper');
+  const beforeDelta = beforeGroupMove.map((p, i) => afterGroupMove[i].x - p.x);
+  assert.ok(beforeDelta.every(delta => Math.abs(delta - beforeDelta[0]) < 1e-8),
+    'Mehrfachauswahl wurde nicht als starre Gruppe verschoben: ' + JSON.stringify({ beforeGroupMove, afterGroupMove }));
+  const beforeSpacing = Math.hypot(beforeGroupMove[0].x - beforeGroupMove[1].x,
+    beforeGroupMove[0].y - beforeGroupMove[1].y, beforeGroupMove[0].z - beforeGroupMove[1].z);
+  const afterSpacing = Math.hypot(afterGroupMove[0].x - afterGroupMove[1].x,
+    afterGroupMove[0].y - afterGroupMove[1].y, afterGroupMove[0].z - afterGroupMove[1].z);
+  assert.ok(Math.abs(beforeSpacing - afterSpacing) < 1e-8,
+    'Abstand zwischen ausgewählten Körpern wurde bei Gruppenverschiebung verändert');
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
