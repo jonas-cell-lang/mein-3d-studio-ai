@@ -135,6 +135,10 @@
         return send("createCylinder", { radiusMM, heightMM });
       },
       async createBox(widthMM, depthMM, heightMM) {
+        if (![widthMM, depthMM, heightMM].every(value =>
+          Number.isFinite(value) && value >= 0.01 && value <= 2000)) {
+          throw new Error("Würfelbreite, -tiefe und -höhe müssen zwischen 0.01 und 2000 mm liegen.");
+        }
         await initialize();
         return send("createBox", { widthMM, depthMM, heightMM });
       },
