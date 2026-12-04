@@ -528,6 +528,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/project-io.js"></script>
 <script src="./src/object-snapshot.js"></script>
   <script src="./src/object-restore.js"></script>
+<script src="./src/object-clone.js"></script>
 <script src="./src/resource-lifecycle.js"></script>
   <script src="./src/history.js"></script>
 <script src="./src/stl-io.js"></script>
@@ -2270,20 +2271,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
   window.__silmoTestCloneMaterialSet = cloneMaterialSet;
   function cloneObject(source, offset = 0.3) {
-    const copy = new THREE.Mesh(source.geometry.clone(), cloneMaterialSet(source.material));
-    copy.position.copy(source.position);
-    copy.position.x += offset;
-    copy.rotation.copy(source.rotation);
-    copy.scale.copy(source.scale);
-    copy.userData = JSON.parse(JSON.stringify(source.userData));
-    delete copy.userData.groupId;
-    // Ein Three.js-Klon ist noch kein zweiter OCCT-B-Rep-Körper.
-    delete copy.userData.occtShapeId;
-    delete copy.userData.occtVolumeMM3;
-    delete copy.userData.occtSource;
-    if (copy.userData.geometryKernel === 'occt-wasm') copy.userData.geometryKernel = 'three-mesh-fallback';
-    copy.userData.label = source.userData.label || 'Objekt';
-    scene.add(copy); objects.push(copy);
+    const copy = window.SILMOObjectClone.cloneMany([source], THREE, offset)[0];
+    scene.add(copy);
+    objects.push(copy);
     return copy;
   }
 
@@ -6615,8 +6605,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function duplicateSelectedObjects() {
     const targets = selectedObjects.length ? selectedObjects.slice() : (selected ? [selected] : []);
     if (!targets.length) return false;
-    recordHistory();
-    selectedObjects = targets.map(obj => cloneObject(obj, 0.3));
+    const copies = window.SILMOObjectClone.cloneMany(targets, THREE, 0.3);
+    try {
+      recordHistory();
+      copies.forEach(copy => { scene.add(copy); objects.push(copy); });
+    } catch (error) {
+      copies.forEach(copy => scene.remove(copy));
+      window.SILMOObjectSnapshot.disposeSnapshot(copies);
+      throw error;
+    }
+    selectedObjects = copies;
     selected = selectedObjects[selectedObjects.length - 1] || null;
     updateObjects(); showProperties(); updateMoveGizmo();
     status.textContent = selectedObjects.length + ' Objekt(e) dupliziert';
