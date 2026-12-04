@@ -1016,6 +1016,9 @@ try {
 
   // UI-Integration: numerische Positionsfelder zeigen echte Weltkoordinaten.
   await page.locator('#addCube').click();
+  // Die numerischen Objekt-Eigenschaften liegen im Arbeitsbereich „Bearbeiten“.
+  // Vor der UI-Prüfung muss dieser Bereich wie bei einer echten Bedienung geöffnet werden.
+  await page.locator('.tool-tab[data-tab="edit"]').click();
   const positionLabels = await page.locator('#positionFields label').allTextContents();
   assert.deepEqual(positionLabels, [
     'Weltposition X (mm)', 'Weltposition Y (mm)', 'Unterseite Z (mm)'
