@@ -53,7 +53,10 @@ test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
   const copies = [{ id: 1 }, { id: 2 }];
   const removed = [];
   const scene = {
-    add(object) { objects.push(object); },
+    add(object) {
+      if (object.id === 2) throw new Error('simulierter Einfügefehler');
+      objects.push(object);
+    },
     remove(object) {
       if (object.id === 1) throw new Error('Szenenentfernung fehlgeschlagen');
       removed.push(object);
@@ -64,7 +67,7 @@ test('Rollback setzt Aufräumen fort, wenn ein Entfernen fehlschlägt', () => {
     () => insertion.insertMany(copies, scene, objects, {
       disposeSnapshot() { disposed += 1; }
     }),
-    /Szenenentfernung fehlgeschlagen/
+    /simulierter Einfügefehler/
   );
   assert.deepEqual(objects, []);
   assert.deepEqual(removed, [copies[1]]);
