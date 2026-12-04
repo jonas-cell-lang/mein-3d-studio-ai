@@ -3382,6 +3382,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let lastX = 0, lastY = 0, pointerId = null;
   let dragTargets = [];
   let dragStartPositions = [];
+  let dragStartWorldPositions = [];
 
   function setPointerRay(e) {
     const rect = canvas.getBoundingClientRect();
@@ -6218,6 +6219,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         activeAxis = hitObject.userData.axis || hitObject.parent.userData.axis;
         dragTargets = getSelectedTargets();
         dragStartPositions = dragTargets.map(obj => obj.position.clone());
+        dragStartWorldPositions = dragTargets.map(obj => obj.getWorldPosition(new THREE.Vector3()));
         recordHistory();
         draggingObject = false;
         rotatingView = false;
@@ -6240,6 +6242,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         else { selected = hitObject; updateObjects(); showProperties(); updateMoveGizmo(); }
         dragTargets = getSelectedTargets();
         dragStartPositions = dragTargets.map(obj => obj.position.clone());
+        dragStartWorldPositions = dragTargets.map(obj => obj.getWorldPosition(new THREE.Vector3()));
         recordHistory();
         draggingObject = true;
         rotatingView = false;
@@ -6330,7 +6333,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const parameter = closestAxisParameter(raycaster.ray, axisDragStart, direction);
       const delta = parameter - axisStartParameter;
       dragTargets.forEach((obj, index) => {
-        obj.position.copy(dragStartPositions[index]).addScaledVector(direction, delta);
+        const worldPosition = dragStartWorldPositions[index].clone().addScaledVector(direction, delta);
+        window.SILMOObjectTransform.setObjectWorldPosition(obj, worldPosition, THREE);
         notifyPositionChanged(obj);
       });
       showProperties();
@@ -6339,9 +6343,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       setPointerRay(e);
       if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
         const center = dragPoint.clone().add(dragOffset);
-        const delta = center.sub(getSelectionCenter(dragStartPositions.map((position, index) => ({position}))));
+        const startCenter = dragStartWorldPositions.reduce((sum, position) => sum.add(position), new THREE.Vector3())
+          .multiplyScalar(1 / dragStartWorldPositions.length);
+        const delta = center.sub(startCenter);
         dragTargets.forEach((obj, index) => {
-          obj.position.copy(dragStartPositions[index]).add(delta);
+          window.SILMOObjectTransform.setObjectWorldPosition(obj, dragStartWorldPositions[index].clone().add(delta), THREE);
           notifyPositionChanged(obj);
         });
         showProperties();
@@ -6374,6 +6380,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     pointerId = null;
     dragTargets = [];
     dragStartPositions = [];
+    dragStartWorldPositions = [];
     canvas.style.cursor = 'grab';
   }
   canvas.addEventListener('pointerup', stopDrag);
