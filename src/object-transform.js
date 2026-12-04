@@ -72,6 +72,31 @@
     targets.forEach(object => translateObjectAlongWorldAxis(object, axis, distance, THREE));
     return getWorldSelectionCenter(targets, THREE);
   }
+  function scaleSelectionAroundWorldCenter(objects, factor, THREE) {
+    validate(objects, THREE);
+    if (!Number.isFinite(factor) || factor < 0.01 || factor > 100) {
+      throw new Error('Der Skalierungsfaktor der Auswahl muss zwischen 1 % und 10000 % liegen.');
+    }
+    const targets = normalizeSelection(objects);
+    const pivot = getWorldSelectionCenter(targets, THREE);
+    const prepared = targets.map(object => {
+      object.updateMatrixWorld(true);
+      const worldPosition = object.getWorldPosition(new THREE.Vector3());
+      worldPosition.sub(pivot).multiplyScalar(factor).add(pivot);
+      const scale = object.scale.clone().multiplyScalar(factor);
+      if (![scale.x, scale.y, scale.z, worldPosition.x, worldPosition.y, worldPosition.z].every(Number.isFinite)) {
+        throw new Error('Die Gruppenskalierung würde ungültige Transformationswerte erzeugen.');
+      }
+      return { object, worldPosition, scale };
+    });
+    prepared.forEach(({ object, worldPosition, scale }) => {
+      setObjectWorldPosition(object, worldPosition, THREE);
+      object.scale.copy(scale);
+      object.updateMatrix();
+      object.updateMatrixWorld(true);
+    });
+    return pivot;
+  }
   function getWorldBounds(object, THREE) {
     validate([object], THREE);
     if (!THREE.Box3) throw new Error('Für Weltgrenzen wird Box3 benötigt.');
@@ -129,5 +154,5 @@
     });
     return pivot;
   }
-  return Object.freeze({ normalizeSelection, getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, translateSelectionAlongWorldAxis, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
+  return Object.freeze({ normalizeSelection, getWorldSelectionCenter, setObjectWorldPosition, translateObjectAlongWorldAxis, translateSelectionAlongWorldAxis, scaleSelectionAroundWorldCenter, getWorldBounds, placeObjectOnWorldPlane, preserveWorldMinimumAfterTransform, rotateAroundWorldCenter });
 });
