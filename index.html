@@ -6001,9 +6001,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
 
   document.getElementById('pickFaceSketchPlane')?.addEventListener('click', () => {
+    const pickerButton = document.getElementById('pickFaceSketchPlane');
+    if (faceSketchPlanePickMode) {
+      faceSketchPlanePickMode = false;
+      pickerButton.textContent = '▱ Zeichenfläche auf Modell wählen';
+      document.getElementById('sketchStatus').textContent = 'Flächenauswahl abgebrochen. Die bisherige Zeichenebene bleibt erhalten.';
+      status.textContent = 'Flächenauswahl abgebrochen.';
+      canvas.style.cursor = 'grab';
+      return;
+    }
     faceSketchPlanePickMode = true;
     sketchMode = false;
-    document.getElementById('pickFaceSketchPlane').textContent = 'Jetzt Modellfläche anklicken …';
+    pickerButton.textContent = 'Jetzt Modellfläche anklicken …';
     document.getElementById('sketchStatus').textContent = 'Klicke auf eine ebene Fläche eines Körpers.';
     status.textContent = 'Flächenauswahl aktiv.';
     canvas.style.cursor = 'crosshair';
