@@ -1067,6 +1067,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!overlay) return null;
       const source = overlay.sourceMesh;
       source.updateMatrixWorld(true);
+      // Orbit-/Kamerabewegungen können zwischen dem letzten Render und einer
+      // synchronen Testabfrage liegen. Vor Projektion und Raycasting müssen
+      // deshalb die Kamera-Weltmatrizen explizit aktuell sein.
+      camera.updateMatrixWorld(true);
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       source.geometry.computeBoundingBox();
       const bodyCenter = source.geometry.boundingBox.getCenter(new THREE.Vector3());
       const cameraDirection = camera.getWorldDirection(new THREE.Vector3()).normalize();
