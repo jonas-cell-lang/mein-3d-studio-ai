@@ -1106,13 +1106,19 @@ try {
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
-  // Mehrfachauswahl: Beide Körper müssen bei einer numerischen Weltverschiebung
-  // denselben Delta-Wert erhalten; ihr gegenseitiger Abstand bleibt unverändert.
+  // Mehrfachauswahl: Der Test isoliert die zwei zuletzt angelegten Körper.
+  // Vorherige Testabschnitte dürfen weitere Objekte in der Szene hinterlassen.
+  const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
   await page.locator('#addCube').click();
   await page.locator('.tool-tab[data-tab="edit"]').click();
   const objectRows = page.locator('#objects .object-select');
-  assert.equal(await objectRows.count(), 2, 'Zwei Testkörper konnten nicht angelegt werden');
-  await objectRows.first().click({ modifiers: ['Control'] });
+  assert.equal(await objectRows.count(), objectCountBeforeGroupTest + 1,
+    'Der zweite Testkörper wurde nicht genau einmal angelegt');
+  const newestObject = objectRows.last();
+  const previousObject = objectRows.nth(objectCountBeforeGroupTest - 1);
+  assert.ok(objectCountBeforeGroupTest >= 1, 'Für den Mehrfachauswahltest fehlt der erste Testkörper');
+  await newestObject.click();
+  await previousObject.click({ modifiers: ['Control'] });
   const groupLabels = await page.locator('#groupPositionFields label').allTextContents();
   assert.deepEqual(groupLabels, [
     'Auswahlzentrum X (mm)', 'Auswahlzentrum Y (mm)', 'Auswahlzentrum Z (mm)'
@@ -1122,7 +1128,7 @@ try {
   await groupX.fill('80');
   await groupX.blur();
   const afterGroupMove = await page.evaluate(() => window.__silmoTutorialAllWorldPositions?.());
-  assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht beide Testkörper');
+  assert.equal(afterGroupMove.length, 2, 'Weltpositions-Snapshot enthält nicht genau die zwei isolierten Testkörper');
   const beforeDelta = beforeGroupMove.map((p, i) => afterGroupMove[i].x - p.x);
   assert.ok(beforeDelta.every(delta => Math.abs(delta - beforeDelta[0]) < 1e-8),
     'Mehrfachauswahl wurde nicht als starre Gruppe verschoben: ' + JSON.stringify({ beforeGroupMove, afterGroupMove }));
