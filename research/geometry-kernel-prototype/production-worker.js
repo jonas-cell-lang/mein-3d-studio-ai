@@ -564,9 +564,19 @@ async function execute(method, args) {
       resultShape = direction > 0 ? kernel.fuse(shape, prism) : kernel.cut(shape, prism);
       const volumeMM3 = kernel.getVolume(resultShape);
       const mesh = serializeMesh(kernel.tessellate(resultShape));
+      const resultType = kernel.getShapeType(resultShape);
+      const resultValid = kernel.isValid(resultShape);
       if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0 ||
-          kernel.getShapeType(resultShape) !== "solid" || !kernel.isValid(resultShape)) {
-        throw new Error("OCCT-Push/Pull lieferte keinen gültigen einzelnen Solid mit positivem Volumen.");
+          resultType !== "solid" || !resultValid) {
+        const prismType = kernel.getShapeType(prism);
+        const prismValid = kernel.isValid(prism);
+        throw new Error(
+          "OCCT-Push/Pull lieferte keinen gültigen einzelnen Solid mit positivem Volumen " +
+          "(Volumen=" + volumeMM3 + " mm³, Ergebnis=" + resultType +
+          ", gültig=" + resultValid + ", Prisma=" + prismType +
+          ", Prisma gültig=" + prismValid + ", Richtung=" + direction +
+          ", Fläche=" + faceIndex + ", Abstand=" + distanceMM + " mm)."
+        );
       }
       const resultId = nextShapeId++;
       shapes.set(resultId, resultShape);
