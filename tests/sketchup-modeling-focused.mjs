@@ -43,7 +43,7 @@ try {
     if (!api) return { available: false };
     const parent = new THREE.Group();
     parent.rotation.z = Math.PI / 2;
-    parent.scale.set(2, 3, 1);
+    parent.scale.set(2, 2, 2);
     const a = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
     const b = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
     parent.add(a, b);
