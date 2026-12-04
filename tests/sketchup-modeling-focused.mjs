@@ -1024,6 +1024,23 @@ try {
   assert.deepEqual(rotationLabels, [
     'Drehung X (°)', 'Drehung Y (°)', 'Drehung Z (°)'
   ], 'Numerische Drehfelder fehlen oder sind falsch beschriftet');
+  console.log('SILMO-PROPERTY-PANEL-DIAG', JSON.stringify(await page.evaluate(() => {
+    const panel = document.querySelector('.right-panel');
+    const position = document.querySelector('#positionFields');
+    const rotation = document.querySelector('#rotationFields');
+    const describe = element => {
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return { tag: element.tagName, id: element.id, className: element.className,
+        hidden: element.hidden, display: style.display, visibility: style.visibility,
+        opacity: style.opacity, width: rect.width, height: rect.height,
+        offsetParent: !!element.offsetParent };
+    };
+    return { bodyClass: document.body.className, panel: describe(panel),
+      position: describe(position), rotation: describe(rotation),
+      parent: describe(panel?.parentElement) };
+  })));
   const xField = page.locator('#positionFields .field').nth(0).locator('input');
   await xField.fill('35.25');
   const worldPositionInput = await page.evaluate(() => ({
