@@ -1015,8 +1015,8 @@ try {
     const transforms = window.__silmoTutorialAllTransforms?.() || [];
     return transforms[transforms.length - 1];
   });
-  assert.ok(Math.abs(numericRotation.qz - Math.SQRT1_2 * Math.sin(Math.PI / 4)) < 1e-8 &&
-    Math.abs(numericRotation.qw - Math.SQRT1_2 * Math.cos(Math.PI / 4)) < 1e-8,
+  assert.ok(Math.abs(numericRotation.qz - Math.sin(Math.PI / 8)) < 1e-8 &&
+    Math.abs(numericRotation.qw - Math.cos(Math.PI / 8)) < 1e-8,
     'Numerische Drehung Z wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
