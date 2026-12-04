@@ -244,3 +244,34 @@ test('Fehlgeschlagenes captureState verändert keine History-Stacks', () => {
   assert.equal(value, 2);
   history.dispose();
 });
+
+
+test('Fehler beim Freigeben eines Snapshots blockieren Undo und Redo nicht', () => {
+  let value = 0;
+  const disposed = [];
+  let throwOnDispose = true;
+  const history = createHistory({
+    captureState: () => ({ value, id: disposed.length + value + 1 }),
+    restoreState: snapshot => { value = snapshot.value; },
+    disposeState: snapshot => {
+      disposed.push(snapshot);
+      if (throwOnDispose) throw new Error('simulierter Freigabefehler');
+    }
+  });
+
+  history.record();
+  value = 1;
+  history.record();
+  value = 2;
+
+  assert.equal(history.undo(), true);
+  assert.equal(value, 1);
+  assert.deepEqual(history.getStats(), { undoCount: 1, redoCount: 1, limit: 40, disposed: false });
+
+  throwOnDispose = false;
+  assert.equal(history.redo(), true);
+  assert.equal(value, 2);
+  assert.deepEqual(history.getStats(), { undoCount: 2, redoCount: 0, limit: 40, disposed: false });
+  history.dispose();
+  assert.equal(history.getStats().disposed, true);
+});
