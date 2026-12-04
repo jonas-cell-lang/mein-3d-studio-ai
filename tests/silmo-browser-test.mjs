@@ -2872,6 +2872,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     [-0.35, 0.75, 0.5]
   ];
   let triangulatedTopNormal = null;
+  // Die vorherige Kugelprüfung hat den Picker ausdrücklich abgebrochen.
+  // Vor dem ersten planaren Testpunkt muss er deshalb erneut aktiviert werden.
+  await page.locator('#pickFaceSketchPlane').click();
   for (let index = 0; index < planarFacePoints.length; index++) {
     if (index > 0) await page.locator('#pickFaceSketchPlane').click();
     const point = await page.evaluate(({id, localPoint}) =>
