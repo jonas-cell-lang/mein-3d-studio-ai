@@ -1111,7 +1111,12 @@ try {
   const objectCountBeforeGroupTest = await page.locator('#objects .object-select').count();
   await page.locator('#addCube').click();
   await page.locator('.tool-tab[data-tab="edit"]').click();
-  const objectRows = page.locator('#objects .object-select');
+  // Der Objektlisten-Test benötigt die normale Seitenleistenansicht. Ein
+  // vorheriger Viewport-Maximierungsschritt darf die Liste nicht verstecken.
+  if (await page.locator('body').evaluate(el => el.classList.contains('viewport-expanded'))) {
+    await page.locator('#expandToggle').click();
+  }
+  const objectRows = page.locator('#objects .object-select:visible');
   assert.equal(await objectRows.count(), objectCountBeforeGroupTest + 1,
     'Der zweite Testkörper wurde nicht genau einmal angelegt');
   const newestObject = objectRows.last();
