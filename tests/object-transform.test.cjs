@@ -146,6 +146,7 @@ test('rotation rejects unrepresentable shear without partially changing selectio
   constrained.position.set(2, 0, 0);
   parent.add(constrained);
   parent.updateMatrixWorld(true);
+  safe.updateMatrixWorld(true);
   const beforeSafe = safe.matrix.clone();
   const beforeConstrained = constrained.matrix.clone();
   assert.throws(
