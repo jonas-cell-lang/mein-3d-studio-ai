@@ -272,6 +272,32 @@ test('CAD-Pfadfactory erhält Linien- und Kurvensemantik', () => {
   assert.throws(() => sketchGeometry.createPathCurve([[0, 0, 0]], 'line2d'), /mindestens zwei/);
 });
 
+test('Drei-Punkt-Bogen verläuft exakt durch Start-, Zwischen- und Endpunkt', () => {
+  const arc = sketchGeometry.createThreePointArcCurve([[1, 0, 0], [0, 1, 0], [-1, 0, 0]]);
+  const start = arc.getPoint(0), middle = arc.getPoint(0.5), end = arc.getPoint(1);
+  assert.ok(start.distanceTo(new THREE.Vector3(1, 0, 0)) < 1e-9);
+  assert.ok(middle.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9);
+  assert.ok(end.distanceTo(new THREE.Vector3(-1, 0, 0)) < 1e-9);
+  assert.ok(Math.abs(arc.getLength() - Math.PI) < 1e-6);
+  assert.ok(Math.abs(arc.arcData.radius - 1) < 1e-9);
+  const clockwise = sketchGeometry.createThreePointArcCurve([[1, 0, 0], [0, -1, 0], [-1, 0, 0]]);
+  assert.ok(clockwise.getPoint(0.5).distanceTo(new THREE.Vector3(0, -1, 0)) < 1e-9);
+  assert.throws(() => sketchGeometry.createThreePointArcCurve([[0, 0, 0], [1, 0, 0], [2, 0, 0]]), /Geraden/);
+  assert.throws(() => sketchGeometry.createThreePointArcCurve([[0, 0, 0], [1, 1, 0], [2, 0, 0.1]]), /Ebene/);
+});
+
+test('Drei-Punkt-Bogen kann als gleichmässiges 3D-Rohr erstellt werden', () => {
+  const result = sketchGeometry.createPathTubeGeometry([[1, 0, 0], [0, 1, 0], [-1, 0, 0]], 'arc2d', 0.1, 48, 8);
+  try {
+    assert.ok(Math.abs(result.curve.getLength() - Math.PI) < 1e-6);
+    assert.ok(result.geometry.attributes.position.count > 100);
+    assert.ok(result.geometry.boundingBox && !result.geometry.boundingBox.isEmpty());
+    for (const value of result.geometry.attributes.position.array) assert.ok(Number.isFinite(value));
+  } finally {
+    result.geometry.dispose();
+  }
+});
+
 test('CAD-Pfadfactory erzeugt ein begrenztes Rohr mit korrektem Radius', () => {
   const result = sketchGeometry.createPathTubeGeometry([[0, 0, 0], [0, 0, 3]], 'line2d', 0.25, 24, 12);
   try {
