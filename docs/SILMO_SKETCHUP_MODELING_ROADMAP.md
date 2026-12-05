@@ -459,3 +459,17 @@ Als Nächstes werden weitere frei gedrehte Flächenwinkel sowie Innenkonturen/Ho
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die Flächenauswahl auf unterschiedlich triangulierten planaren Meshes geprüft: Ein und dieselbe ebene Fläche kann aus mehreren Dreiecken bestehen. Der Test soll sicherstellen, dass die Flächenerkennung nicht an internen Triangulationskanten scheitert, die Zeichenebene stabil bleibt und die Flächenauswahl bei echten scharfen Kanten weiterhin eindeutig ist. Erst danach wird der Push/Pull-Ablauf auf wiederholte Extrusionen und komplexere Konturen ausgeweitet.
+
+## Push/Pull – technischer Stand 5. Dezember 2026
+
+Die ausgewählte Funktion A (SketchUp-artiges Drücken/Ziehen) ist im nativen OCCT-B-Rep-Workflow bereits umgesetzt:
+
+- Ebenen können im 3D-Viewport direkt ausgewählt und hervorgehoben werden.
+- Push/Pull funktioniert über numerische Millimeter-Eingabe und über Ziehen mit Maus/Pointer.
+- Positive Abstände fügen Material hinzu; negative Abstände tragen Material ab.
+- Nach jeder Änderung wird die neue B-Rep-Topologie erneut geladen, damit die nächste Fläche ohne manuellen Reload bearbeitet werden kann.
+- Die Änderung wird als rekonstruierbare OCCT-Konstruktionsquelle gespeichert und ist für Undo/Redo vorgesehen.
+- Der Browser-Test enthält mehrere aufeinanderfolgende Push/Pull-Schritte, Volumenprüfungen im Worker, Topologie-Neuladen sowie Undo/Redo-Prüfungen.
+
+**Validierungsstatus:** Die Code-Checks waren auf Commit `1af03b035378cfd8e8f206a87884b2e7ed463e4c` erfolgreich. Der isolierte OCCT- und der Browser-Interaktionstest liefen beim letzten Abruf noch. Deshalb ist die vollständige Push/Pull-Abnahme noch nicht als abgeschlossen markiert.
+
