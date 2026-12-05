@@ -8,15 +8,26 @@ self.addEventListener("message", async (event) => {
     const box = kernel.makeBox(10, 20, 30);
     const volume = kernel.getVolume(box);
     const mesh = kernel.tessellate(box);
-    const plate = kernel.makeBox(40, 30, 5);
-    let drilledPlate = plate;
+    let drilledPlate = kernel.makeBox(40, 30, 5);
+    const cutCylinder = (source, x, y, radius, height) => {
+      const rawCylinder = kernel.makeCylinder(radius, height);
+      let cutter = null;
+      try {
+        cutter = kernel.translate(rawCylinder, x, y, -0.1);
+        return kernel.cut(source, cutter);
+      } finally {
+        if (cutter) kernel.release(cutter);
+        kernel.release(rawCylinder);
+      }
+    };
     for (const [x, y] of [
       [6, 7], [14, 7], [22, 7], [30, 7],
       [6, 15], [14, 15], [22, 15], [30, 15],
       [6, 23], [14, 23], [22, 23], [30, 23]
     ]) {
-      const cutter = kernel.translate(kernel.makeCylinder(1, 5.2), x, y, -0.1);
-      drilledPlate = kernel.cut(drilledPlate, cutter);
+      const next = cutCylinder(drilledPlate, x, y, 1, 5.2);
+      kernel.release(drilledPlate);
+      drilledPlate = next;
     }
     const drilledVolume = kernel.getVolume(drilledPlate);
     const expectedDrilledVolume = 6000 - 60 * Math.PI;
@@ -35,15 +46,15 @@ self.addEventListener("message", async (event) => {
     }
 
     // Larger browser-worker stress case: forty through-holes in one plate.
-    const patternedPlate = kernel.makeBox(80, 50, 4);
     const patternedHoleCount = 40;
-    let patternedResult = patternedPlate;
+    let patternedResult = kernel.makeBox(80, 50, 4);
     for (let row = 0; row < 5; row++) {
       for (let column = 0; column < 8; column++) {
         const x = 8 + column * 9;
         const y = 7 + row * 9;
-        const cutter = kernel.translate(kernel.makeCylinder(1.5, 4.2), x, y, -0.1);
-        patternedResult = kernel.cut(patternedResult, cutter);
+        const next = cutCylinder(patternedResult, x, y, 1.5, 4.2);
+        kernel.release(patternedResult);
+        patternedResult = next;
       }
     }
     const patternedVolume = kernel.getVolume(patternedResult);
@@ -64,8 +75,8 @@ self.addEventListener("message", async (event) => {
 
     // Thin-wall boolean: a 0.5 mm radius hole through a 1.2 mm plate.
     const thinPlate = kernel.makeBox(40, 30, 1.2);
-    const thinCutter = kernel.translate(kernel.makeCylinder(0.5, 1.4), 20, 15, -0.1);
-    const thinResult = kernel.cut(thinPlate, thinCutter);
+    const thinResult = cutCylinder(thinPlate, 20, 15, 0.5, 1.4);
+    kernel.release(thinPlate);
     const thinVolume = kernel.getVolume(thinResult);
     const expectedThinVolume = 40 * 30 * 1.2 - Math.PI * 0.5 ** 2 * 1.2;
     if (Math.abs(thinVolume - expectedThinVolume) > 1e-6) {
