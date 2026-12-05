@@ -1181,7 +1181,7 @@ try {
   const beforeGroupRotation = await page.evaluate(ids =>
     window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
   const groupRotationZ = page.locator('#groupRotationFields .field').nth(2).locator('input');
-  await groupRotationZ.fill('90');
+  await groupRotationZ.fill('90°');
   await groupRotationZ.blur();
   const afterGroupRotation = await page.evaluate(ids =>
     window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
@@ -1196,7 +1196,7 @@ try {
     rotationCenterBefore.y - rotationCenterAfter.y, rotationCenterBefore.z - rotationCenterAfter.z) < 1e-7,
     'Gruppendrehung hat das gemeinsame Auswahlzentrum verschoben');
   const groupScale = page.locator('#groupScaleFields input');
-  await groupScale.fill('150');
+  await groupScale.fill('150 %');
   await groupScale.blur();
   const afterGroupScale = await page.evaluate(ids =>
     window.__silmoTutorialAllWorldPositions?.().filter(position => ids.includes(position.uuid)), groupTestIds);
@@ -1207,6 +1207,29 @@ try {
   assert.ok(Math.abs(distanceAfterScale - distanceBeforeScale * 1.5) < 1e-7,
     'Gruppenskalierung hat den Abstand zum Auswahlzentrum nicht proportional verändert');
 
+  const numericRuntime = await page.evaluate(() => {
+    const parser = window.SILMONumericInput;
+    if (!parser) return { available: false };
+    let wrongUnitRejected = false;
+    try { parser.parse('2 cm', { unit: 'deg' }); } catch { wrongUnitRejected = true; }
+    return {
+      available: true,
+      centimetres: parser.parse('2,5 cm', { unit: 'mm' }),
+      inches: parser.parse('1 in', { unit: 'mm' }),
+      angle: parser.parse('90°', { unit: 'deg' }),
+      percent: parser.parse('150 %', { unit: '%' }),
+      wrongUnitRejected
+    };
+  });
+  assert.deepEqual(numericRuntime, {
+    available: true, centimetres: 25, inches: 25.4, angle: 90, percent: 150, wrongUnitRejected: true
+  }, 'Einheitenparser ist in der Browser-App nicht korrekt verfügbar');
+  const groupPositionX = page.locator('#groupPositionFields input').first();
+  await groupPositionX.fill('2,5 cm');
+  await groupPositionX.blur();
+  await page.waitForFunction(() => document.querySelector('#groupPositionFields input')?.value === '25.00');
+  assert.equal(await page.locator('#groupPositionFields input').first().inputValue(), '25.00',
+    'Gruppenposition übernimmt Zentimeter-Eingaben nicht als Millimeter');
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
