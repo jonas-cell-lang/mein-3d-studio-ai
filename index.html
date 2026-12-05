@@ -520,7 +520,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/primitive-geometry.js"></script>
 <script src="./vendor/three/STLLoader.js"></script>
 <script src="./vendor/three/STLExporter.js"></script>
-<script src="./src/units.js"></script>
+<script src="./src/units.js"></script>\n<script src="./src/numeric-input.js"></script>
 <script src="./src/tolerances.js"></script>
 <script src="./src/object-layout.js"></script>
 <script src="./src/object-transform.js"></script>
@@ -2914,8 +2914,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const label = document.createElement('label');
     label.textContent = labelText;
     const input = document.createElement('input');
-    input.type = 'number';
-    input.step = step;
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = options.unit === 'mm' ? 'z. B. 25 mm oder 2,5 cm' :
+      options.unit === 'deg' ? 'z. B. 90°' : options.unit === '%' ? 'z. B. 125 %' : 'Zahl eingeben';
     if (Number.isFinite(options.min)) input.min = String(options.min);
     if (Number.isFinite(options.max)) input.max = String(options.max);
     if (options.title) input.title = options.title;
@@ -2924,9 +2928,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     parent.appendChild(wrap);
     input.addEventListener('focus', () => recordHistory());
     input.addEventListener('change', () => {
-      const nextValue = Number(input.value);
-      if (input.value.trim() === '' || !Number.isFinite(nextValue)) {
-        status.textContent = 'Bitte eine gültige Zahl eingeben.';
+      let nextValue;
+      try {
+        nextValue = window.SILMONumericInput.parse(input.value, { unit: options.unit || '' });
+      } catch (error) {
+        status.textContent = error.message || 'Bitte eine gültige Zahl mit passender Einheit eingeben.';
+        showProperties();
+        return;
+      }
+      if (!Number.isFinite(nextValue) ||
+          (Number.isFinite(options.min) && nextValue < options.min) ||
+          (Number.isFinite(options.max) && nextValue > options.max)) {
+        status.textContent = 'Der Wert liegt ausserhalb des erlaubten Bereichs.';
         showProperties();
         return;
       }
@@ -3370,7 +3383,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             updateMoveGizmo();
             showProperties();
             status.textContent = 'Auswahl gemeinsam entlang Welt-' + axis.toUpperCase() + ' verschoben.';
-          }, { title: 'Gemeinsame Weltkoordinate des Auswahlzentrums; Abstände bleiben erhalten.' });
+          }, { unit: 'mm', title: 'Gemeinsame Weltkoordinate des Auswahlzentrums; Abstände bleiben erhalten.' });
       });
       $('groupPositionFields').querySelectorAll('input').forEach(input => {
         input.disabled = groupLocked;
@@ -3390,7 +3403,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             status.textContent = 'Gruppendrehung nicht möglich: ' + (error.message || 'Transformation nicht darstellbar.');
             showProperties();
           }
-        }, { title: 'Zusätzlicher Drehwinkel um das gemeinsame Welt-Auswahlzentrum.' });
+        }, { unit: 'deg', title: 'Zusätzlicher Drehwinkel um das gemeinsame Welt-Auswahlzentrum.' });
       });
       $('groupRotationFields').querySelectorAll('input').forEach(input => {
         input.disabled = groupLocked;
@@ -3418,7 +3431,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           status.textContent = 'Gruppenskalierung nicht möglich: ' + (error.message || 'Ungültige Transformation.');
           showProperties();
         }
-      }, { title: '100 % = unverändert; 200 % = doppelte Grösse und doppelte Abstände zum Auswahlzentrum.' });
+      }, { unit: '%', title: '100 % = unverändert; 200 % = doppelte Grösse und doppelte Abstände zum Auswahlzentrum.' });
       $('groupScaleFields').querySelector('input').disabled = groupLocked;
       if (groupLocked) $('groupScaleFields').querySelector('input').title = 'Mindestens ein ausgewähltes Objekt ist gesperrt.';
     }
@@ -3461,6 +3474,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           showProperties();
           notifyPositionChanged(obj);
         }, {
+          unit: 'mm',
           title: isBottom
             ? 'Weltkoordinate der tiefsten Objektfläche in mm'
             : 'Weltkoordinate des Objektursprungs in mm'
@@ -3471,6 +3485,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     ['x', 'y', 'z'].forEach(axis => {
       if (sizeFields) makeInput(sizeFields, dimensionLabels[axis],
         currentSizeMM(obj, axis), 0.1, value => { if (obj.userData.locked !== true) applySizeAxis(axis, value); }, {
+          unit: 'mm',
           min: 0.1,
           max: 2000,
           title: 'Masse in Millimetern. Erlaubt sind 0,1 bis 2000 mm.'
@@ -3479,7 +3494,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
     ['x', 'y', 'z'].forEach(axis => {
       if (percentFields) makeInput(percentFields, 'Skalierung ' + axis.toUpperCase() + ' (%)',
-        obj.userData.percent[axis], 0.01, value => { if (obj.userData.locked !== true) applyPercentAxis(axis, value); });
+        obj.userData.percent[axis], 0.01, value => { if (obj.userData.locked !== true) applyPercentAxis(axis, value); }, { unit: '%' });
     });
 
     if (scaleLockButton) {
