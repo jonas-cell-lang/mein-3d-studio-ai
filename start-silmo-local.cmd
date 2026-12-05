@@ -11,10 +11,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\three" (
-  echo FEHLER: Projektabhaengigkeiten fehlen noch.
-  echo Es wird nichts automatisch heruntergeladen.
-  echo Bitte zuerst die bereits eingerichtete Projektumgebung pruefen.
+if not exist "scripts\start-silmo-local.mjs" (
+  echo FEHLER: SILMO-Startdatei fehlt. Bitte Projektordner pruefen.
   pause
   exit /b 1
 )
