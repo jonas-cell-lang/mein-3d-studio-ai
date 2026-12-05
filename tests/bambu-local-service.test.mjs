@@ -28,3 +28,26 @@ test('local access token comparison rejects missing and mismatched tokens', () =
 test('bridge binds its server only when explicitly started by the local user', () => {
   assert.throws(() => createServer(), /Zugriffstoken/);
 });
+
+test('HTTP service rejects foreign origins and requests without the local token', async () => {
+  const server = createServer({ token: 'test-local-token', platform: 'win32' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const health = await fetch(base + '/health', {
+      headers: { Origin: 'http://localhost:4173' }
+    });
+    assert.equal(health.status, 200);
+    const foreign = await fetch(base + '/api/bambu/detect', {
+      method: 'POST', headers: { Origin: 'https://attacker.example' }
+    });
+    assert.equal(foreign.status, 403);
+    const missingToken = await fetch(base + '/api/bambu/detect', {
+      method: 'POST', headers: { Origin: 'http://localhost:4173' }
+    });
+    assert.equal(missingToken.status, 401);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
