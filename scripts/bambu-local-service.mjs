@@ -162,6 +162,9 @@ export function createServer({ token, platform = process.platform } = {}) {
     if (request.method === 'GET' && request.url === '/health') {
       return sendJson(response, 200, { ok: true, service: 'SILMO local Bambu bridge', platform });
     }
+    if (request.method === 'GET' && request.url === '/api/bambu/session') {
+      return sendJson(response, 200, { ok: true, token });
+    }
     if (request.method !== 'POST' || !request.url?.startsWith('/api/bambu/')) {
       return sendJson(response, 404, { error: 'Unbekannter lokaler Endpunkt.' });
     }
@@ -246,7 +249,7 @@ async function main() {
     process.stdout.write([
       'SILMO Bambu-Brücke läuft nur lokal auf diesem Laptop.',
       'Adresse: http://' + HOST + ':' + PORT,
-      'Zugriffstoken (nicht weitergeben): ' + token,
+      'SILMO erhält sein lokales Zugriffstoken automatisch über den geschützten lokalen Ursprung.',
       'Erlaubter SILMO-Ursprung: http://localhost:4173 oder http://127.0.0.1:4173',
       'Beenden mit Ctrl+C. Es werden keine Druckaufträge gestartet.'
     ].join('\n') + '\n');
