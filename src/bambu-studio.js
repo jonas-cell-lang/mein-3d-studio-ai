@@ -47,7 +47,7 @@
 
     function clearToken() { token = ''; }
 
-    async function request(action, file, processSettings) {
+    async function request(action, file, processSettings, profileSelection) {
       if (!token) throw new Error('Bitte zuerst das lokale Zugriffstoken aus dem PowerShell-Terminal eingeben.');
       if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
       const headers = { Authorization: 'Bearer ' + token };
@@ -64,6 +64,16 @@
           if ('infillPercent' in settings && (!Number.isInteger(settings.infillPercent) || settings.infillPercent < 0 || settings.infillPercent > 100)) throw new Error('Ungültige Fülldichte.');
           if ('supportEnabled' in settings && typeof settings.supportEnabled !== 'boolean') throw new Error('Ungültige Stützstrukturen.');
           headers['X-Process-Settings'] = JSON.stringify(settings);
+        }
+        if (action === 'slice' && profileSelection !== undefined) {
+          const selection = profileSelection;
+          if (!selection || typeof selection !== 'object' || Array.isArray(selection) ||
+              Object.keys(selection).some(key => !['machineId', 'processId', 'filamentIds'].includes(key))) throw new Error('Ungültige Profilauswahl.');
+          for (const key of ['machineId', 'processId']) {
+            if (selection[key] && (typeof selection[key] !== 'string' || !/^[a-f0-9]{64}$/i.test(selection[key]))) throw new Error('Ungültige Profil-ID.');
+          }
+          if (selection.filamentIds !== undefined && (!Array.isArray(selection.filamentIds) || selection.filamentIds.length > 8 || selection.filamentIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/i.test(id)))) throw new Error('Ungültige Filamentprofilauswahl.');
+          headers['X-Profile-Selection'] = JSON.stringify(selection);
         }
         headers['X-File-Name'] = encodeURIComponent(file.name);
         headers['Content-Type'] = 'application/octet-stream';
@@ -101,7 +111,7 @@
       open: file => request('open', file),
       info: file => request('info', file),
       prepare: file => request('prepare', file),
-      slice: (file, processSettings) => request('slice', file, processSettings)
+      slice: (file, processSettings, profileSelection) => request('slice', file, processSettings, profileSelection)
     });
   }
 
