@@ -12,7 +12,7 @@
     const url = new URL(value || 'http://127.0.0.1:4174');
     if (url.protocol !== 'http:' ||
         !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-        url.username || url.password || url.search || url.hash ||
+        url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
         (url.port && url.port !== '4174')) {
       throw new Error('Die Bambu-Verbindung muss auf dem lokalen Laptop unter Port 4174 laufen.');
     }
