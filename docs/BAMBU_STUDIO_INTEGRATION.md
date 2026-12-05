@@ -1,50 +1,58 @@
 # SILMO ↔ Bambu Studio: lokale, kostenlose Verbindung
 
 ## Ziel
-SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben und deren offizielle lokale Kommandozeilenfunktionen nutzen. Der erste Adapter benötigt keine zusätzliche Laufzeit oder kostenpflichtigen Cloud-Dienst.
+SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben und deren offizielle lokale Kommandozeilenfunktionen nutzen. Der Aufbau verwendet die bereits benötigte Node.js-Laufzeit und die Windows-Bordmittel; es wird kein zusätzlicher kostenpflichtiger Dienst benötigt.
 
-## Offiziell dokumentierte Funktionen
-Die Bambu-Studio-Projekt-Wiki dokumentiert den Kommandozeilenaufruf und Optionen wie --info, --orient, --arrange, --slice und --export-3mf. Windows-Verhalten und einzelne Funktionen können je nach Programmversion variieren; die CLI muss deshalb auf dem konkreten Laptop praktisch geprüft werden.
+## Lokale Verbindung
+`scripts/bambu-local-service.mjs` ist ein kleiner HTTP-Dienst auf Basis der bereits benötigten Node.js-Laufzeit.
 
-Bambu Studio ist AGPL-3.0-lizenziert. Diese Integration startet die separat installierte Anwendung als externes Programm und übernimmt keinen Bambu-Studio-Quellcode. Falls später Quellcode kopiert oder verändert wird, müssen die AGPL-Pflichten gesondert eingehalten werden.
+- Bindet ausschliesslich an `127.0.0.1`, nicht an WLAN oder Internet.
+- Erzeugt bei jedem Start ein neues zufälliges Zugriffstoken und zeigt es nur im lokalen Terminal.
+- Akzeptiert nur exakt erlaubte SILMO-Ursprünge auf Port 4173.
+- Jede Aktion ausser dem Health-Check verlangt das Token.
+- Nimmt STL/3MF als Binärdaten entgegen, begrenzt Dateinamen und Dateigrösse und verarbeitet die Datei in einem temporären Ordner.
+- Prepare/Slice geben die erzeugte 3MF-Datei zurück. Temporäre Dateien werden danach entfernt.
+- Startet keine Druckaufträge und öffnet keine Drucker-Netzwerkverbindung.
 
-## Erster lokaler Adapter
-Die Datei scripts/bambu-studio-bridge.ps1 ist ein PowerShell-Adapter für Windows. Er verwendet die bereits installierte EXE und benötigt keine zusätzliche Softwareinstallation.
+### Start unter Windows
+Im SILMO-Projektordner eine zweite PowerShell öffnen:
+
+```powershell
+node .\scripts\bambu-local-service.mjs
+```
+
+Das Terminal zeigt die lokale Adresse und ein zufälliges Zugriffstoken. Das Terminal offen lassen, solange die Verbindung gebraucht wird. Beenden mit Ctrl+C.
+
+SILMO muss lokal unter `http://localhost:4173/` oder `http://127.0.0.1:4173/` laufen.
+
+### API-Aktionen
+- `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
+- `POST /api/bambu/open`: hochgeladene STL/3MF-Datei in Bambu Studio öffnen.
+- `POST /api/bambu/info`: Modellinformationen abfragen.
+- `POST /api/bambu/prepare`: vorbereitete 3MF-Datei zurückgeben.
+- `POST /api/bambu/slice`: geslicte 3MF-Datei zurückgeben.
+
+Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Dateiname steht in `X-File-Name`, das Token in `Authorization: Bearer ...`. Die SILMO-Oberfläche ist noch nicht mit diesen Endpunkten verdrahtet; dieser Schritt erstellt zunächst die lokale Dienstschicht und ihre automatisierten Sicherheitstests.
+
+## PowerShell-Adapter
+`scripts/bambu-studio-bridge.ps1` verwendet die bereits installierte Bambu-Studio-EXE und benötigt keine zusätzliche Softwareinstallation.
 
 Aktionen:
 - Detect: findet die installierte EXE.
 - Open: übergibt eine STL- oder 3MF-Datei an die grafische Anwendung.
 - Info: fordert Modellinformationen über die CLI an.
 - Prepare: fordert automatische Orientierung und Anordnung an und exportiert eine neue 3MF-Datei.
-- Slice: fordert das Slicing aller Platten an und exportiert das Ergebnis als 3MF.
+- Slice: fordert das Slicing an und exportiert das Ergebnis als 3MF.
 
-Beispiele in PowerShell aus dem SILMO-Projektordner:
-    .\scripts\bambu-studio-bridge.ps1 -Action Detect
-    .\scripts\bambu-studio-bridge.ps1 -Action Open -InputFile "C:\Modelle\Teil.3mf"
-    .\scripts\bambu-studio-bridge.ps1 -Action Info -InputFile "C:\Modelle\Teil.3mf"
-    .\scripts\bambu-studio-bridge.ps1 -Action Prepare -InputFile "C:\Modelle\Teil.3mf"
-    .\scripts\bambu-studio-bridge.ps1 -Action Slice -InputFile "C:\Modelle\Teil.3mf"
+Die Bambu-Studio-Kommandozeile kann sich je nach Programmversion unterscheiden. Die tatsächliche Ausführung muss auf dem Windows-Laptop geprüft werden.
 
-Die Ausgabedatei wird standardmässig neben der Eingabedatei erstellt. Mit -OutputFile kann ein anderer Zielpfad festgelegt werden.
+## Grenzen und Sicherheit
+- Die lokale Brücke ist aktuell Windows-spezifisch.
+- Die Weboberfläche muss das Token nach ausdrücklicher lokaler Eingabe erhalten; das Token darf nicht in GitHub, Projektdateien oder Screenshots gespeichert werden.
+- Der Dienst darf nicht auf `0.0.0.0` oder eine LAN-Adresse umgestellt werden.
+- Noch keine fertige SILMO-Bedienoberfläche und keine Druckersteuerung.
+- Keine Drucker-Zugangscodes, Passwörter oder privaten Netzwerkdaten speichern.
+- Kein automatischer Druckstart. Eine spätere Druckfunktion braucht eine separate, sichtbare Bestätigung.
 
-## Grenzen
-- Das Skript startet keine Druckaufträge und verbindet sich nicht mit einem Drucker.
-- Die CLI-Slicing-Unterstützung unter Windows muss auf dem installierten Build praktisch bestätigt werden. Bei manchen Windows-Versionen sind Konsolenausgaben unvollständig; der Adapter fängt stdout und stderr ab.
-- Prepare und Slice sind Anfragen an Bambu Studio, keine Garantie, dass jede Eingabedatei oder jedes Druckprofil unterstützt wird.
-- Ein Cloud-Chat kann nicht automatisch auf C:\ oder localhost des Laptops zugreifen. Der Adapter ist ein lokaler Baustein. Eine echte ChatGPT-zu-Laptop-Steuerung braucht später eine ausdrücklich eingerichtete, abgesicherte Verbindung oder einen unterstützten Connector.
-- Keine Drucker-Zugangscodes, Passwörter oder privaten Netzwerkdaten in GitHub-Dateien speichern.
-
-## Nächste Stufen
-1. Auf dem Laptop Detect ausführen und die installierte EXE erkennen.
-2. Mit einer Test-3MF Open und Info testen.
-3. Prepare testen und prüfen, dass das Original unverändert bleibt.
-4. Slice mit einem bekannten Druckprofil testen und Ausgabe kontrollieren.
-5. Danach den Adapter als optionalen SILMO-Desktop-Baustein anbinden.
-6. Drucker-LAN-Funktionen erst separat untersuchen und niemals ohne ausdrückliche Bestätigung einen Druck starten.
-
-## Kosten- und Lizenzregel
-- Keine kostenpflichtigen API-Aufrufe oder Cloud-Dienste.
-- Keine zusätzliche Softwareinstallation für den ersten Adapter.
-- Nur dokumentierte Bambu-Studio-Funktionen.
-- Bambu Studio bleibt separat installiert und unter seiner eigenen Lizenz.
-- Kein Merge oder Deployment ohne ausdrückliche Zustimmung.
+## Lizenz und Kosten
+Bambu Studio ist AGPL-3.0-lizenziert. Diese Integration startet die separat installierte Anwendung als externes Programm und übernimmt keinen Bambu-Studio-Quellcode. Keine kostenpflichtigen API-Aufrufe oder Cloud-Dienste; kein zusätzlicher Software-Installer für die lokale Brücke.
