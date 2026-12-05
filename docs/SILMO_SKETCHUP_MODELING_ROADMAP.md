@@ -488,3 +488,17 @@ Die ausgewählte Funktion A (SketchUp-artiges Drücken/Ziehen) ist im nativen OC
 - Die maximale Rekursionstiefe wurde von 4 auf 32 erhöht, damit mehrere aufeinanderfolgende Modellierschritte gespeichert werden können, ohne unbegrenzte Konstruktionsketten zuzulassen.
 - Unit-Tests decken gültige mehrstufige Ketten, ungültige Flächen-/Abstandswerte, unbekannte Basisquellen und eine überschrittene Rekursionstiefe ab.
 - **Status:** Korrektur und Tests sind committed; die erneute Browser-/OCCT-CI-Abnahme steht noch aus.
+
+### Push/Pull und lokale CAD-Laufzeit vollständig abgenommen – 5. Dezember 2026
+
+- **Push/Pull-Projekt-Roundtrip verifiziert:** Mehrere verschachtelte Push/Pull-Schritte werden als echte Projektdatei gespeichert und in einem frischen Browserkontext wieder geöffnet. Die OCCT-Konstruktionskette wird rekonstruiert; das Volumen muss mit dem Zustand vor dem Speichern übereinstimmen.
+- Der vollständige Browserlauf prüft direktes Ziehen, positives und negatives Push/Pull, mehrere aufeinanderfolgende Flächenoperationen, automatisches Neuladen der B-Rep-Topologie sowie Undo/Redo.
+- **Alle Prüfungen erfolgreich für Commit `2b9bab5a1de1814a3b3a99a290ff2fff1bbe6c2e`:** Code-Checks (Workflow 47550062825), isolierter OCCT-Kernel (47550062808), SketchUp-Modellier-Kurztest, Chromium und Safari-kompatibles WebKit (Browser-Workflow 47550062813).
+- Ein vollständiges Offline-CAD-Paket wurde mit Three.js, STL-Import/Export und OCCT-WASM erzeugt. Die Paketprüfung bestätigt alle benötigten Laufzeitdateien, keine leeren Dateien und keine Bambu-Dateien.
+- Das Paket wurde zusätzlich lokal entpackt und getestet: Python-Server startet, Index/Worker/WASM werden ausgeliefert, gesperrte Git-Dateien liefern HTTP 403. Für den normalen Start ist kein Node.js oder npm nötig; Python-Standardbibliothek genügt.
+- SILMO ist in diesem Branch jetzt ausschliesslich CAD. Bambu-spezifische Dienste, Dateien und UI sind entfernt und bleiben im separaten BambuLink-Projekt.
+- **Noch nicht erledigt:** Das Offline-Paket ist erstellt und geprüft, aber noch nicht auf dem Laptop des Nutzers installiert oder dort im Browser getestet. PR #74 bleibt offen; kein Merge, keine Veröffentlichung und kein Deployment.
+
+### Nächster Umsetzungsschritt
+
+Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem Windows-Laptop kontrolliert und anschliessend die CAD-Bearbeitung erweitert. Der nächste Funktionsschwerpunkt ist die robuste Bearbeitung weiterer nativer B-Rep-Flächen und Kanten, ohne die bereits bestandenen Push/Pull-, Projekt-Roundtrip- und Undo/Redo-Tests zu schwächen.
