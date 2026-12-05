@@ -596,12 +596,24 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
        }
        let pushedOut = null;
        let pushedIn = null;
+       let pushedAgain = null;
        let pushPullError = null;
+       let pushPullSequentialError = null;
        try {
          pushedOut = await client.pushPullFace(source.shapeId, 0, 5);
          pushedIn = await client.pushPullFace(source.shapeId, 0, -5);
+         // Zweiter Schritt auf dem frisch erzeugten B-Rep: Die Topologie wird
+         // neu gelesen, damit keine veralteten Flächenindizes wiederverwendet werden.
+         const afterFirstPush = await client.listSubShapes(pushedOut.shapeId);
+         const firstFaceCenter = topology.face[0].centerMM;
+         const secondFace = afterFirstPush.face.find(face =>
+           Math.abs(face.areaMM2 - 400) < 1e-5 &&
+           Math.hypot(...face.centerMM.map((value, axis) => value - firstFaceCenter[axis])) > 10);
+         if (!secondFace) throw new Error("Nach dem ersten Push/Pull wurde keine unveränderte zweite 400-mm²-Fläche gefunden.");
+         pushedAgain = await client.pushPullFace(pushedOut.shapeId, secondFace.index, 3);
        } catch (error) {
          pushPullError = String(error?.message || error);
+         pushPullSequentialError = pushPullError;
        }
        const invalidPushPullIndexRejected = await client.pushPullFace(source.shapeId, 999, 5)
          .then(() => false, () => true);
@@ -642,6 +654,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
         pushPullInwardVolume: pushedIn?.volumeMM3 ?? null,
         pushPullOutwardWorkerVolume: pushedOut?.shapeId ? await client.getVolume(pushedOut.shapeId) : null,
         pushPullInwardWorkerVolume: pushedIn?.shapeId ? await client.getVolume(pushedIn.shapeId) : null,
+        pushPullSequentialVolume: pushedAgain?.volumeMM3 ?? null,
+        pushPullSequentialWorkerVolume: pushedAgain?.shapeId ? await client.getVolume(pushedAgain.shapeId) : null,
+        pushPullSequentialError,
         pushPullError,
         invalidPushPullIndexRejected,
         invalidPushPullDistanceRejected,
@@ -651,6 +666,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       if (multiRounded?.shapeId) await client.releaseShape(multiRounded.shapeId);
       if (variableRounded?.shapeId) await client.releaseShape(variableRounded.shapeId);
       if (drafted?.shapeId) await client.releaseShape(drafted.shapeId);
+      if (pushedAgain?.shapeId) await client.releaseShape(pushedAgain.shapeId);
       if (pushedOut?.shapeId) await client.releaseShape(pushedOut.shapeId);
       if (pushedIn?.shapeId) await client.releaseShape(pushedIn.shapeId);
        if (chamfered?.shapeId) await client.releaseShape(chamfered.shapeId);
@@ -717,6 +733,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(Math.abs(topologyAndFillet.pushPullOutwardWorkerVolume - topologyAndFillet.pushPullOutwardVolume) < 1e-7 &&
     Math.abs(topologyAndFillet.pushPullInwardWorkerVolume - topologyAndFillet.pushPullInwardVolume) < 1e-7,
     'Push/Pull-Ergebnisse sind im Worker nicht dauerhaft abfragbar');
+  assert.ok(Math.abs(topologyAndFillet.pushPullSequentialVolume - 11200) < 1e-5,
+    'Ein zweiter Push/Pull-Schritt auf dem frisch aktualisierten B-Rep muss das Volumen auf 11200 mm³ erhöhen: ' +
+      String(topologyAndFillet.pushPullSequentialError));
+  assert.ok(Math.abs(topologyAndFillet.pushPullSequentialWorkerVolume - topologyAndFillet.pushPullSequentialVolume) < 1e-7,
+    'Der zweite Push/Pull-Schritt ist im OCCT-Worker nicht dauerhaft als neuer Solid verfügbar');
   assert.equal(topologyAndFillet.invalidPushPullIndexRejected, true,
     'Push/Pull muss Flächenindizes ausserhalb der Topologie ablehnen');
   assert.equal(topologyAndFillet.invalidPushPullDistanceRejected, true,
