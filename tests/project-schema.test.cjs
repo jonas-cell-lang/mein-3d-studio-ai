@@ -334,6 +334,32 @@ test('OCCT-Konstruktionsrezepte für Quader, Skizzen und Boolesche Körper werde
     assert.throws(() => schema.validateProjectEnvelope(invalidRecipe));
   }
 
+  const validPushPull = validProject();
+  validPushPull.objects.push({ occtSource: {
+    kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 },
+    faceIndex: 3, distanceMM: 5
+  } });
+  assert.equal(schema.validateProjectEnvelope(validPushPull), validPushPull);
+  const sequentialPushPull = validProject();
+  sequentialPushPull.objects.push({ occtSource: {
+    kind: 'pushPull', base: {
+      kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 },
+      faceIndex: 3, distanceMM: 5
+    },
+    faceIndex: 5, distanceMM: 3
+  } });
+  assert.equal(schema.validateProjectEnvelope(sequentialPushPull), sequentialPushPull);
+  for (const invalidSource of [
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: -1, distanceMM: 5 },
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: 1.5, distanceMM: 5 },
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: 1, distanceMM: 0 },
+    { kind: 'pushPull', base: { kind: 'unknown' }, faceIndex: 1, distanceMM: 5 }
+  ]) {
+    const invalidPushPull = validProject();
+    invalidPushPull.objects.push({ occtSource: invalidSource });
+    assert.throws(() => schema.validateProjectEnvelope(invalidPushPull));
+  }
+
   const invalidBoolean = structuredClone(project);
   invalidBoolean.objects[4].occtSource.translationsMM[1][0] = 200001;
   assert.throws(() => schema.validateProjectEnvelope(invalidBoolean), /OCCT-Boolean-Konstruktionsdaten/);
