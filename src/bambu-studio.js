@@ -64,6 +64,25 @@
       return payload;
     }
 
+    async function connect() {
+      let response;
+      try {
+        response = await fetchImpl(baseUrl + '/api/bambu/session', {
+          method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error'
+        });
+      } catch (_) {
+        throw new Error('Die lokale SILMO-Bambu-Sitzung konnte nicht aufgebaut werden. Starte start-silmo-local.cmd.');
+      }
+      if (!response.ok) throw new Error('Lokale Bambu-Sitzung wurde abgelehnt (HTTP ' + response.status + ').');
+      const payload = await response.json();
+      if (payload?.ok !== true || typeof payload.token !== 'string' ||
+          payload.token.length < 32 || payload.token.length > 256 || !/^[a-f0-9]+$/i.test(payload.token)) {
+        throw new Error('Der lokale Dienst hat kein gültiges Sitzungstoken geliefert.');
+      }
+      setToken(payload.token);
+      return { ok: true, connected: true };
+    }
+
     async function request(action, file, processSettings, profileSelection) {
       if (!token) throw new Error('Bitte zuerst das lokale Zugriffstoken aus dem PowerShell-Terminal eingeben.');
       if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
@@ -125,6 +144,7 @@
       clearToken,
       hasToken: () => token.length > 0,
       health,
+      connect,
       detect: () => request('detect'),
       profiles: () => request('profiles'),
       open: file => request('open', file),
