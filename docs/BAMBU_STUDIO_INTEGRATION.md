@@ -32,7 +32,7 @@ SILMO muss lokal unter `http://localhost:4173/` oder `http://127.0.0.1:4173/` la
 - `POST /api/bambu/prepare`: vorbereitete 3MF-Datei zurückgeben.
 - `POST /api/bambu/slice`: geslicte 3MF-Datei zurückgeben.
 
-Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Dateiname steht in `X-File-Name`, das Token in `Authorization: Bearer ...`. Die SILMO-Oberfläche ist noch nicht mit diesen Endpunkten verdrahtet; dieser Schritt erstellt zunächst die lokale Dienstschicht und ihre automatisierten Sicherheitstests.
+Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Dateiname steht in `X-File-Name`, das Token in `Authorization: Bearer ...`. Die SILMO-Oberfläche enthält jetzt ein lokales Bambu-Studio-Bedienfeld. Es exportiert das gesamte aktuelle SILMO-Modell als STL direkt in den Arbeitsspeicher und übergibt es an die lokale Brücke. Es ist kein manueller STL-Export und erneuter Dateiimport nötig.
 
 ## SILMO-Browser-Client
 
@@ -43,7 +43,9 @@ Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Datein
 - Unterstützte Client-Aufrufe: `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file)`.
 - STL/3MF-Uploads werden vor dem Senden auf Dateityp, Dateiname und 64-MB-Grenze geprüft.
 - Zugangsdaten werden nicht in Local Storage, Cookies oder Projektdateien geschrieben.
-- Die Client-Bibliothek ist eingebunden und separat getestet; sichtbare Bambu-Bedienelemente und eine Verbindung zur ChatGPT-Sitzung sind noch nicht fertiggestellt.
+- Die Client-Bibliothek ist eingebunden; das Bedienfeld bietet Verbindung prüfen, in Bambu öffnen, Modell prüfen, ausrichten/anordnen und slicen.
+- Das Zugriffstoken wird nur im Eingabefeld und im Arbeitsspeicher gehalten; die Schaltfläche «Token löschen» entfernt es aus dem Client.
+- Für Prepare/Slice wird die zurückgegebene 3MF-Datei bereitgestellt; sie muss in Bambu Studio kontrolliert werden.
 
 ## PowerShell-Adapter
 `scripts/bambu-studio-bridge.ps1` verwendet die bereits installierte Bambu-Studio-EXE und benötigt keine zusätzliche Softwareinstallation.
@@ -61,7 +63,8 @@ Die verwendeten CLI-Optionen `--orient`, `--arrange 1`, `--slice 0`, `--export-3
 - Die lokale Brücke ist aktuell Windows-spezifisch.
 - Die Weboberfläche muss das Token nach ausdrücklicher lokaler Eingabe erhalten; das Token darf nicht in GitHub, Projektdateien oder Screenshots gespeichert werden.
 - Der Dienst darf nicht auf `0.0.0.0` oder eine LAN-Adresse umgestellt werden.
-- Noch keine fertige SILMO-Bedienoberfläche und keine Druckersteuerung.
+- Die direkte Verbindung dieses ChatGPT-Chats zum lokalen Windows-Dienst besteht weiterhin nicht. Das Bedienfeld wird lokal in SILMO bedient; der Chat kann es nicht selbstständig fernsteuern.
+- Keine Druckersteuerung oder Druckstartfunktion.
 - Keine Drucker-Zugangscodes, Passwörter oder privaten Netzwerkdaten speichern.
 - Kein automatischer Druckstart. Eine spätere Druckfunktion braucht eine separate, sichtbare Bestätigung.
 
