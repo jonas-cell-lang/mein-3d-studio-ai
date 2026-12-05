@@ -45,8 +45,11 @@ function Invoke-BambuCli {
     $stderr = Join-Path ([IO.Path]::GetTempPath()) ("silmo-bambu-" + [guid]::NewGuid().ToString("N") + ".err.txt")
     $process = $null
     try {
-        $process = Start-Process -FilePath $Executable -ArgumentList ($quoted -join " ") -PassThru -Wait:$Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-        if (-not $Wait) { return }
+        if (-not $Wait) {
+            Start-Process -FilePath $Executable -ArgumentList ($quoted -join " ") | Out-Null
+            return
+        }
+        $process = Start-Process -FilePath $Executable -ArgumentList ($quoted -join " ") -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         $outText = if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Raw } else { "" }
         $errText = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { "" }
         if ($outText) { Write-Output $outText }
