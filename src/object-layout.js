@@ -5,8 +5,6 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const AXES = new Set(['x', 'y', 'z']);
   const OPERATIONS = new Set(['align', 'distribute', 'gap']);
-  const MODES = new Set(['min', 'center', 'max']);
-  const REFERENCES = new Set(['first', 'common']);
 
   function validateBounds(bounds, axis) {
     if (!Array.isArray(bounds) || bounds.length < 2) {
@@ -46,11 +44,11 @@
   }
 
   // Spiegelt ein vollständiges Objekt um eine Ebene in Weltkoordinaten.
-  // Die lokale Transformation wird aus der reflektierten Weltmatrix rekonstruiert,
-  // damit gedrehte/skalierte Elternobjekte das Ergebnis nicht verfälschen.
+  // Vor dem Ändern wird geprüft, ob die Elternmatrix invertierbar und die
+  // resultierende lokale Transformation ohne Scherungsverlust darstellbar ist.
   function reflectObjectInWorldPlane(object, axis, worldCoordinate, THREE) {
     if (!object || !object.position || !THREE?.Matrix4 || !THREE?.Vector3 ||
-        !AXES.has(axis) || !Number.isFinite(worldCoordinate)) {
+        !THREE?.Quaternion || !AXES.has(axis) || !Number.isFinite(worldCoordinate)) {
       throw new Error('Ungültige Spiegeltransformation.');
     }
     object.updateMatrixWorld(true);
@@ -74,10 +72,31 @@
       0, 0, 0, 1
     );
     const reflectedWorld = reflection.multiply(object.matrixWorld.clone());
-    const localMatrix = object.parent
-      ? object.parent.matrixWorld.clone().invert().multiply(reflectedWorld)
-      : reflectedWorld;
-    localMatrix.decompose(object.position, object.quaternion, object.scale);
+    let localMatrix = reflectedWorld;
+    if (object.parent) {
+      object.parent.updateMatrixWorld(true);
+      const determinant = object.parent.matrixWorld.determinant();
+      if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+        throw new Error('Die Spiegelung ist wegen einer nicht invertierbaren Elterntransformation nicht möglich.');
+      }
+      localMatrix = object.parent.matrixWorld.clone().invert().multiply(reflectedWorld);
+    }
+
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    localMatrix.decompose(position, quaternion, scale);
+    const reconstructed = new THREE.Matrix4().compose(position, quaternion, scale);
+    const maxError = Math.max(...localMatrix.elements.map((value, index) =>
+      Math.abs(value - reconstructed.elements[index])));
+    if (!Number.isFinite(maxError) || maxError > 1e-7) {
+      throw new Error('Diese Spiegelung würde eine Scherung erzeugen, die das aktuelle Objektformat nicht verlustfrei darstellen kann.');
+    }
+
+    // Erst nach allen Prüfungen wird das Objekt verändert.
+    object.position.copy(position);
+    object.quaternion.copy(quaternion);
+    object.scale.copy(scale);
     object.updateMatrix();
     object.updateMatrixWorld(true);
     return object;
@@ -93,7 +112,7 @@
     if (operation === 'align') {
       const mode = options.mode;
       const reference = options.reference;
-      if (!MODES.has(mode) || !REFERENCES.has(reference)) {
+      if (!['min', 'center', 'max'].includes(mode) || !['first', 'common'].includes(reference)) {
         throw new Error('Ungültige Ausrichtung oder Referenz.');
       }
       const values = items.map(item => mode === 'min' ? item.min : mode === 'max' ? item.max : item.center);
