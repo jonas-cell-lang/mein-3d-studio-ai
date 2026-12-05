@@ -838,6 +838,22 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(dragPushPullResult.volumeMM3 > 8000 &&
     Math.abs(dragPushPullResult.workerVolumeMM3 - dragPushPullResult.volumeMM3) < 1e-7,
     'Direktes Push/Pull-Ziehen hat keinen gültigen erweiterten OCCT-Solid erzeugt: ' + JSON.stringify(dragPushPullResult));
+  // Nach dem Commit muss SILMO die neue B-Rep-Topologie selbst laden:
+  // Der nächste Modellierschritt darf keinen manuellen Reload benötigen.
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 }).catch(async () => {
+      const diagnostic = await page.evaluate(() => ({
+        status: document.querySelector('#status')?.textContent || '',
+        faces: document.querySelectorAll('#occtFaceList option').length,
+        edges: document.querySelectorAll('#occtEdgeList option:not([disabled])').length,
+        overlay: Boolean(window.__silmoOcctFaceOverlay)
+      }));
+      throw new Error('Push/Pull hat die neue Topologie nicht automatisch geladen: ' + JSON.stringify(diagnostic));
+    });
   const dragUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(dragUndoGeneration);
