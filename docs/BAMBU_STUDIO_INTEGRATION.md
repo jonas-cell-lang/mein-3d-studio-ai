@@ -55,7 +55,7 @@ Aktionen:
 - Prepare: fordert automatische Orientierung und Anordnung an und exportiert eine neue 3MF-Datei.
 - Slice: fordert das Slicing an und exportiert das Ergebnis als 3MF.
 
-Die Bambu-Studio-Kommandozeile kann sich je nach Programmversion unterscheiden. Die tatsächliche Ausführung muss auf dem Windows-Laptop geprüft werden.
+Die verwendeten CLI-Optionen `--orient`, `--arrange 1`, `--slice 0`, `--export-3mf` und `--debug 2` sind in der offiziellen Bambu-Studio-Dokumentation beschrieben: https://github.com/bambulab/BambuStudio/wiki/Command-Line-Usage. Die tatsächliche Ausführung muss trotzdem mit der installierten Version auf dem Windows-Laptop geprüft werden.
 
 ## Grenzen und Sicherheit
 - Die lokale Brücke ist aktuell Windows-spezifisch.
