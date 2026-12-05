@@ -8,8 +8,7 @@
     "test:unit": "node --test tests/*.test.cjs tests/*.test.mjs",
     "benchmark:history": "node --expose-gc scripts/benchmark-history.mjs",
     "serve:local": "node scripts/silmo-web-server.mjs",
-    "start:local": "node scripts/start-silmo-local.mjs",
-    "check:bambu": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-bambu-setup.ps1"
+    "start:local": "node scripts/start-silmo-local.mjs"
   },
   "dependencies": {
     "three": "0.128.0"
