@@ -120,6 +120,7 @@ export function createServer({ token, platform = process.platform } = {}) {
       return sendJson(response, 400, { error: 'Diese Bambu-Aktion ist nicht freigegeben.' });
     }
     let tempDirectory;
+    let preserveTempForOpen = false;
     try {
       if (action === 'detect') {
         const result = await runPowerShell('Detect');
@@ -133,6 +134,7 @@ export function createServer({ token, platform = process.platform } = {}) {
       const outputFile = action === 'prepare' || action === 'slice'
         ? join(tempDirectory, 'silmo-' + action + '.3mf') : null;
       const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile);
+      if (action === 'open') preserveTempForOpen = true;
       if (outputFile) {
         const outputStat = await stat(outputFile);
         if (!outputStat.isFile() || outputStat.size === 0 || outputStat.size > MAX_UPLOAD * 2) {
@@ -156,7 +158,16 @@ export function createServer({ token, platform = process.platform } = {}) {
       if (!response.headersSent) sendJson(response, 400, { error: String(error?.message || error) });
       else response.destroy();
     } finally {
-      if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true }).catch(() => {});
+      if (tempDirectory && preserveTempForOpen) {
+        // Bambu Studio startet das Öffnen asynchron. Die Datei muss danach
+        // noch verfügbar bleiben, bis die GUI sie eingelesen hat.
+        const cleanup = setTimeout(() => {
+          rm(tempDirectory, { recursive: true, force: true }).catch(() => {});
+        }, 10 * 60 * 1000);
+        cleanup.unref();
+      } else if (tempDirectory) {
+        await rm(tempDirectory, { recursive: true, force: true }).catch(() => {});
+      }
     }
   });
 }
