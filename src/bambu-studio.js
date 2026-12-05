@@ -47,6 +47,23 @@
 
     function clearToken() { token = ''; }
 
+    async function health() {
+      let response;
+      try {
+        response = await fetchImpl(baseUrl + '/health', {
+          method: 'GET', cache: 'no-store', credentials: 'omit', redirect: 'error'
+        });
+      } catch (_) {
+        throw new Error('Der lokale SILMO-Bambu-Dienst ist nicht erreichbar. Starte start-silmo-local.cmd auf dem Windows-Laptop.');
+      }
+      if (!response.ok) throw new Error('Lokaler Bambu-Dienst antwortet mit HTTP ' + response.status + '.');
+      const payload = await response.json();
+      if (payload?.ok !== true || payload?.service !== 'SILMO local Bambu bridge') {
+        throw new Error('Am lokalen Port 4174 antwortet kein erkannter SILMO-Bambu-Dienst.');
+      }
+      return payload;
+    }
+
     async function request(action, file, processSettings, profileSelection) {
       if (!token) throw new Error('Bitte zuerst das lokale Zugriffstoken aus dem PowerShell-Terminal eingeben.');
       if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
@@ -107,6 +124,7 @@
       setToken,
       clearToken,
       hasToken: () => token.length > 0,
+      health,
       detect: () => request('detect'),
       profiles: () => request('profiles'),
       open: file => request('open', file),
