@@ -1077,7 +1077,12 @@ try {
     })(),
     axis: document.querySelector('#rotationAngleLabel')?.dataset.axis || null
   }));
-  assert.equal(rotationOverlayState.visible, true, 'Winkeleingabe wird im Drehmodus nicht eingeblendet');
+  assert.equal(rotationOverlayState.visible, true, 'Winkeleingabe wird im Drehmodus nicht eingeblendet');\n  await rotationLabel.fill('15°');
+  await rotationLabel.blur();
+  await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('15°'));
+  assert.equal(await rotationLabel.inputValue(), '15',
+    'Winkeleingabe normalisiert Gradangaben mit Einheit nicht korrekt');
+
   assert.equal(rotationOverlayState.insideViewport, true,
     'Winkeleingabe liegt nicht innerhalb der 3D-Arbeitsfläche: ' + JSON.stringify(rotationOverlayState));
   await rotationLabel.fill('45');
