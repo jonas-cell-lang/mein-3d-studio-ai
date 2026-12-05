@@ -5,7 +5,8 @@ param(
     [string]$InputFile,
     [string]$OutputFile,
     [string]$BambuStudioPath,
-    [string]$ProcessSettingsJson
+    [string]$ProcessSettingsJson,
+    [string]$ProfileSelectionJson
 )
 $ErrorActionPreference = "Stop"
 
@@ -68,7 +69,7 @@ function Get-BambuProfileCatalog {
                                 $seen[$id] = $true
                                 $entries += [pscustomobject]@{
                                     id = $id; type = $kind; name = $label
-                                    source = "Benutzerprofil"; fileName = $file.Name
+                                    source = "Benutzerprofil"; fileName = $file.Name; path = $canonical
                                 }
                             }
                         } catch { }
