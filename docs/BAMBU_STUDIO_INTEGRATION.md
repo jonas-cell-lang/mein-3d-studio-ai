@@ -7,9 +7,9 @@ SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben
 `scripts/bambu-local-service.mjs` ist ein kleiner HTTP-Dienst auf Basis der bereits benötigten Node.js-Laufzeit.
 
 - Bindet ausschliesslich an `127.0.0.1`, nicht an WLAN oder Internet.
-- Erzeugt bei jedem Start ein neues zufälliges Zugriffstoken und zeigt es nur im lokalen Terminal.
+- Erzeugt bei jedem Start ein neues zufälliges Zugriffstoken. SILMO erhält es automatisch über einen nur für die exakt erlaubten lokalen Ursprünge freigegebenen Sitzungs-Endpunkt; es muss nicht mehr aus dem Terminal kopiert werden.
 - Akzeptiert nur exakt erlaubte SILMO-Ursprünge auf Port 4173.
-- Jede Aktion ausser dem Health-Check verlangt das Token.
+- Health-Check und Sitzungsaufbau sind auf die erlaubten lokalen Ursprünge begrenzt; alle Datei- und Bambu-Aktionen verlangen das zufällige Sitzungstoken.
 - Nimmt STL/3MF als Binärdaten entgegen, begrenzt Dateinamen und Dateigrösse und verarbeitet die Datei in einem temporären Ordner.
 - Prepare/Slice geben die erzeugte 3MF-Datei zurück. Temporäre Dateien werden danach entfernt.
 - Der lokale Dienst startet keine Druckaufträge und öffnet keine Drucker-Netzwerkverbindung.
@@ -28,7 +28,7 @@ Der Startbefehl startet beide Dienste gemeinsam:
 - SILMO-Weboberfläche unter `http://127.0.0.1:4173/`
 - Bambu-Brücke unter `http://127.0.0.1:4174/`
 
-Das Terminal zeigt das zufällige Zugriffstoken der Bambu-Brücke. Das Terminal offen lassen, solange die Verbindung gebraucht wird. Beenden mit Ctrl+C. Beide Dienste binden ausschliesslich an Loopback und sind nicht über WLAN oder Internet erreichbar.
+Das Terminal offen lassen, solange die Verbindung gebraucht wird. Das Sitzungstoken wird nicht ausgegeben oder in Dateien gespeichert; SILMO bezieht es automatisch über den lokalen Sitzungs-Endpunkt. Beenden mit Ctrl+C. Beide Dienste binden ausschliesslich an Loopback und sind nicht über WLAN oder Internet erreichbar.
 
 ### Schnell-Diagnose vor dem ersten Start
 
@@ -47,6 +47,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-bambu-setu
 ```
 
 ### API-Aktionen
+- `GET /health`: lokalen Dienst ohne Modell-Upload prüfen.
+- `GET /api/bambu/session`: kurzlebiges Sitzungstoken nur an einen exakt erlaubten SILMO-Ursprung ausgeben.
 - `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
 - `POST /api/bambu/open`: hochgeladene STL/3MF-Datei in Bambu Studio öffnen.
 - `POST /api/bambu/info`: Modellinformationen abfragen.
@@ -61,11 +63,11 @@ Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Datein
 
 - Standardadresse ausschliesslich `http://127.0.0.1:4174` oder `http://localhost:4174`.
 - Token wird nur im Arbeitsspeicher gehalten und beim Schliessen/Neuladen der Seite verworfen.
-- Unterstützte Client-Aufrufe: `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file, processSettings)`.
+- Unterstützte Client-Aufrufe: `health()`, `connect()`, `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file, processSettings)`.
 - STL/3MF-Uploads werden vor dem Senden auf Dateityp, Dateiname und 64-MB-Grenze geprüft.
 - Zugangsdaten werden nicht in Local Storage, Cookies oder Projektdateien geschrieben.
 - Die Client-Bibliothek ist eingebunden; das Bedienfeld bietet Verbindung prüfen, in Bambu öffnen, Modell prüfen, ausrichten/anordnen und slicen.
-- Das Zugriffstoken wird nur im Eingabefeld und im Arbeitsspeicher gehalten; die Schaltfläche «Token löschen» entfernt es aus dem Client. Die zusätzliche Schaltfläche «Lokalen Dienst prüfen» fragt zuerst den Health-Endpunkt ab und benötigt noch kein Token. Erst «Bambu Studio erkennen» prüft mit dem lokalen Zugriffstoken, ob die Desktop-Anwendung gefunden wird.
+- Die Schaltfläche «Lokalen Dienst prüfen» fragt zuerst den Health-Endpunkt ab und benötigt kein Token. Die anderen Aktionen bauen bei Bedarf automatisch eine lokale Sitzung auf; manuelles Token-Eingeben bleibt nur als optionale Ausweichmöglichkeit. Das Token bleibt ausschliesslich im Arbeitsspeicher und wird beim Neuladen verworfen.
 - Für Prepare/Slice wird die zurückgegebene 3MF-Datei bereitgestellt; sie muss in Bambu Studio kontrolliert werden.
 - Die Profilsuche liest vorhandene Benutzerprofile aus `%APPDATA%\\BambuStudio\\user` und `%APPDATA%\\BambuStudioBeta\\user` nur lesend aus. Sie listet Profiltyp, Anzeigename und Dateiname auf; sie ändert oder importiert keine Profile. Die tatsächlichen Speicherorte können je nach Bambu-Studio-Version und Konfiguration abweichen. Die Bedienoberfläche bietet getrennte Auswahlfelder für Drucker-, Prozess- und Filamentprofile. Beim Slicen werden ausschliesslich ausgewählte Profil-IDs an den lokalen Dienst übergeben; der PowerShell-Adapter löst diese IDs erneut gegen den aktuellen lokalen Katalog auf und übergibt die gefundenen Dateien mit `--load-settings` und `--load-filaments`. Dateipfade werden nicht vom Browser akzeptiert. Die CLI-Optionen sind in der offiziellen Bambu-Studio-Dokumentation beschrieben: https://github.com/bambulab/BambuStudio/wiki/Command-Line-Usage.
 - Das Bedienfeld enthält explizite Slicing-Felder für Schichthöhe (0,04–0,40 mm in 0,01-mm-Schritten), Wandlinien (1–10), Fülldichte (0–100 %) und Stützstrukturen (EIN/AUS). Diese Werte werden nur beim Slicing übergeben; es werden keine Drucker- oder Filamentprofile erfunden oder automatisch ausgewählt.
@@ -86,7 +88,7 @@ Die verwendeten CLI-Optionen `--orient`, `--arrange 1`, `--slice 0`, `--export-3
 
 ## Grenzen und Sicherheit
 - Die lokale Brücke ist aktuell Windows-spezifisch.
-- Die Weboberfläche muss das Token nach ausdrücklicher lokaler Eingabe erhalten; das Token darf nicht in GitHub, Projektdateien oder Screenshots gespeichert werden.
+- Der Sitzungs-Endpunkt gibt das Token ausschliesslich an die exakt erlaubten lokalen SILMO-Ursprünge aus; das Token darf nicht in GitHub, Projektdateien oder Screenshots gespeichert werden.
 - Der Dienst darf nicht auf `0.0.0.0` oder eine LAN-Adresse umgestellt werden.
 - Die direkte Verbindung dieses ChatGPT-Chats zum lokalen Windows-Dienst besteht weiterhin nicht. Das Bedienfeld wird lokal in SILMO bedient; der Chat kann es nicht selbstständig fernsteuern.
 - Keine Druckersteuerung oder Druckstartfunktion.
