@@ -502,3 +502,20 @@ Die ausgewählte Funktion A (SketchUp-artiges Drücken/Ziehen) ist im nativen OC
 ### Nächster Umsetzungsschritt
 
 Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem Windows-Laptop kontrolliert und anschliessend die CAD-Bearbeitung erweitert. Der nächste Funktionsschwerpunkt ist die robuste Bearbeitung weiterer nativer B-Rep-Flächen und Kanten, ohne die bereits bestandenen Push/Pull-, Projekt-Roundtrip- und Undo/Redo-Tests zu schwächen.
+
+
+### Offline-Paket-Browserabnahme – 5. Dezember 2026
+
+- Der vollständige Browser-Workflow wurde auf Commit `f8a96d6d3acbb3f1afb8f7eb58f1a97cc97008f3` erfolgreich abgeschlossen: Code-Checks, isolierter OCCT-Kernel sowie Chromium und Safari-kompatibles WebKit.
+- Zusätzlich wurde das tatsächlich gebaute und entpackte Offline-Paket in Chromium gestartet. Der Test prüft Startseite und 3D-Viewport, lädt Three.js/STL/OCCT-Dateien, initialisiert OCCT-WASM und erstellt einen 20 × 20 × 20-mm-Körper.
+- Geprüft wurden 8000 mm³ Volumen, Abmessungen 20 × 20 × 20 mm, sechs Flächen und zwölf Kanten. Die Freigabe des Körpers und das Schliessen des Workers werden ebenfalls ausgeführt.
+- Der Offline-Server verweigert Zugriffe auf interne Python-Skripte und `.git`-Dateien mit HTTP 403. Der Browser-Test prüft ausserdem, dass keine Bambu-Skripte eingebunden sind und keine Browserfehler auftreten.
+- **Ergebnis:** Alle Schritte des GitHub-Workflows `47550867976` erfolgreich. Das Paket-Artefakt wurde heruntergeladen und die enthaltene ZIP-Datei unabhängig auf 59 Einträge, benötigte Laufzeitdateien und fehlende Bambu-Dateien geprüft.
+- PR #74 bleibt offen und im Draft. Kein Merge, keine Veröffentlichung und kein Deployment. Das Paket ist noch nicht auf dem Windows-Laptop installiert.
+
+### Nächster Entwicklungsschritt: native Flächen- und Kantenauswahl absichern
+
+- Die bestehende Push/Pull-Funktion bleibt auf native OCCT-B-Rep-Körper begrenzt; gewöhnliche Meshes und importierte STL-Netze dürfen nicht so behandelt werden, als hätten sie automatisch editierbare B-Rep-Flächen.
+- Als Nächstes werden Flächen- und Kantentreffer auf triangulierten planaren Meshes gezielt verglichen: interne Dreieckskanten dürfen keine künstlichen Modellkanten erzeugen, echte scharfe Kanten müssen auswählbar bleiben und die Auswahl muss über unterschiedliche Kameraabstände stabil sein.
+- Danach folgt ein eigener Regressionstest für mehrere aufeinanderfolgende Bearbeitungen mit Fehlerabbruch: Wenn eine OCCT-Operation ungültige Geometrie erzeugt oder scheitert, müssen Originalkörper, Worker-Handle, Undo/Redo und gespeicherte Konstruktionsquelle unverändert bleiben.
+- Erst nach diesen Tests wird entschieden, ob und wie Mesh-Objekte in echte B-Rep-Körper überführt werden. Eine blosse optische Mesh-Auswahl wird nicht als native CAD-Bearbeitung ausgegeben.
