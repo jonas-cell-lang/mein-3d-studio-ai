@@ -134,6 +134,114 @@ self.addEventListener("message", async (event) => {
       kernel.release(pushPullBase);
     }
 
+    // Sequential Push/Pull: edit the same B-Rep twice after re-reading its topology.
+    // Start with a 20 mm cube, extend +X by 5 mm, then extend the opposite -X face by 3 mm.
+    let sequentialShape = kernel.makeBox(20, 20, 20);
+    const sequentialSteps = [];
+    const pushPullOutward = (source, axis, extreme, distanceMM) => {
+      const bounds = kernel.getBoundingBox(source, { precise: true, useTriangulation: false });
+      const minKey = ["xmin", "ymin", "zmin"][axis];
+      const maxKey = ["xmax", "ymax", "zmax"][axis];
+      const targetCoordinate = extreme === "max" ? bounds[maxKey] : bounds[minKey];
+      const solidCenter = [
+        (bounds.xmin + bounds.xmax) / 2,
+        (bounds.ymin + bounds.ymax) / 2,
+        (bounds.zmin + bounds.zmax) / 2
+      ];
+      const faces = kernel.getSubShapes(source, "face");
+      let translated = null;
+      let prism = null;
+      let resultShape = null;
+      try {
+        const candidates = faces.filter(face => kernel.surfaceType(face) === "plane").map(face => {
+          const mesh = kernel.tessellate(face);
+          const center = [0, 0, 0];
+          const count = mesh.positions.length / 3;
+          for (let index = 0; index < count; index++) {
+            for (let component = 0; component < 3; component++) {
+              center[component] += mesh.positions[index * 3 + component] / count;
+            }
+          }
+          return { face, mesh, center, delta: Math.abs(center[axis] - targetCoordinate) };
+        });
+        if (!candidates.length) throw new Error("Sequential Push/Pull could not find a planar face.");
+        candidates.sort((a, b) => a.delta - b.delta);
+        const target = candidates[0];
+        if (target.delta > 1e-5) throw new Error("Sequential Push/Pull could not resolve the requested outer face.");
+        const normal = [0, 0, 0];
+        for (let index = 0; index < target.mesh.indices.length; index += 3) {
+          const ids = [target.mesh.indices[index], target.mesh.indices[index + 1], target.mesh.indices[index + 2]];
+          const point = id => [
+            target.mesh.positions[id * 3],
+            target.mesh.positions[id * 3 + 1],
+            target.mesh.positions[id * 3 + 2]
+          ];
+          const a = point(ids[0]), b = point(ids[1]), c = point(ids[2]);
+          const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+          const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+          normal[0] += ab[1] * ac[2] - ab[2] * ac[1];
+          normal[1] += ab[2] * ac[0] - ab[0] * ac[2];
+          normal[2] += ab[0] * ac[1] - ab[1] * ac[0];
+        }
+        const normalLength = Math.hypot(...normal);
+        if (!Number.isFinite(normalLength) || normalLength < 1e-9) {
+          throw new Error("Sequential Push/Pull found a degenerate face normal.");
+        }
+        for (let component = 0; component < 3; component++) normal[component] /= normalLength;
+        const outwardDot = normal.reduce((sum, value, component) =>
+          sum + value * (target.center[component] - solidCenter[component]), 0);
+        if (Math.abs(outwardDot) < 1e-9) throw new Error("Sequential Push/Pull could not orient the face normal.");
+        if (outwardDot < 0) for (let component = 0; component < 3; component++) normal[component] *= -1;
+        const overlap = 0.01;
+        translated = kernel.translate(target.face,
+          normal[0] * -overlap, normal[1] * -overlap, normal[2] * -overlap);
+        prism = kernel.extrude(translated,
+          normal[0] * (distanceMM + overlap),
+          normal[1] * (distanceMM + overlap),
+          normal[2] * (distanceMM + overlap));
+        resultShape = kernel.fuse(source, prism);
+        if (kernel.getShapeType(resultShape) !== "solid") {
+          const solids = kernel.getSubShapes(resultShape, "solid");
+          if (!Array.isArray(solids) || solids.length !== 1) {
+            if (Array.isArray(solids)) solids.forEach(solid => kernel.release(solid));
+            throw new Error("Sequential Push/Pull did not return exactly one solid.");
+          }
+          const compound = resultShape;
+          resultShape = solids[0];
+          kernel.release(compound);
+        }
+        const volume = kernel.getVolume(resultShape);
+        if (!kernel.isValid(resultShape) || kernel.getShapeType(resultShape) !== "solid" || volume <= 0) {
+          throw new Error("Sequential Push/Pull produced an invalid solid.");
+        }
+        const output = resultShape;
+        resultShape = null;
+        return { shape: output, volume, normal, faceAreaMM2: kernel.getSurfaceArea(target.face) };
+      } finally {
+        if (resultShape) kernel.release(resultShape);
+        if (prism) kernel.release(prism);
+        if (translated) kernel.release(translated);
+        faces.forEach(face => kernel.release(face));
+      }
+    };
+    try {
+      const firstStep = pushPullOutward(sequentialShape, 0, "max", 5);
+      kernel.release(sequentialShape);
+      sequentialShape = firstStep.shape;
+      sequentialSteps.push({ volumeMM3: firstStep.volume, faceAreaMM2: firstStep.faceAreaMM2 });
+      const secondStep = pushPullOutward(sequentialShape, 0, "min", 3);
+      kernel.release(sequentialShape);
+      sequentialShape = secondStep.shape;
+      sequentialSteps.push({ volumeMM3: secondStep.volume, faceAreaMM2: secondStep.faceAreaMM2 });
+      if (Math.abs(sequentialSteps[0].volumeMM3 - 10000) > 1e-6 ||
+          Math.abs(sequentialSteps[1].volumeMM3 - 11200) > 1e-6 ||
+          sequentialSteps.some(step => Math.abs(step.faceAreaMM2 - 400) > 1e-6)) {
+        throw new Error("Sequential Push/Pull volume or refreshed face topology did not match the analytic result.");
+      }
+    } finally {
+      if (sequentialShape) kernel.release(sequentialShape);
+    }
+
     // Explicitly release all tracked shapes and prove the kernel remains reusable.
     kernel.releaseAll();
     const reuseBox = kernel.makeBox(2, 2, 2);
@@ -180,6 +288,11 @@ self.addEventListener("message", async (event) => {
         outwardVolumeMM3: 6000 + pushPullFaceAreaMM2 * 5,
         inwardVolumeMM3: 6000 - pushPullFaceAreaMM2 * 5,
         solidCount: 1
+      },
+      sequentialPushPullStress: {
+        status: "passed",
+        steps: sequentialSteps,
+        finalVolumeMM3: sequentialSteps[1].volumeMM3
       },
       releaseAndReuse: { status: "passed", boxVolume: reuseVolume }
     });
