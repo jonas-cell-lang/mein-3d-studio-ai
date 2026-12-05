@@ -40,3 +40,9 @@ test('selected profile IDs resolve only against discovered local profile entries
   assert.match(script, /--load-filaments/);
   assert.match(script, /ProfileSelectionJson/);
 });
+
+test('profile catalog exposes compatibility metadata without exposing paths to the UI', () => {
+  assert.match(script, /compatiblePrinters = @\(\$config\.compatible_printers/);
+  assert.match(script, /compatiblePrintersCondition = if \(\$config\.compatible_printers_condition\)/);
+  assert.match(script, /inherits = if \(\$config\.inherits\)/);
+});
