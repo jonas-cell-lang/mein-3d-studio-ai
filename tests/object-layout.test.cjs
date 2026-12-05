@@ -111,3 +111,48 @@ test('weist negative und nicht endliche feste Abstände zurück', () => {
     }), /Abstand/);
   }
 });
+
+
+test('Spiegelung bricht bei nicht invertierbarer Elternmatrix ohne Teiländerung ab', () => {
+  const THREE = require('three');
+  const { reflectObjectInWorldPlane } = require('../src/object-layout.js');
+  const parent = new THREE.Group();
+  parent.scale.set(0, 2, 3);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 3), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, 3, 4);
+  object.scale.set(1.2, 0.8, 1.1);
+  parent.updateMatrixWorld(true);
+  const before = {
+    position: object.position.clone(),
+    quaternion: object.quaternion.clone(),
+    scale: object.scale.clone()
+  };
+
+  assert.throws(() => reflectObjectInWorldPlane(object, 'x', 0, THREE), /nicht invertierbaren/);
+  assert.ok(object.position.distanceTo(before.position) < 1e-12);
+  assert.ok(object.quaternion.angleTo(before.quaternion) < 1e-12);
+  assert.ok(object.scale.distanceTo(before.scale) < 1e-12);
+});
+
+test('Spiegelung weist nicht darstellbare Scherung zurück, ohne das Objekt zu verändern', () => {
+  const THREE = require('three');
+  const { reflectObjectInWorldPlane } = require('../src/object-layout.js');
+  const parent = new THREE.Group();
+  parent.rotation.z = Math.PI / 4;
+  parent.scale.set(2, 3, 1);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 3), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, 1, 0);
+  parent.updateMatrixWorld(true);
+  const before = {
+    position: object.position.clone(),
+    quaternion: object.quaternion.clone(),
+    scale: object.scale.clone()
+  };
+
+  assert.throws(() => reflectObjectInWorldPlane(object, 'x', 0, THREE), /Scherung/);
+  assert.ok(object.position.distanceTo(before.position) < 1e-12);
+  assert.ok(object.quaternion.angleTo(before.quaternion) < 1e-12);
+  assert.ok(object.scale.distanceTo(before.scale) < 1e-12);
+});
