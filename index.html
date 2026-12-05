@@ -3677,7 +3677,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <button type="button" id="bambuOpen" class="wide">In Bambu öffnen</button>
       <button type="button" id="bambuInfo" class="wide">Modell prüfen</button>
       <button type="button" id="bambuPrepare" class="wide">Ausrichten & anordnen</button>
-      <button type="button" id="bambuSlice" class="wide">Slicen</button>\n      <button type="button" id="bambuProfiles" class="wide" style="grid-column:1 / -1">Vorhandene Profile erkennen</button>
+      <button type="button" id="bambuSlice" class="wide">Slicen</button>
+      <button type="button" id="bambuProfiles" class="wide" style="grid-column:1 / -1">Vorhandene Profile erkennen</button>
     </div>
     <fieldset style="margin:10px 0 0;padding:9px;border:1px solid #38516e;border-radius:8px">
       <legend class="note">Slicing-Einstellungen</legend>
@@ -3776,7 +3777,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('bambuOpen').onclick = () => runBambuAction('open');
   $('bambuInfo').onclick = () => runBambuAction('info');
   $('bambuPrepare').onclick = () => runBambuAction('prepare');
-  $('bambuSlice').onclick = () => runBambuAction('slice');\n  $('bambuProfiles').onclick = () => runBambuAction('profiles');
+  $('bambuSlice').onclick = () => runBambuAction('slice');
+  $('bambuProfiles').onclick = () => runBambuAction('profiles');
   $('bambuClear').onclick = () => {
     bambuTokenInput.value = '';
     if (bambuClient) bambuClient.clearToken();
