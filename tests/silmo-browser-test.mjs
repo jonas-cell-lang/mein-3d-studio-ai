@@ -875,6 +875,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const inwardUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.locator('#applyOcctPushPull').click();
   await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 });
   const inwardPushPullResult = await page.evaluate(async () => ({
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
@@ -906,6 +912,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const sequentialUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.locator('#applyOcctPushPull').click();
   await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 });
   const sequentialPushPullResult = await page.evaluate(async () => ({
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
