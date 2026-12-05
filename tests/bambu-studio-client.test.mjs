@@ -114,3 +114,20 @@ test('profile discovery uses the authenticated local endpoint without uploading 
   assert.equal(captured.options.body, undefined);
   assert.equal(captured.options.headers.Authorization, 'Bearer ' + 'e'.repeat(48));
 });
+
+test('slice forwards selected profile IDs but rejects arbitrary paths', async () => {
+  const model = new Blob(['stl data']);
+  Object.defineProperties(model, { name: { value: 'part.stl' }, size: { value: 8 } });
+  let captured;
+  const client = createClient({
+    token: 'f'.repeat(48),
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, blob: async () => new Blob(['3mf result']) };
+    }
+  });
+  const selection = { machineId: 'a'.repeat(64), processId: 'b'.repeat(64), filamentIds: ['c'.repeat(64)] };
+  await client.slice(model, { layerHeight: 0.2 }, selection);
+  assert.equal(captured.options.headers['X-Profile-Selection'], JSON.stringify(selection));
+  await assert.rejects(client.slice(model, {}, { machinePath: 'C:\\\\private.json' }), /Profilauswahl/);
+});
