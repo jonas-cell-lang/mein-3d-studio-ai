@@ -455,7 +455,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   <section id="viewport">
     <button id="gizmoModeToggle" type="button" aria-pressed="false" title="Zwischen Verschieben mit Pfeilen und Drehen mit Ringen wechseln">⟳ Drehen</button>
     <button id="expandViewport" type="button" aria-label="3D-Ansicht maximieren">⛶</button>
-    <input id="rotationAngleLabel" type="number" inputmode="decimal" step="1" min="-36000" max="36000" value="0" aria-label="Drehwinkel in Grad" title="Gradzahl direkt eingeben und mit Enter bestätigen" hidden>
+    <input id="rotationAngleLabel" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="z. B. 90°" value="0" aria-label="Drehwinkel in Grad" title="Gradzahl mit optionalem °-Zeichen eingeben und mit Enter bestätigen" hidden>
     <div class="viewport-label">3D-Ansicht <span style="color:#6ee7f9">●</span> · Kamera frei</div><div id="hint"><strong>Bedienung</strong><br>Pfeile am Objekt ziehen: X / Y / Z verschieben<br>Objektkörper ziehen: in X/Y verschieben<br>Freie Fläche ziehen: Ansicht drehen<br>Im Reiter „Zeichnen“: Rechteck/Kreis auf XY skizzieren<br>Maus rechts ziehen oder Shift + Ziehen: Kamera drehen<br>Touch: freie Fläche ziehen, auf Modell ziehen zum Verschieben<br>Scrollrad: zoomen<br>Strg/Cmd+S: Projekt speichern · Strg/Cmd+O: Projekt öffnen</div>
   </section>
   <aside class="right-panel" aria-label="Eigenschaften des ausgewählten Modells">
@@ -2754,10 +2754,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       obj.updateMatrixWorld(true);
       return new THREE.Box3().setFromObject(obj);
     });
-    const gapMM = Number($('alignGapMM').value);
-    if (operation === 'gap' && (!Number.isFinite(gapMM) || gapMM < 0 || gapMM > 100000)) {
-      status.textContent = 'Bitte einen gültigen Abstand von 0 bis 100000 mm eingeben.';
-      return;
+    let gapMM = 0;
+    if (operation === 'gap') {
+      try {
+        gapMM = window.SILMONumericInput.parse($('alignGapMM').value, { unit: 'mm' });
+      } catch (error) {
+        status.textContent = error.message || 'Bitte einen gültigen Abstand mit Längeneinheit eingeben.';
+        $('alignGapMM').focus();
+        return;
+      }
+      if (!Number.isFinite(gapMM) || gapMM < 0 || gapMM > 100000) {
+        status.textContent = 'Bitte einen gültigen Abstand von 0 bis 100000 mm eingeben.';
+        $('alignGapMM').focus();
+        return;
+      }
     }
     let deltas;
     try {
@@ -3189,9 +3199,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       updateRotationAngleLabel();
       return;
     }
-    const value = Number(rotationAngleLabel.value);
+    let value;
     const axis = rotationAngleLabel.dataset.axis || 'z';
+    try {
+      value = window.SILMONumericInput.parse(rotationAngleLabel.value, { unit: 'deg' });
+    } catch (error) {
+      status.textContent = error.message || 'Bitte einen gültigen Drehwinkel eingeben.';
+      updateRotationAngleLabel();
+      return;
+    }
     if (sketchMode || !Number.isFinite(value) || value < -36000 || value > 36000 || !selected || selected.userData.locked === true) {
+      status.textContent = 'Drehwinkel muss zwischen -36000° und 36000° liegen.';
       updateRotationAngleLabel();
       return;
     }
