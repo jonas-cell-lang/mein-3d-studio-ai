@@ -193,7 +193,7 @@ async function execute(method, args) {
   }
 
   if (method === "createExtrusion") {
-    const { loops, heightMM } = args;
+    const { loops, heightMM, planeFrame = null } = args;
     if (!Array.isArray(loops) || loops.length < 1 || loops.length > 101 ||
         !Number.isFinite(heightMM) || heightMM < 0.1 || heightMM > 2000) {
       throw new Error("OCCT-Extrusion benötigt eine Aussenkontur, gültige Innenkonturen und eine Höhe von 0,1 bis 2000 mm.");
@@ -205,16 +205,42 @@ async function execute(method, args) {
       throw new Error("OCCT-Skizzenkontur enthält ungültige oder zu viele Punkte.");
     }
 
+    const frame = planeFrame || {
+      u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, 1]
+    };
+    const validAxis = axis => Array.isArray(axis) && axis.length === 3 &&
+      axis.every(value => Number.isFinite(value) && Math.abs(value) <= 1.000001);
+    if (!validAxis(frame.u) || !validAxis(frame.v) || !validAxis(frame.normal)) {
+      throw new Error("OCCT-Zeichenebene benötigt drei gültige 3D-Achsen.");
+    }
+    const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const cross = (a, b) => [
+      a[1]*b[2] - a[2]*b[1],
+      a[2]*b[0] - a[0]*b[2],
+      a[0]*b[1] - a[1]*b[0]
+    ];
+    const axisLength = axis => Math.hypot(...axis);
+    const handedness = dot(cross(frame.u, frame.v), frame.normal);
+    if ([frame.u, frame.v, frame.normal].some(axis => Math.abs(axisLength(axis) - 1) > 1e-5) ||
+        Math.abs(dot(frame.u, frame.v)) > 1e-5 ||
+        Math.abs(dot(frame.u, frame.normal)) > 1e-5 ||
+        Math.abs(dot(frame.v, frame.normal)) > 1e-5 ||
+        handedness < 0.99999) {
+      throw new Error("OCCT-Zeichenebenenachsen müssen normiert, orthogonal und rechtshändig sein.");
+    }
+
     const temporaryHandles = new Set();
     let solid = null;
+    const toPlanePoint = point => ({
+      x: point[0] * frame.u[0] + point[1] * frame.v[0],
+      y: point[0] * frame.u[1] + point[1] * frame.v[1],
+      z: point[0] * frame.u[2] + point[1] * frame.v[2]
+    });
     const makeClosedWire = points => {
       const edges = [];
       for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length];
-        const edge = kernel.makeLineEdge(
-          { x: a[0], y: a[1], z: 0 },
-          { x: b[0], y: b[1], z: 0 }
-        );
+        const a = toPlanePoint(points[i]), b = toPlanePoint(points[(i + 1) % points.length]);
+        const edge = kernel.makeLineEdge(a, b);
         edges.push(edge);
         temporaryHandles.add(edge);
       }
@@ -233,7 +259,12 @@ async function execute(method, args) {
         temporaryHandles.add(faceWithHoles);
         face = faceWithHoles;
       }
-      solid = kernel.extrude(face, 0, 0, heightMM);
+      solid = kernel.extrude(
+        face,
+        frame.normal[0] * heightMM,
+        frame.normal[1] * heightMM,
+        frame.normal[2] * heightMM
+      );
       const volumeMM3 = kernel.getVolume(solid);
       const mesh = serializeMesh(kernel.tessellate(solid));
       if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0) {
@@ -439,6 +470,176 @@ async function execute(method, args) {
     }
   }
 
+  if (method === "pushPullFace") {
+    const { shapeId, faceIndex, distanceMM } = args;
+    const shape = shapes.get(shapeId);
+    if (!shape) throw new Error("OCCT-Körperkennung ist unbekannt oder wurde freigegeben.");
+    if (!Number.isInteger(faceIndex) || faceIndex < 0 ||
+        !Number.isFinite(distanceMM) || Math.abs(distanceMM) < 0.01 || Math.abs(distanceMM) > 2000) {
+      throw new Error("Push/Pull benötigt eine gültige Flächennummer und einen Abstand von 0,01 bis 2000 mm.");
+    }
+    if (kernel.getShapeType(shape) !== "solid") {
+      throw new Error("Push/Pull ist nur für einen einzelnen OCCT-Solid verfügbar.");
+    }
+    const faces = kernel.getSubShapes(shape, "face");
+    let translatedFace = null;
+    let prism = null;
+    let resultShape = null;
+    try {
+      if (faceIndex >= faces.length) throw new Error("Die ausgewählte Flächennummer liegt ausserhalb des Körpers.");
+      const face = faces[faceIndex];
+      if (kernel.surfaceType(face) !== "plane") {
+        throw new Error("Push/Pull unterstützt in diesem Schritt nur ebene B-Rep-Flächen.");
+      }
+      const faceMesh = serializeMesh(kernel.tessellate(face));
+      const normal = [0, 0, 0];
+      for (let i = 0; i < faceMesh.indices.length; i += 3) {
+        const ids = [faceMesh.indices[i], faceMesh.indices[i + 1], faceMesh.indices[i + 2]];
+        const point = id => [
+          faceMesh.positions[id * 3],
+          faceMesh.positions[id * 3 + 1],
+          faceMesh.positions[id * 3 + 2]
+        ];
+        const a = point(ids[0]), b = point(ids[1]), c = point(ids[2]);
+        const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        normal[0] += ab[1] * ac[2] - ab[2] * ac[1];
+        normal[1] += ab[2] * ac[0] - ab[0] * ac[2];
+        normal[2] += ab[0] * ac[1] - ab[1] * ac[0];
+      }
+      const normalLength = Math.hypot(...normal);
+      if (!Number.isFinite(normalLength) || normalLength < 1e-9) {
+        throw new Error("Die Richtung der ausgewählten Fläche konnte nicht zuverlässig bestimmt werden.");
+      }
+      for (let i = 0; i < 3; i++) normal[i] /= normalLength;
+      // The winding of a tessellated face is not guaranteed to point outwards
+      // for every TopoDS face. Orient the push/pull direction away from the
+      // solid's native bounding-box center before interpreting +/- distance.
+      const bounds = kernel.getBoundingBox(shape, { precise: true, useTriangulation: false });
+      const solidCenter = [
+        (bounds.xmin + bounds.xmax) / 2,
+        (bounds.ymin + bounds.ymax) / 2,
+        (bounds.zmin + bounds.zmax) / 2
+      ];
+      const faceCenter = [0, 0, 0];
+      const vertexCount = faceMesh.positions.length / 3;
+      for (let vertex = 0; vertex < vertexCount; vertex++) {
+        faceCenter[0] += faceMesh.positions[vertex * 3] / vertexCount;
+        faceCenter[1] += faceMesh.positions[vertex * 3 + 1] / vertexCount;
+        faceCenter[2] += faceMesh.positions[vertex * 3 + 2] / vertexCount;
+      }
+      const outwardDot =
+        normal[0] * (faceCenter[0] - solidCenter[0]) +
+        normal[1] * (faceCenter[1] - solidCenter[1]) +
+        normal[2] * (faceCenter[2] - solidCenter[2]);
+      if (!Number.isFinite(outwardDot) || Math.abs(outwardDot) < 1e-9) {
+        throw new Error("Die äussere Richtung der ausgewählten OCCT-Fläche konnte nicht eindeutig bestimmt werden.");
+      }
+      if (outwardDot < 0) for (let axis = 0; axis < 3; axis++) normal[axis] *= -1;
+      const signedDistance = distanceMM;
+      const direction = Math.sign(signedDistance);
+      const distance = Math.abs(signedDistance);
+      // OCCT-Booleanoperationen sind an einer exakt koplanaren Kontaktfläche
+      // empfindlich. Die extrudierte Fläche wird deshalb um 0,01 mm in den
+      // bestehenden Körper (Fuse) bzw. aus dem Körper heraus (Cut) versetzt.
+      // So überlappen die Operanden minimal, während die gewünschte Endfläche
+      // geometrisch exakt an der angeforderten Distanz bleibt.
+      const booleanOverlapMM = 0.01;
+      const startOffset = direction > 0 ? -booleanOverlapMM : booleanOverlapMM;
+      translatedFace = kernel.translate(
+        face,
+        normal[0] * startOffset,
+        normal[1] * startOffset,
+        normal[2] * startOffset
+      );
+      const extrusionDistance = distance + booleanOverlapMM;
+      prism = kernel.extrude(
+        translatedFace,
+        normal[0] * extrusionDistance * direction,
+        normal[1] * extrusionDistance * direction,
+        normal[2] * extrusionDistance * direction
+      );
+      // Positive Werte verlängern den Körper nach aussen; negative Werte
+      // entfernen Material nach innen. Beide Ergebnisse bleiben echte B-Reps.
+      resultShape = direction > 0 ? kernel.fuse(shape, prism) : kernel.cut(shape, prism);
+
+      // OCCT Boolean APIs may wrap a single resulting solid in a Compound.
+      // Normalize that one-solid container to its actual Solid so later
+      // face/edge selection and subsequent Push/Pull operations see a B-Rep
+      // Solid, while refusing genuinely multi-solid results.
+      let resultType = kernel.getShapeType(resultShape);
+      if (resultType !== "solid") {
+        const solidCount = kernel.subShapeCount(resultShape, "solid");
+        if (solidCount !== 1) {
+          // Boolean-Fehler genauer lokalisieren: Ein leeres Compound kann
+          // sowohl von einem ungültigen Extrusionsprisma als auch von einer
+          // fehlgeschlagenen Fuse/Cut-Operation stammen.
+          const prismType = kernel.getShapeType(prism);
+          const prismValid = kernel.isValid(prism);
+          const prismVolumeMM3 = kernel.getVolume(prism);
+          const sourceVolumeMM3 = kernel.getVolume(shape);
+          const resultVolumeMM3 = kernel.getVolume(resultShape);
+          throw new Error(
+            "OCCT-Push/Pull muss genau einen Solid ergeben (Ergebnis=" +
+            resultType + ", enthaltene Solids=" + solidCount +
+            ", Prisma=" + prismType + ", Prisma gültig=" + prismValid +
+            ", Prisma-Volumen=" + prismVolumeMM3 + " mm³" +
+            ", Ausgangsvolumen=" + sourceVolumeMM3 + " mm³" +
+            ", Ergebnisvolumen=" + resultVolumeMM3 + " mm³" +
+            ", Operation=" + (direction > 0 ? "Fuse" : "Cut") +
+            ", Fläche=" + faceIndex + ", Abstand=" + distanceMM + " mm)."
+          );
+        }
+        const solids = kernel.getSubShapes(resultShape, "solid");
+        if (!Array.isArray(solids) || solids.length !== 1) {
+          if (Array.isArray(solids)) {
+            for (const solid of solids) {
+              try { kernel.release(solid); } catch { /* best effort cleanup */ }
+            }
+          }
+          throw new Error("OCCT konnte den einzelnen Solid aus dem Boolean-Compound nicht sicher extrahieren.");
+        }
+        const compoundShape = resultShape;
+        resultShape = solids[0];
+        try { kernel.release(compoundShape); } catch { /* extracted solid remains independently owned */ }
+        resultType = kernel.getShapeType(resultShape);
+      }
+
+      const volumeMM3 = kernel.getVolume(resultShape);
+      const mesh = serializeMesh(kernel.tessellate(resultShape));
+      const resultValid = kernel.isValid(resultShape);
+      if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0 ||
+          resultType !== "solid" || !resultValid) {
+        const prismType = kernel.getShapeType(prism);
+        const prismValid = kernel.isValid(prism);
+        throw new Error(
+          "OCCT-Push/Pull lieferte keinen gültigen einzelnen Solid mit positivem Volumen " +
+          "(Volumen=" + volumeMM3 + " mm³, Ergebnis=" + resultType +
+          ", gültig=" + resultValid + ", Prisma=" + prismType +
+          ", Prisma gültig=" + prismValid + ", Richtung=" + direction +
+          ", Fläche=" + faceIndex + ", Abstand=" + distanceMM + " mm)."
+        );
+      }
+      const resultId = nextShapeId++;
+      shapes.set(resultId, resultShape);
+      resultShape = null;
+      return { shapeId: resultId, volumeMM3, mesh, faceIndex, distanceMM, normal };
+    } finally {
+      if (resultShape !== null) {
+        try { kernel.release(resultShape); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      if (prism !== null) {
+        try { kernel.release(prism); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      if (translatedFace !== null) {
+        try { kernel.release(translatedFace); } catch { /* Fehlerpfad: best effort cleanup. */ }
+      }
+      for (const face of faces) {
+        try { kernel.release(face); } catch { /* best effort cleanup */ }
+      }
+    }
+  }
+
   if (method === "getWireframe") {
     const shape = shapes.get(args.shapeId);
     if (!shape) throw new Error("OCCT-Körperkennung ist unbekannt oder wurde freigegeben.");
@@ -501,7 +702,12 @@ async function execute(method, args) {
         throw new Error("Mindestens ein ausgewählter Kantenindex liegt ausserhalb des Körpers.");
       }
       const selectedEdges = edgeIndices.map(index => edges[index]);
+      const filletStartedAt = performance.now();
+      console.info("SILMO-OCCT-FILLET-BEGIN", JSON.stringify({ shapeId, edgeIndices, radiusMM,
+        edgeCount: edges.length, volumeBeforeMM3: kernel.getVolume(shape) }));
       resultShape = kernel.fillet(shape, selectedEdges, radiusMM);
+      console.info("SILMO-OCCT-FILLET-KERNEL-RETURN", JSON.stringify({ shapeId, edgeIndices,
+        elapsedMs: Math.round(performance.now() - filletStartedAt) }));
       const volumeMM3 = kernel.getVolume(resultShape);
       const mesh = serializeMesh(kernel.tessellate(resultShape));
       const positions = mesh.positions;

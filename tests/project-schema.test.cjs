@@ -293,6 +293,33 @@ test('OCCT-Konstruktionsrezepte für Quader, Skizzen und Boolesche Körper werde
   } });
   assert.equal(schema.validateProjectEnvelope(validDraft), validDraft);
 
+  const validPushPull = validProject();
+  let pushPullSource = { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 };
+  for (const [faceIndex, distanceMM] of [[0, 2], [1, -1], [2, 0.5], [3, 3], [4, -2]]) {
+    pushPullSource = { kind: 'pushPull', base: pushPullSource, faceIndex, distanceMM };
+  }
+  validPushPull.objects.push({ occtSource: pushPullSource });
+  assert.equal(schema.validateProjectEnvelope(validPushPull), validPushPull,
+    'Mehrere verschachtelte Push/Pull-Schritte müssen als Projektquelle gültig sein');
+
+  for (const invalidPushPullSource of [
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: -1, distanceMM: 1 },
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: 0, distanceMM: 0 },
+    { kind: 'pushPull', base: { kind: 'unknown' }, faceIndex: 0, distanceMM: 1 }
+  ]) {
+    const invalidPushPull = validProject();
+    invalidPushPull.objects.push({ occtSource: invalidPushPullSource });
+    assert.throws(() => schema.validateProjectEnvelope(invalidPushPull), /Push\/Pull|Konstruktionsart/);
+  }
+
+  let excessivePushPullDepth = { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 };
+  for (let index = 0; index < 33; index++) {
+    excessivePushPullDepth = { kind: 'pushPull', base: excessivePushPullDepth, faceIndex: 0, distanceMM: 1 };
+  }
+  const tooDeepPushPull = validProject();
+  tooDeepPushPull.objects.push({ occtSource: excessivePushPullDepth });
+  assert.throws(() => schema.validateProjectEnvelope(tooDeepPushPull), /Ungültige OCCT-Konstruktionsdaten/);
+
   for (const invalidSource of [
     { kind: 'chamfer', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, edgeIndices: [0, 0], distanceMM: 1 },
     { kind: 'chamfer', base: { kind: 'unknown' }, edgeIndices: [0], distanceMM: 1 },

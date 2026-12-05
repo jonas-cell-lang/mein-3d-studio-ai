@@ -18,7 +18,7 @@ permissions:
 jobs:
   browser-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,9 +49,80 @@ jobs:
           done
           cat /tmp/silmo-http.log
           exit 1
+      - name: Test isolated SketchUp modeling interactions
+        run: node tests/sketchup-modeling-focused.mjs
+      - name: Upload modeling test screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silmo-sketchup-modeling-preview
+          path: test-results/
+          if-no-files-found: ignore
       - name: Test Chromium browser interactions
         run: node tests/silmo-browser-test.mjs
       - name: Test Safari-compatible WebKit interactions
         env:
           SILMO_BROWSER: webkit
         run: node tests/silmo-browser-test.mjs
+      - name: Build offline SILMO CAD package
+        if: success()
+        run: |
+          mkdir -p dist/silmo-cad
+          cp index.html manifest.webmanifest silmo-icon.svg icon-512.png start-silmo-local.cmd dist/silmo-cad/
+          cp -R src vendor scripts docs dist/silmo-cad/
+          rm -rf dist/silmo-cad/scripts/__pycache__
+          cd dist
+          zip -qr silmo-cad-offline.zip silmo-cad
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("silmo-cad-offline.zip")
+          required = (
+              "silmo-cad/index.html",
+              "silmo-cad/start-silmo-local.cmd",
+              "silmo-cad/scripts/silmo-local.py",
+              "silmo-cad/docs/LOCAL_START.md",
+              "silmo-cad/vendor/three/three.min.js",
+              "silmo-cad/vendor/three/STLLoader.js",
+              "silmo-cad/vendor/three/STLExporter.js",
+              "silmo-cad/vendor/occt/silmo-occt-worker.js",
+              "silmo-cad/vendor/occt/occt-wasm.wasm",
+          )
+          with ZipFile(archive) as package:
+              names = set(package.namelist())
+              missing = [name for name in required if name not in names]
+              if missing:
+                  raise SystemExit("Offline-Paket unvollständig: " + ", ".join(missing))
+              unexpected = [name for name in names if "bambu" in name.lower()]
+              if unexpected:
+                  raise SystemExit("Bambu-Dateien dürfen nicht im SILMO-Paket sein: " + ", ".join(unexpected))
+              empty = [name for name in required if package.getinfo(name).file_size <= 0]
+              if empty:
+                  raise SystemExit("Leere Laufzeitdateien: " + ", ".join(empty))
+          print(f"Offline-CAD-Paket geprüft: {archive.stat().st_size} Bytes.")
+          PY
+      - name: Extract offline CAD package for smoke test
+        run: |
+          mkdir -p /tmp/silmo-offline-check
+          unzip -q dist/silmo-cad-offline.zip -d /tmp/silmo-offline-check
+      - name: Start extracted offline CAD package
+        run: |
+          cd /tmp/silmo-offline-check/silmo-cad
+          SILMO_WEB_PORT=4174 python3 scripts/silmo-local.py >/tmp/silmo-offline-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4174/index.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/silmo-offline-server.log
+          exit 1
+      - name: Test extracted offline CAD package in Chromium
+        run: node tests/silmo-offline-package-smoke.mjs
+      - name: Upload offline SILMO CAD package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silmo-cad-offline-package
+          path: dist/silmo-cad-offline.zip
+          if-no-files-found: error
+          retention-days: 14

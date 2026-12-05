@@ -200,12 +200,74 @@
     return geometry;
   }
 
+  function createThreePointArcCurve(pathPoints) {
+    const maximumPathPoints = 1000;
+    if (!Array.isArray(pathPoints) || pathPoints.length < 3 || pathPoints.length > maximumPathPoints ||
+        !pathPoints.every(point => Array.isArray(point) && point.length >= 3 && point.slice(0, 3).every(Number.isFinite))) {
+      throw new TypeError('Ein 2D-Bogen benötigt mindestens drei gültige 3D-Punkte.');
+    }
+    const points = pathPoints.map(point => new THREE.Vector3(point[0], point[1], point[2]));
+    const start = points[0], end = points[points.length - 1];
+    const chordX = end.x - start.x, chordY = end.y - start.y;
+    const chordLength = Math.hypot(chordX, chordY);
+    if (!Number.isFinite(chordLength) || chordLength <= 1e-9) {
+      throw new Error('Start- und Endpunkt des Bogens müssen verschieden sein.');
+    }
+    let middle = null, maximumDeviation = -1;
+    for (let index = 1; index < points.length - 1; index++) {
+      const point = points[index];
+      const deviation = Math.abs(chordX * (point.y - start.y) - chordY * (point.x - start.x)) / chordLength;
+      if (deviation > maximumDeviation) { maximumDeviation = deviation; middle = point; }
+    }
+    if (!middle) throw new TypeError('Ein 2D-Bogen benötigt einen Zwischenpunkt.');
+    const z = (start.z + middle.z + end.z) / 3;
+    const planeTolerance = 1e-7 * Math.max(1, ...points.map(point => Math.abs(point.z)));
+    if (points.some(point => Math.abs(point.z - z) > planeTolerance)) {
+      throw new TypeError('Ein 2D-Bogen muss vollständig in einer Ebene liegen.');
+    }
+    const ax = start.x, ay = start.y, bx = middle.x, by = middle.y, cx = end.x, cy = end.y;
+    const determinant = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const span = Math.max(start.distanceTo(middle), middle.distanceTo(end), start.distanceTo(end), 1);
+    if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-10 * span * span) {
+      throw new Error('Die drei Bogenpunkte liegen nahezu auf einer Geraden.');
+    }
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const centerX = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / determinant;
+    const centerY = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / determinant;
+    const radius = Math.hypot(ax - centerX, ay - centerY);
+    if (!Number.isFinite(centerX) || !Number.isFinite(centerY) || !Number.isFinite(radius) || radius <= 1e-9) {
+      throw new Error('Der Bogen hat keinen gültigen Radius.');
+    }
+    const startAngle = Math.atan2(ay - centerY, ax - centerX);
+    const middleAngle = Math.atan2(by - centerY, bx - centerX);
+    const endAngle = Math.atan2(cy - centerY, cx - centerX);
+    const tau = Math.PI * 2;
+    const positiveSweep = angle => (angle % tau + tau) % tau;
+    const endSweep = positiveSweep(endAngle - startAngle);
+    const middleSweep = positiveSweep(middleAngle - startAngle);
+    const deltaAngle = middleSweep <= endSweep + 1e-10 ? endSweep : endSweep - tau;
+    if (Math.abs(deltaAngle) <= 1e-8 || Math.abs(deltaAngle) >= tau - 1e-8) {
+      throw new Error('Der Bogenwinkel ist ungültig.');
+    }
+    class CircularArcCurve3 extends THREE.Curve {
+      getPoint(t, target = new THREE.Vector3()) {
+        const angle = startAngle + deltaAngle * t;
+        return target.set(centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), z);
+      }
+    }
+    const curve = new CircularArcCurve3();
+    curve.arcLengthDivisions = 2048;
+    curve.arcData = { center: [centerX, centerY, z], radius, startAngle, deltaAngle };
+    return curve;
+  }
+
   function createPathCurve(pathPoints, type) {
     const maximumPathPoints = 1000;
     if (!Array.isArray(pathPoints) || pathPoints.length < 2 || pathPoints.length > maximumPathPoints ||
         !pathPoints.every(point => Array.isArray(point) && point.length >= 3 && point.slice(0, 3).every(Number.isFinite))) {
       throw new TypeError('Ein Pfad benötigt mindestens zwei gültige 3D-Punkte.');
     }
+    if (type === 'arc2d') return createThreePointArcCurve(pathPoints);
     const points = pathPoints.map(point => new THREE.Vector3(point[0], point[1], point[2]));
     return type === 'line2d'
       ? new THREE.LineCurve3(points[0], points[points.length - 1])
@@ -449,5 +511,5 @@
     }
   }
 
-  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry });
+  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createThreePointArcCurve, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry });
 });

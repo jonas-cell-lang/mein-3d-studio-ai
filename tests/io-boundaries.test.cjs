@@ -372,6 +372,37 @@ test('STL-Export rechnet Kopien in Millimeter um und verändert das Original nic
   });
 });
 
+test('STL-Export kann einen geprüften Blob ohne Browser-Download für die Bambu-Übergabe liefern', () => {
+  withBrowserGlobals(downloads => {
+    const geometry = new THREE.BoxGeometry(2, 4, 6);
+    const material = new THREE.MeshStandardMaterial();
+    const mesh = new THREE.Mesh(geometry, material);
+    let exportedScene = null;
+    THREE.STLExporter = class {
+      parse(scene) {
+        exportedScene = scene;
+        return 'solid silmo-direct-handoff\\nendsolid silmo-direct-handoff';
+      }
+    };
+    const state = { status: '' };
+    const io = stlIO.createSTLIO({
+      getObjects: () => [mesh],
+      addObject: () => {},
+      selectObject: () => {},
+      setStatus: value => { state.status = value; }
+    });
+    const blob = io.exportSTLBlob();
+    assert.ok(blob instanceof Blob);
+    assert.equal(blob.type, 'model/stl');
+    assert.ok(blob.size > 0);
+    assert.ok(exportedScene);
+    assert.equal(downloads.length, 0, 'direkte Übergabe darf keinen separaten Download auslösen');
+    assert.equal(state.status, '', 'stiller Export darf den normalen Status nicht überschreiben');
+    geometry.dispose();
+    material.dispose();
+  });
+});
+
 test('STL-Export weist ungültige Drehungen zurück', () => {
   withBrowserGlobals(() => {
     const geometry = new THREE.BoxGeometry(2, 2, 2);

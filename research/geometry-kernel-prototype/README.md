@@ -54,6 +54,7 @@ Der Testkorpus umfasst analytische Quader, Boolesche Durchbrüche, Platten mit 4
 - Die Mehrkörper-Kette bleibt bei Fehlern transaktional: Die Szene wird erst nach einem gültigen Endergebnis ersetzt; temporäre B-Rep-Handles werden anschliessend freigegeben. Verschachtelte Konstruktionsrezepte ermöglichen Undo/Redo und Projektwiederherstellung.
 - Gewöhnliche Meshes ohne OCCT-Konstruktionsrezept bleiben ausserhalb dieses OCCT-Pfads und verwenden weiterhin den bisherigen Mesh-/BSP-Pfad.
 - Projektdateien speichern Konstruktionsrezepte und Darstellungsgeometrie, keine rohe native OCCT-B-Rep-Datei. Bei importierten STEP-Körpern wird die begrenzte STEP-Quelldatei im Konstruktionsrezept mitgeführt.
+- Der isolierte Browser-Kerneltest prüft Push/Pull jetzt zusätzlich sequenziell am selben B-Rep: Ein 20-mm-Würfel wird zuerst um 5 mm an einer Seite und danach um 3 mm an der gegenüberliegenden Seite erweitert. Erwartete Volumina: 10'000 mm³ und anschliessend 11'200 mm³. Damit wird auch geprüft, dass nach der ersten Operation die Flächentopologie neu gelesen werden kann.
 - Ein Safari-/WebKit-Test, plattformübergreifende Leistungsmessungen und Langzeitmessungen stehen noch aus.
 
 Ein erfolgreicher isolierter Kerneltest beweist nicht automatisch die vollständige Integration sämtlicher CAD-Funktionen. Produktionsintegration, Browserregression und isolierte Kerneltests werden getrennt bewertet.
