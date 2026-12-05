@@ -3679,6 +3679,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <button type="button" id="bambuPrepare" class="wide">Ausrichten & anordnen</button>
       <button type="button" id="bambuSlice" class="wide">Slicen</button>
     </div>
+    <fieldset style="margin:10px 0 0;padding:9px;border:1px solid #38516e;border-radius:8px">
+      <legend class="note">Slicing-Einstellungen</legend>
+      <label class="note" for="bambuLayerHeight">Schichthöhe (mm), 0,04–0,40</label>
+      <input id="bambuLayerHeight" type="number" min="0.04" max="0.40" step="0.01" value="0.20" style="width:100%;margin:3px 0 7px">
+      <label class="note" for="bambuWallLoops">Wandlinien (1–10)</label>
+      <input id="bambuWallLoops" type="number" min="1" max="10" step="1" value="3" style="width:100%;margin:3px 0 7px">
+      <label class="note" for="bambuInfill">Fülldichte (0–100 %)</label>
+      <input id="bambuInfill" type="number" min="0" max="100" step="1" value="15" style="width:100%;margin:3px 0 7px">
+      <label class="note"><input id="bambuSupport" type="checkbox" checked> Stützstrukturen aktivieren</label>
+      <p class="note" style="margin:5px 0 0">Werte werden beim Slicen übergeben. Drucker- und Filamentprofil bleiben in Bambu Studio ausgewählt.</p>
+    </fieldset>
     <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
   `;
   $('exportModel').insertAdjacentElement('afterend', bambuPanel);
@@ -3724,7 +3735,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           const result = await client.info(file);
           bambuStatus.textContent = result.details || 'Modellprüfung abgeschlossen.';
         } else {
-          const result = await client[action](file);
+          const settings = action === 'slice' ? {
+            layerHeight: Number($('bambuLayerHeight').value),
+            wallLoops: Number($('bambuWallLoops').value),
+            infillPercent: Number($('bambuInfill').value),
+            supportEnabled: $('bambuSupport').checked
+          } : undefined;
+          const result = action === 'slice' ? await client.slice(file, settings) : await client[action](file);
           downloadBambuResult(result, action === 'prepare' ? 'silmo-vorbereitet.3mf' : 'silmo-gesliced.3mf');
           bambuStatus.textContent = action === 'prepare'
             ? 'Vorbereitung abgeschlossen. Die 3MF-Datei wurde bereitgestellt; bitte in Bambu Studio prüfen.'
