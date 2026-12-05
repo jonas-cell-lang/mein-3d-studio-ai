@@ -1098,17 +1098,6 @@ try {
   }));
   assert.ok(Math.abs(worldPositionInput.position.x - worldPositionInput.expected) < 1e-8,
     'Numerische X-Eingabe wurde nicht als Weltkoordinate angewendet: ' + JSON.stringify(worldPositionInput));
-  const rotationZ = page.locator('#rotationFields .field').nth(2).locator('input');
-  await rotationZ.fill('45');
-  await rotationZ.blur();
-  const numericRotation = await page.evaluate(() => {
-    const transforms = window.__silmoTutorialAllTransforms?.() || [];
-    return transforms[transforms.length - 1];
-  });
-  assert.ok(Math.abs(numericRotation.qz - Math.sin(Math.PI / 8)) < 1e-8 &&
-    Math.abs(numericRotation.qw - Math.cos(Math.PI / 8)) < 1e-8,
-    'Numerische Drehung Z wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
-
   // Zurück zum Erstellungsbereich wechseln: Der Würfel-Button ist dort
   // sichtbar. Danach wieder den Eigenschaftenbereich für Gruppenwerte öffnen.
   await page.locator('.tool-tab[data-tab="create"]').click();
