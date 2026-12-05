@@ -27,7 +27,7 @@ class SilmoHandler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         decoded = unquote(urlsplit(path).path)
-        if "\\\\" in decoded or "\\0" in decoded:
+        if "\\" in decoded or "\x00" in decoded:
             raise PermissionError("Ungültiger Projektpfad.")
         relative = decoded.lstrip("/") or "index.html"
         parts = Path(relative).parts
