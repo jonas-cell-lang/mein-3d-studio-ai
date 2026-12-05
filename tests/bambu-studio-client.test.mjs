@@ -87,6 +87,36 @@ test('detect request uses local endpoint, bearer token and no credentials', asyn
   assert.equal(captured.options.redirect, 'error');
 });
 
+
+test('automatic local connection obtains a short-lived in-memory session token', async () => {
+  let captured;
+  const client = createClient({
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return {
+        ok: true,
+        json: async () => ({ ok: true, token: '9'.repeat(48) })
+      };
+    }
+  });
+  assert.equal(client.hasToken(), false);
+  const result = await client.connect();
+  assert.deepEqual(result, { ok: true, connected: true });
+  assert.equal(client.hasToken(), true);
+  assert.equal(captured.url, 'http://127.0.0.1:4174/api/bambu/session');
+  assert.equal(captured.options.method, 'GET');
+  assert.equal(captured.options.headers, undefined);
+  assert.equal(captured.options.credentials, 'omit');
+});
+
+test('automatic local connection rejects malformed session tokens', async () => {
+  const client = createClient({
+    fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, token: 'not-a-token' }) })
+  });
+  await assert.rejects(client.connect(), /kein gültiges Sitzungstoken/);
+  assert.equal(client.hasToken(), false);
+});
+
 test('prepare returns the 3MF blob without starting a printer job', async () => {
   const model = new Blob(['stl data']);
   Object.defineProperties(model, {
