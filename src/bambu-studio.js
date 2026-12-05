@@ -1,0 +1,98 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.SILMOBambuStudio = api;
+})(globalThis, function () {
+  'use strict';
+
+  const MAX_MODEL_BYTES = 64 * 1024 * 1024;
+  const ACTIONS = new Set(['open', 'info', 'prepare', 'slice']);
+
+  function normalizeBaseUrl(value) {
+    const url = new URL(value || 'http://127.0.0.1:4174');
+    if (url.protocol !== 'http:' ||
+        !['127.0.0.1', 'localhost'].includes(url.hostname) ||
+        url.username || url.password || url.search || url.hash ||
+        (url.port && url.port !== '4174')) {
+      throw new Error('Die Bambu-Verbindung muss auf dem lokalen Laptop unter Port 4174 laufen.');
+    }
+    return url.origin;
+  }
+
+  function validateFile(file) {
+    if (!file || typeof file.name !== 'string' || !Number.isFinite(file.size) ||
+        file.size <= 0 || file.size > MAX_MODEL_BYTES) {
+      throw new Error('Bitte eine gültige STL- oder 3MF-Datei bis maximal 64 MB auswählen.');
+    }
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._ -]*\.(stl|3mf)$/i.test(file.name) ||
+        file.name.includes('..') || file.name.includes('/') || file.name.includes('\\')) {
+      throw new Error('Der Dateiname darf nur Buchstaben, Zahlen, Leerzeichen, Punkt, _ und - enthalten.');
+    }
+    return file;
+  }
+
+  function createClient(options) {
+    const settings = options || {};
+    const baseUrl = normalizeBaseUrl(settings.baseUrl);
+    const fetchImpl = settings.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+    if (typeof fetchImpl !== 'function') throw new Error('Fetch wird in diesem Browser nicht unterstützt.');
+    let token = typeof settings.token === 'string' ? settings.token : '';
+
+    function setToken(value) {
+      if (typeof value !== 'string' || value.length < 32 || value.length > 256 || !/^[a-f0-9]+$/i.test(value)) {
+        throw new Error('Das lokale Zugriffstoken hat ein ungültiges Format.');
+      }
+      token = value;
+    }
+
+    function clearToken() { token = ''; }
+
+    async function request(action, file) {
+      if (!token) throw new Error('Bitte zuerst das lokale Zugriffstoken aus dem PowerShell-Terminal eingeben.');
+      if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
+      const headers = { Authorization: 'Bearer ' + token };
+      const options = { method: 'POST', headers, cache: 'no-store', credentials: 'omit', redirect: 'error' };
+      if (action !== 'detect') {
+        validateFile(file);
+        headers['X-File-Name'] = encodeURIComponent(file.name);
+        headers['Content-Type'] = 'application/octet-stream';
+        options.body = file;
+      }
+      let response;
+      try {
+        response = await fetchImpl(baseUrl + '/api/bambu/' + action, options);
+      } catch (_) {
+        throw new Error('SILMO erreicht die lokale Bambu-Brücke nicht. Prüfe, ob der Dienst auf dem Windows-Laptop läuft.');
+      }
+      if (!response.ok) {
+        let message = 'Bambu Studio hat die Aktion abgelehnt (HTTP ' + response.status + ').';
+        try {
+          const payload = await response.json();
+          if (typeof payload.error === 'string') message = payload.error;
+        } catch (_) {}
+        throw new Error(message);
+      }
+      if (action === 'prepare' || action === 'slice') {
+        const blob = await response.blob();
+        if (!blob.size || blob.size > MAX_MODEL_BYTES * 2) {
+          throw new Error('Die zurückgegebene 3MF-Datei ist leer oder zu gross.');
+        }
+        return blob;
+      }
+      return response.json();
+    }
+
+    return Object.freeze({
+      setToken,
+      clearToken,
+      hasToken: () => token.length > 0,
+      detect: () => request('detect'),
+      open: file => request('open', file),
+      info: file => request('info', file),
+      prepare: file => request('prepare', file),
+      slice: file => request('slice', file)
+    });
+  }
+
+  return Object.freeze({ createClient, normalizeBaseUrl, validateFile, MAX_MODEL_BYTES });
+});
