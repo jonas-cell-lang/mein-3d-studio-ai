@@ -149,7 +149,7 @@ self.addEventListener("message", async (event) => {
     // Start with a 20 mm cube, extend +X by 5 mm, then extend the opposite -X face by 3 mm.
     let sequentialShape = kernel.makeBox(20, 20, 20);
     const sequentialSteps = [];
-    const pushPullOutward = (source, axis, extreme, distanceMM) => {
+    const performSequentialPushPull = (source, axis, extreme, distanceMM) => {
       const bounds = kernel.getBoundingBox(source, { precise: true, useTriangulation: false });
       const minKey = ["xmin", "ymin", "zmin"][axis];
       const maxKey = ["xmax", "ymax", "zmax"][axis];
@@ -236,11 +236,11 @@ self.addEventListener("message", async (event) => {
       }
     };
     try {
-      const firstStep = pushPullOutward(sequentialShape, 0, "max", 5);
+      const firstStep = performSequentialPushPull(sequentialShape, 0, "max", 5);
       kernel.release(sequentialShape);
       sequentialShape = firstStep.shape;
       sequentialSteps.push({ volumeMM3: firstStep.volume, faceAreaMM2: firstStep.faceAreaMM2 });
-      const secondStep = pushPullOutward(sequentialShape, 0, "min", 3);
+      const secondStep = performSequentialPushPull(sequentialShape, 0, "min", 3);
       kernel.release(sequentialShape);
       sequentialShape = secondStep.shape;
       sequentialSteps.push({ volumeMM3: secondStep.volume, faceAreaMM2: secondStep.faceAreaMM2 });
