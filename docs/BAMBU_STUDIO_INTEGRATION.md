@@ -43,12 +43,14 @@ Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Datein
 
 - Standardadresse ausschliesslich `http://127.0.0.1:4174` oder `http://localhost:4174`.
 - Token wird nur im Arbeitsspeicher gehalten und beim Schliessen/Neuladen der Seite verworfen.
-- Unterstützte Client-Aufrufe: `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file)`.
+- Unterstützte Client-Aufrufe: `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file, processSettings)`.
 - STL/3MF-Uploads werden vor dem Senden auf Dateityp, Dateiname und 64-MB-Grenze geprüft.
 - Zugangsdaten werden nicht in Local Storage, Cookies oder Projektdateien geschrieben.
 - Die Client-Bibliothek ist eingebunden; das Bedienfeld bietet Verbindung prüfen, in Bambu öffnen, Modell prüfen, ausrichten/anordnen und slicen.
 - Das Zugriffstoken wird nur im Eingabefeld und im Arbeitsspeicher gehalten; die Schaltfläche «Token löschen» entfernt es aus dem Client.
 - Für Prepare/Slice wird die zurückgegebene 3MF-Datei bereitgestellt; sie muss in Bambu Studio kontrolliert werden.
+- Das Bedienfeld enthält explizite Slicing-Felder für Schichthöhe (0,04–0,40 mm in 0,01-mm-Schritten), Wandlinien (1–10), Fülldichte (0–100 %) und Stützstrukturen (EIN/AUS). Diese Werte werden nur beim Slicing übergeben; es werden keine Drucker- oder Filamentprofile erfunden oder automatisch ausgewählt.
+- Der Browser-Client und der lokale Dienst validieren die Werte; der PowerShell-Adapter prüft sie erneut und übersetzt sie in `--layer_height`, `--wall_loops`, `--sparse_infill_density` und `--enable_support`. Die konkrete Kompatibilität muss mit der installierten Bambu-Studio-Version geprüft werden.
 
 ## PowerShell-Adapter
 `scripts/bambu-studio-bridge.ps1` verwendet die bereits installierte Bambu-Studio-EXE und benötigt keine zusätzliche Softwareinstallation.
