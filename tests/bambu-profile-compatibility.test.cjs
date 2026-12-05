@@ -34,6 +34,14 @@ test('profiles without printer restrictions are accepted as unrestricted', () =>
   }).status, 'compatible');
 });
 
+test('inherited profiles are not declared fully compatible from partial metadata', () => {
+  const result = checkProfileCompatibility(machine, {
+    type: 'filament', inherits: 'Generic PLA @base',
+    compatiblePrinters: ['Bambu Lab A1 0.4 nozzle']
+  });
+  assert.equal(result.status, 'unknown');
+});
+
 test('selection aggregates process and filament checks conservatively', () => {
   const result = checkSelection(machine,
     { type: 'process', compatiblePrinters: ['Bambu Lab A1 0.4 nozzle'] },
