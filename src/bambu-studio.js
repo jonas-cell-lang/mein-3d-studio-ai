@@ -52,7 +52,7 @@
       if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
       const headers = { Authorization: 'Bearer ' + token };
       const options = { method: 'POST', headers, cache: 'no-store', credentials: 'omit', redirect: 'error' };
-      if (action !== 'detect') {
+      if (action !== 'detect' && action !== 'profiles') {
         validateFile(file);
         if (action === 'slice' && processSettings !== undefined) {
           const settings = processSettings;
@@ -107,7 +107,8 @@
       setToken,
       clearToken,
       hasToken: () => token.length > 0,
-      detect: () => request('detect'),\n      profiles: () => request('profiles'),
+      detect: () => request('detect'),
+      profiles: () => request('profiles'),
       open: file => request('open', file),
       info: file => request('info', file),
       prepare: file => request('prepare', file),
