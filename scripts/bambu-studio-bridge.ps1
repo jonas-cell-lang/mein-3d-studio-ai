@@ -70,6 +70,9 @@ function Get-BambuProfileCatalog {
                                 $entries += [pscustomobject]@{
                                     id = $id; type = $kind; name = $label
                                     source = "Benutzerprofil"; fileName = $file.Name; path = $canonical
+                                    inherits = if ($config.inherits) { [string]$config.inherits } else { "" }
+                                    compatiblePrinters = @($config.compatible_printers | Where-Object { $_ -is [string] })
+                                    compatiblePrintersCondition = if ($config.compatible_printers_condition) { [string]$config.compatible_printers_condition } else { "" }
                                 }
                             }
                         } catch { }
