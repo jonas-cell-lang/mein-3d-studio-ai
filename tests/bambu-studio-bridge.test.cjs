@@ -45,5 +45,5 @@ test('profile catalog exposes compatibility metadata without exposing paths to t
   assert.match(script, /compatiblePrinters = @\(\$config\.compatible_printers/);
   assert.match(script, /\$compatiblePrintersCondition = ""/);
   assert.match(script, /\$compatiblePrinters = @\(\)/);
-  assert.match(script, /inherits = if \(\$config\.inherits\)/);
+  assert.match(script, /\$inherits = ""/);
 });
