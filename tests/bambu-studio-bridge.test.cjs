@@ -21,3 +21,12 @@ test('bridge does not start prints or contact network services', () => {
   assert.match(docs, /startet keine Druckaufträge/);
   assert.match(docs, /localhost/);
 });
+
+test('bridge can list local user profiles without changing profile files', () => {
+  assert.match(script, /ValidateSet\("Detect", "Profiles"/);
+  assert.match(script, /function Get-BambuProfileCatalog/);
+  assert.match(script, /BambuStudioBeta/);
+  assert.match(script, /ConvertTo-Json -Depth 5 -Compress/);
+  assert.match(script, /Get-ChildItem -LiteralPath \$folder -Filter "\*\.json" -File/);
+  assert.doesNotMatch(script, /Set-Content|Out-File|Copy-Item|Remove-Item.*profile/i);
+});
