@@ -97,3 +97,20 @@ test('slice sends only validated explicit process settings to the local bridge',
   await assert.rejects(client.slice(model, { layerHeight: 0.205 }), /Schichthöhe/);
   await assert.rejects(client.slice(model, { printer: 'A1' }), /Ungültige Slicing-Einstellungen/);
 });
+
+test('profile discovery uses the authenticated local endpoint without uploading a model', async () => {
+  let captured;
+  const profiles = [{ id: 'a'.repeat(64), type: 'filament', name: 'PLA', fileName: 'pla.json' }];
+  const client = createClient({
+    token: 'e'.repeat(48),
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, json: async () => ({ ok: true, action: 'profiles', profiles }) };
+    }
+  });
+  const result = await client.profiles();
+  assert.deepEqual(result.profiles, profiles);
+  assert.equal(captured.url, 'http://127.0.0.1:4174/api/bambu/profiles');
+  assert.equal(captured.options.body, undefined);
+  assert.equal(captured.options.headers.Authorization, 'Bearer ' + 'e'.repeat(48));
+});
