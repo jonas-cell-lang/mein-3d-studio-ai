@@ -396,7 +396,8 @@
       }
     }
 
-    function exportSTL() {
+    function exportSTL(options) {
+      const shouldDownload = !options || options.download !== false;
       if (typeof THREE.STLExporter === 'undefined') {
         deps.setStatus('STL-Export konnte nicht geladen werden. Bitte lokale Runtime prüfen.');
         return;
@@ -456,25 +457,29 @@
           throw new Error('Der STL-Exporter hat keine gültige ASCII-STL-Datei erzeugt.');
         }
         const blob = new Blob([stlText], { type: 'model/stl' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'silmo-3d-modell.stl';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-        deps.setStatus('STL exportiert: alle Modelle in Millimetern');
-        if (typeof deps.onExported === 'function') deps.onExported();
+        if (shouldDownload) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'silmo-3d-modell.stl';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          deps.setStatus('STL exportiert: alle Modelle in Millimetern');
+          if (typeof deps.onExported === 'function') deps.onExported();
+        }
+        return blob;
       } catch (error) {
         console.error(error);
         deps.setStatus('STL-Export fehlgeschlagen: ' + (error.message || 'Datei prüfen.'));
+        return null;
       } finally {
         temporaryGeometries.forEach(geometry => geometry.dispose());
       }
     }
 
-    return Object.freeze({ importSTLFile, exportSTL, analyzeSTLGeometry });
+    return Object.freeze({ importSTLFile, exportSTL, exportSTLBlob: () => exportSTL({ download: false }), analyzeSTLGeometry });
   }
 
   return Object.freeze({ createSTLIO });
