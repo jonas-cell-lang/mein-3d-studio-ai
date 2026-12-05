@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-bambu-setu
 
 ### API-Aktionen
 - `GET /health`: lokalen Dienst ohne Modell-Upload prüfen.
-- `GET /api/bambu/session`: kurzlebiges Sitzungstoken nur an einen exakt erlaubten SILMO-Ursprung ausgeben.
+- `GET /api/bambu/session`: lokales Sitzungstoken nur an einen exakt erlaubten SILMO-Ursprung ausgeben.
 - `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
 - `POST /api/bambu/open`: hochgeladene STL/3MF-Datei in Bambu Studio öffnen.
 - `POST /api/bambu/info`: Modellinformationen abfragen.
