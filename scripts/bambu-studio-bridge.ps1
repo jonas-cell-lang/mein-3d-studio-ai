@@ -105,7 +105,7 @@ function Get-SelectedProfileArguments {
         $machinePath = if ($machine) { $machine.path } else { "" }
         $processPath = if ($process) { $process.path } else { "" }
         if (($machinePath + $processPath) -match ";") { throw "Profilpfad enthält ein nicht unterstütztes Trennzeichen." }
-        $argsOut += "--load-settings=$machinePath;$processPath"
+        $argsOut += @("--load-settings", "$machinePath;$processPath")
     }
     if ($null -ne $selection.filamentIds) {
         if ($selection.filamentIds -isnot [array] -or $selection.filamentIds.Count -gt 8) { throw "Ungültige Filamentprofil-Auswahl." }
@@ -117,7 +117,7 @@ function Get-SelectedProfileArguments {
             if ($profile.path -match ";") { throw "Filamentprofilpfad enthält ein nicht unterstütztes Trennzeichen." }
             $filamentPaths += $profile.path
         }
-        if ($filamentPaths.Count -gt 0) { $argsOut += "--load-filaments=$($filamentPaths -join ";")" }
+        if ($filamentPaths.Count -gt 0) { $argsOut += @("--load-filaments", ($filamentPaths -join ";")) }
     }
     return $argsOut
 }
