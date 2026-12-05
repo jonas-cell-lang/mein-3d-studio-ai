@@ -12,7 +12,7 @@ SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben
 - Jede Aktion ausser dem Health-Check verlangt das Token.
 - Nimmt STL/3MF als Binärdaten entgegen, begrenzt Dateinamen und Dateigrösse und verarbeitet die Datei in einem temporären Ordner.
 - Prepare/Slice geben die erzeugte 3MF-Datei zurück. Temporäre Dateien werden danach entfernt.
-- Startet keine Druckaufträge und öffnet keine Drucker-Netzwerkverbindung.
+- Der lokale Dienst startet keine Druckaufträge und öffnet keine Drucker-Netzwerkverbindung.
 
 ### Start unter Windows
 Im SILMO-Projektordner eine zweite PowerShell öffnen:
