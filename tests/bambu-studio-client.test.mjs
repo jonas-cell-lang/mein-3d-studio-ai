@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, normalizeBaseUrl, validateFile } from '../src/bambu-studio.js';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { createClient, normalizeBaseUrl, validateFile } = require('../src/bambu-studio.js');
 
 test('browser client only targets the local Windows bridge', () => {
   assert.equal(normalizeBaseUrl(undefined), 'http://127.0.0.1:4174');
