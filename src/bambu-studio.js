@@ -47,13 +47,24 @@
 
     function clearToken() { token = ''; }
 
-    async function request(action, file) {
+    async function request(action, file, processSettings) {
       if (!token) throw new Error('Bitte zuerst das lokale Zugriffstoken aus dem PowerShell-Terminal eingeben.');
       if (action !== 'detect' && !ACTIONS.has(action)) throw new Error('Diese Bambu-Aktion ist nicht freigegeben.');
       const headers = { Authorization: 'Bearer ' + token };
       const options = { method: 'POST', headers, cache: 'no-store', credentials: 'omit', redirect: 'error' };
       if (action !== 'detect') {
         validateFile(file);
+        if (action === 'slice' && processSettings !== undefined) {
+          const settings = processSettings;
+          const allowed = ['layerHeight', 'wallLoops', 'infillPercent', 'supportEnabled'];
+          if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
+              Object.keys(settings).some(key => !allowed.includes(key))) throw new Error('Ungültige Slicing-Einstellungen.');
+          if ('layerHeight' in settings && (typeof settings.layerHeight !== 'number' || !Number.isFinite(settings.layerHeight) || settings.layerHeight < 0.04 || settings.layerHeight > 0.4 || Math.abs(settings.layerHeight / 0.01 - Math.round(settings.layerHeight / 0.01)) > 1e-8)) throw new Error('Ungültige Schichthöhe.');
+          if ('wallLoops' in settings && (!Number.isInteger(settings.wallLoops) || settings.wallLoops < 1 || settings.wallLoops > 10)) throw new Error('Ungültige Wandlinien.');
+          if ('infillPercent' in settings && (!Number.isInteger(settings.infillPercent) || settings.infillPercent < 0 || settings.infillPercent > 100)) throw new Error('Ungültige Fülldichte.');
+          if ('supportEnabled' in settings && typeof settings.supportEnabled !== 'boolean') throw new Error('Ungültige Stützstrukturen.');
+          headers['X-Process-Settings'] = JSON.stringify(settings);
+        }
         headers['X-File-Name'] = encodeURIComponent(file.name);
         headers['Content-Type'] = 'application/octet-stream';
         options.body = file;
@@ -90,7 +101,7 @@
       open: file => request('open', file),
       info: file => request('info', file),
       prepare: file => request('prepare', file),
-      slice: file => request('slice', file)
+      slice: (file, processSettings) => request('slice', file, processSettings)
     });
   }
 
