@@ -36,6 +36,7 @@ export function resolvePublicPath(pathname) {
   if (decoded.includes('\0') || decoded.includes('\\')) throw new Error('Ungültiger URL-Pfad.');
   const clean = decoded.replace(/^\/+/, '') || 'index.html';
   const segments = clean.split('/');
+  if (segments.some(segment => segment.startsWith('.'))) throw new Error('Versteckte Projektdateien werden nicht ausgeliefert.');
   if (segments.some(segment => !segment || segment === '.' || segment === '..')) {
     throw new Error('Ungültiger URL-Pfad.');
   }
