@@ -71,6 +71,14 @@ class SilmoHandler(SimpleHTTPRequestHandler):
 
 
 def main():
+    runtime_files = (
+        ROOT / "vendor" / "three" / "three.min.js",
+        ROOT / "vendor" / "three" / "STLLoader.js",
+        ROOT / "vendor" / "three" / "STLExporter.js",
+        ROOT / "vendor" / "occt" / "silmo-occt-worker.js",
+        ROOT / "vendor" / "occt" / "occt-wasm.wasm",
+    )
+    missing = [str(path.relative_to(ROOT)) for path in runtime_files if not path.is_file()]
     server = ThreadingHTTPServer((HOST, PORT), SilmoHandler)
     print("SILMO – lokaler CAD-Start")
     print("=========================")
@@ -78,6 +86,11 @@ def main():
     print("Nur lokaler Zugriff auf diesem Laptop.")
     print("Python-Standardbibliothek: keine Zusatzpakete, keine Downloads.")
     print("Keine Bambu-Verbindung und kein Druckdienst in SILMO.")
+    if missing:
+        print("HINWEIS: Die 3D-Laufzeit ist noch nicht vollständig vorhanden:")
+        for item in missing:
+            print("  - " + item)
+        print("Die Seite kann starten, aber 3D-Ansicht/OCCT sind erst mit diesen Dateien voll funktionsfähig.")
     print("Beenden mit Ctrl+C.")
     try:
         server.serve_forever()
