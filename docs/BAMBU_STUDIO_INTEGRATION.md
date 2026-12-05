@@ -34,6 +34,17 @@ SILMO muss lokal unter `http://localhost:4173/` oder `http://127.0.0.1:4173/` la
 
 Für Dateiaktionen wird der Dateiinhalt als Request-Body übertragen; der Dateiname steht in `X-File-Name`, das Token in `Authorization: Bearer ...`. Die SILMO-Oberfläche ist noch nicht mit diesen Endpunkten verdrahtet; dieser Schritt erstellt zunächst die lokale Dienstschicht und ihre automatisierten Sicherheitstests.
 
+## SILMO-Browser-Client
+
+`src/bambu-studio.js` ist in `index.html` eingebunden und stellt der SILMO-Oberfläche einen lokalen Client zur Verfügung:
+
+- Standardadresse ausschliesslich `http://127.0.0.1:4174` oder `http://localhost:4174`.
+- Token wird nur im Arbeitsspeicher gehalten und beim Schliessen/Neuladen der Seite verworfen.
+- Unterstützte Client-Aufrufe: `detect()`, `open(file)`, `info(file)`, `prepare(file)`, `slice(file)`.
+- STL/3MF-Uploads werden vor dem Senden auf Dateityp, Dateiname und 64-MB-Grenze geprüft.
+- Zugangsdaten werden nicht in Local Storage, Cookies oder Projektdateien geschrieben.
+- Die Client-Bibliothek ist eingebunden und separat getestet; sichtbare Bambu-Bedienelemente und eine Verbindung zur ChatGPT-Sitzung sind noch nicht fertiggestellt.
+
 ## PowerShell-Adapter
 `scripts/bambu-studio-bridge.ps1` verwendet die bereits installierte Bambu-Studio-EXE und benötigt keine zusätzliche Softwareinstallation.
 
