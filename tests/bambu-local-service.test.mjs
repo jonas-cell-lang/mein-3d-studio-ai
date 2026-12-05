@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isAllowedOrigin, safeModelFilename, tokenMatches, createServer } from '../scripts/bambu-local-service.mjs';
+import { isAllowedOrigin, safeModelFilename, tokenMatches, createServer, validateBridgeProcessSettings } from '../scripts/bambu-local-service.mjs';
 
 test('local bridge only accepts the exact local SILMO origins', () => {
   assert.equal(isAllowedOrigin('http://localhost:4173'), true);
@@ -58,4 +58,21 @@ test('open action retains its temporary model until the desktop app can read it'
   assert.match(source, /if \(action === 'open'\) preserveTempForOpen = true/);
   assert.match(source, /10 \* 60 \* 1000/);
   assert.match(source, /else if \(tempDirectory\)[\s\S]*?await rm\(tempDirectory/);
+});
+
+test('local bridge validates slicing settings and rejects unsafe or unknown values', () => {
+  assert.deepEqual(validateBridgeProcessSettings(JSON.stringify({
+    layerHeight: 0.2, wallLoops: 3, infillPercent: 15, supportEnabled: false
+  })), { layerHeight: 0.2, wallLoops: 3, infillPercent: 15, supportEnabled: false });
+  assert.deepEqual(validateBridgeProcessSettings(undefined), {});
+  for (const value of [
+    '{"printer":"A1"}',
+    '{"layerHeight":0.205}',
+    '{"layerHeight":0.5}',
+    '{"wallLoops":0}',
+    '{"infillPercent":101}',
+    '{"supportEnabled":"yes"}',
+    'not-json',
+    '[]'
+  ]) assert.throws(() => validateBridgeProcessSettings(value));
 });
