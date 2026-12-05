@@ -473,3 +473,11 @@ Die ausgewählte Funktion A (SketchUp-artiges Drücken/Ziehen) ist im nativen OC
 
 **Validierungsstatus:** Die Code-Checks waren auf Commit `1af03b035378cfd8e8f206a87884b2e7ed463e4c` erfolgreich. Der isolierte OCCT- und der Browser-Interaktionstest liefen beim letzten Abruf noch. Deshalb ist die vollständige Push/Pull-Abnahme noch nicht als abgeschlossen markiert.
 
+### Push/Pull-Projekt-Roundtrip – 5. Dezember 2026
+
+- Ergänzter Browser-Regressionstest für eine verschachtelte Konstruktionskette aus mehreren aufeinanderfolgenden Push/Pull-Schritten.
+- Der Test speichert das Projekt als echte JSON-Datei, prüft die gespeicherten Push/Pull-Rezepte und öffnet die Datei in einem frischen Browserkontext.
+- Nach dem Import muss der OCCT-Worker den Körper aus der ursprünglichen Box und den aufeinanderfolgenden Flächenoperationen neu aufbauen.
+- Das wiederhergestellte B-Rep-Volumen muss exakt dem Volumen vor dem Speichern entsprechen; Browserfehler sind nicht zulässig.
+- **Status:** Test ist ergänzt; die Abnahme gilt erst nach erfolgreichem CI-Lauf auf dem neuen Commit als verifiziert.
+
