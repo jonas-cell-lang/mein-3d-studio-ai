@@ -15,15 +15,22 @@ SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben
 - Der lokale Dienst startet keine Druckaufträge und öffnet keine Drucker-Netzwerkverbindung.
 
 ### Start unter Windows
-Im SILMO-Projektordner eine zweite PowerShell öffnen:
+
+Im SILMO-Projektordner zuerst eine PowerShell öffnen und den lokalen SILMO-Webserver starten:
 
 ```powershell
-node .\scripts\bambu-local-service.mjs
+npm run serve:local
 ```
 
-Das Terminal zeigt die lokale Adresse und ein zufälliges Zugriffstoken. Das Terminal offen lassen, solange die Verbindung gebraucht wird. Beenden mit Ctrl+C.
+SILMO ist danach unter `http://127.0.0.1:4173/` erreichbar. Dieses Terminal offen lassen.
 
-SILMO muss lokal unter `http://localhost:4173/` oder `http://127.0.0.1:4173/` laufen.
+In einer zweiten PowerShell im selben Projektordner die Bambu-Brücke starten:
+
+```powershell
+node .\\scripts\\bambu-local-service.mjs
+```
+
+Das zweite Terminal zeigt die lokale Adresse und ein zufälliges Zugriffstoken. Beide Terminals offen lassen, solange die Verbindung gebraucht wird. Beenden jeweils mit Ctrl+C.
 
 ### API-Aktionen
 - `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
