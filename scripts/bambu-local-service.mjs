@@ -30,6 +30,37 @@ export function safeModelFilename(value) {
   return name;
 }
 
+export function validateBridgeProcessSettings(value) {
+  if (value === undefined || value === null || value === '') return Object.freeze({});
+  let input;
+  try { input = typeof value === 'string' ? JSON.parse(value) : value; }
+  catch { throw new Error('Druckeinstellungen sind kein gültiges JSON.'); }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Druckeinstellungen müssen ein Objekt sein.');
+  const allowed = new Set(['layerHeight', 'wallLoops', 'infillPercent', 'supportEnabled']);
+  for (const key of Object.keys(input)) if (!allowed.has(key)) throw new Error('Nicht unterstützte Druckeinstellung: ' + key);
+  const out = {};
+  if ('layerHeight' in input) {
+    const n = input.layerHeight;
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0.04 || n > 0.4 || Math.abs(n / 0.01 - Math.round(n / 0.01)) > 1e-8) throw new Error('Ungültige Schichthöhe.');
+    out.layerHeight = n;
+  }
+  if ('wallLoops' in input) {
+    const n = input.wallLoops;
+    if (!Number.isInteger(n) || n < 1 || n > 10) throw new Error('Ungültige Wandlinien.');
+    out.wallLoops = n;
+  }
+  if ('infillPercent' in input) {
+    const n = input.infillPercent;
+    if (!Number.isInteger(n) || n < 0 || n > 100) throw new Error('Ungültige Fülldichte.');
+    out.infillPercent = n;
+  }
+  if ('supportEnabled' in input) {
+    if (typeof input.supportEnabled !== 'boolean') throw new Error('Ungültige Stützstrukturen.');
+    out.supportEnabled = input.supportEnabled;
+  }
+  return Object.freeze(out);
+}
+
 export function tokenMatches(received, expected) {
   if (typeof received !== 'string' || typeof expected !== 'string') return false;
   const left = Buffer.from(received);
@@ -48,12 +79,13 @@ function sendJson(response, status, value) {
   response.end(body);
 }
 
-function runPowerShell(action, inputFile, outputFile) {
+function runPowerShell(action, inputFile, outputFile, processSettings = {}) {
   return new Promise((resolvePromise, reject) => {
     const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', ADAPTER, '-Action', action];
     if (inputFile) args.push('-InputFile', inputFile);
     if (outputFile) args.push('-OutputFile', outputFile);
+    if (action === 'Slice' && Object.keys(processSettings).length) args.push('-ProcessSettingsJson', JSON.stringify(processSettings));
     const child = spawn('powershell.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -131,9 +163,10 @@ export function createServer({ token, platform = process.platform } = {}) {
       tempDirectory = await mkdtemp(join(tmpdir(), 'silmo-bambu-'));
       const inputFile = join(tempDirectory, filename);
       await readRequestBody(request, inputFile);
+      const processSettings = action === 'slice' ? validateBridgeProcessSettings(request.headers['x-process-settings']) : validateBridgeProcessSettings({});
       const outputFile = action === 'prepare' || action === 'slice'
         ? join(tempDirectory, 'silmo-' + action + '.3mf') : null;
-      const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile);
+      const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile, processSettings);
       if (action === 'open') preserveTempForOpen = true;
       if (outputFile) {
         const outputStat = await stat(outputFile);
