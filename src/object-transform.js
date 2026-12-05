@@ -33,6 +33,19 @@
     });
     return center.multiplyScalar(1 / objects.length);
   }
+  function worldToLocalPosition(parent, worldPosition, THREE) {
+    parent.updateMatrixWorld(true);
+    const matrix = parent.matrixWorld;
+    const determinant = matrix?.determinant?.();
+    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+      throw new Error('Die Weltverschiebung ist wegen einer nicht invertierbaren Elterntransformation nicht möglich.');
+    }
+    const local = worldPosition.clone().applyMatrix4(matrix.clone().invert());
+    if (![local.x, local.y, local.z].every(Number.isFinite)) {
+      throw new Error('Die Weltverschiebung würde ungültige lokale Koordinaten erzeugen.');
+    }
+    return local;
+  }
   function setObjectWorldPosition(object, worldPosition, THREE) {
     validate([object], THREE);
     if (!worldPosition || ![worldPosition.x,worldPosition.y,worldPosition.z].every(Number.isFinite)) {
@@ -40,8 +53,7 @@
     }
     const target = new THREE.Vector3(worldPosition.x, worldPosition.y, worldPosition.z);
     if (object.parent) {
-      object.parent.updateMatrixWorld(true);
-      object.position.copy(object.parent.worldToLocal(target));
+      object.position.copy(worldToLocalPosition(object.parent, target, THREE));
     } else {
       object.position.copy(target);
     }
@@ -56,8 +68,7 @@
     const worldPosition = object.getWorldPosition(new THREE.Vector3());
     worldPosition[axis] += distance;
     if (object.parent) {
-      object.parent.updateMatrixWorld(true);
-      object.position.copy(object.parent.worldToLocal(worldPosition));
+      object.position.copy(worldToLocalPosition(object.parent, worldPosition, THREE));
     } else {
       object.position.copy(worldPosition);
     }
@@ -69,7 +80,22 @@
     validate(objects, THREE);
     if (!AXES.has(axis) || !Number.isFinite(distance)) throw new Error('Ungültige Verschiebung der Auswahl.');
     const targets = normalizeSelection(objects);
-    targets.forEach(object => translateObjectAlongWorldAxis(object, axis, distance, THREE));
+    // Alle Zielpositionen vorab berechnen. Eine singuläre Gruppenmatrix darf
+    // nicht dazu führen, dass nur ein Teil der Auswahl verschoben wird.
+    const prepared = targets.map(object => {
+      object.updateMatrixWorld(true);
+      const worldPosition = object.getWorldPosition(new THREE.Vector3());
+      worldPosition[axis] += distance;
+      const localPosition = object.parent
+        ? worldToLocalPosition(object.parent, worldPosition, THREE)
+        : worldPosition;
+      return { object, localPosition };
+    });
+    prepared.forEach(({ object, localPosition }) => {
+      object.position.copy(localPosition);
+      object.updateMatrix();
+      object.updateMatrixWorld(true);
+    });
     return getWorldSelectionCenter(targets, THREE);
   }
   function scaleSelectionAroundWorldCenter(objects, factor, THREE) {
