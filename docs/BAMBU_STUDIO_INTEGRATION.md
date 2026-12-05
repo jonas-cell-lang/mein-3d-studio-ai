@@ -22,7 +22,7 @@ Im SILMO-Projektordner kann die Datei `start-silmo-local.cmd` doppelt angeklickt
 npm run start:local
 ```
 
-Die CMD-Datei verwendet die vorhandene Node.js-Installation und lädt nichts herunter. Falls die Projektabhängigkeiten fehlen, stoppt sie mit einem Hinweis, statt automatisch etwas zu installieren.
+Die CMD-Datei verwendet nur die vorhandene Node.js-/npm-Installation und die lokalen Projektdateien. Die beiden lokalen Dienste benötigen keine zusätzliche npm-Installation; es wird nichts heruntergeladen.
 
 Der Startbefehl startet beide Dienste gemeinsam:
 - SILMO-Weboberfläche unter `http://127.0.0.1:4173/`
