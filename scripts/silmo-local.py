@@ -74,7 +74,8 @@ class Handler(BaseHTTPRequestHandler):
     def cors(self):
         origin=self.headers.get("Origin")
         if origin not in ALLOWED: self.json(403,{"error":"Nicht erlaubter SILMO-Ursprung."}); return False
-        self.send_header("Access-Control-Allow-Origin",origin); self.send_header("Vary","Origin"); return True
+        self._cors_origin=origin
+        return True
 
 class WebHandler(Handler):
     def do_GET(self): self.file()
@@ -98,7 +99,7 @@ class WebHandler(Handler):
 class BambuHandler(Handler):
     def do_OPTIONS(self):
         if not self.cors(): return
-        self.send_header("Access-Control-Allow-Methods","GET, POST, OPTIONS"); self.send_header("Access-Control-Allow-Headers","Authorization, Content-Type, X-File-Name, X-Process-Settings, X-Profile-Selection"); self.send_response(204); self.send_header("Cache-Control","no-store"); self.end_headers()
+        self.send_response(204); self.send_header("Access-Control-Allow-Origin",self._cors_origin); self.send_header("Vary","Origin"); self.send_header("Access-Control-Allow-Methods","GET, POST, OPTIONS"); self.send_header("Access-Control-Allow-Headers","Authorization, Content-Type, X-File-Name, X-Process-Settings, X-Profile-Selection"); self.send_header("Cache-Control","no-store"); self.end_headers()
     def do_GET(self):
         if not self.cors(): return
         if self.path=="/health": return self.json(200,{"ok":True,"service":"SILMO local Bambu bridge","platform":"win32"})
@@ -136,7 +137,7 @@ class BambuHandler(Handler):
                 keep=True; t=threading.Timer(600,lambda:shutil.rmtree(folder,ignore_errors=True)); t.daemon=True; t.start()
             if dest:
                 if not dest.is_file() or not 0<dest.stat().st_size<=MAX_OUTPUT: raise RuntimeError("Bambu Studio hat keine gültige 3MF-Ausgabedatei erstellt.")
-                body=dest.read_bytes(); self.send_response(200); self.send_header("Content-Type","model/3mf"); self.send_header("Content-Length",str(len(body))); self.send_header("Content-Disposition",'attachment; filename="silmo-'+action+'.3mf"'); self.send_header("Cache-Control","no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(body); return
+                body=dest.read_bytes(); self.send_response(200); self.send_header("Access-Control-Allow-Origin",self._cors_origin); self.send_header("Vary","Origin"); self.send_header("Content-Type","model/3mf"); self.send_header("Content-Length",str(len(body))); self.send_header("Content-Disposition",'attachment; filename="silmo-'+action+'.3mf"'); self.send_header("Cache-Control","no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(body); return
             return self.json(200,{"ok":True,"action":action,"filename":name,"details":result if action=="info" else "Datei wurde an Bambu Studio übergeben."})
         except Exception as e: return self.json(400,{"error":str(e) or e.__class__.__name__})
         finally:
