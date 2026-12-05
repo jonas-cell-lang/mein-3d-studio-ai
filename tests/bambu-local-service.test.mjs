@@ -90,3 +90,11 @@ test('local bridge validates selected Bambu profile identifiers without acceptin
     '{"filamentIds":["' + 'd'.repeat(64) + '","' + 'e'.repeat(64) + '","' + 'f'.repeat(64) + '","' + '1'.repeat(64) + '","' + '2'.repeat(64) + '","' + '3'.repeat(64) + '","' + '4'.repeat(64) + '","' + '5'.repeat(64) + '","' + '6'.repeat(64) + '"]}'
   ]) assert.throws(() => validateBridgeProfileSelection(value));
 });
+
+test('profile endpoint exposes identifiers and labels, never local filesystem paths', () => {
+  const source = readFileSync(new URL('../scripts/bambu-local-service.mjs', import.meta.url), 'utf8');
+  assert.match(source, /if \(action === 'profiles'\)/);
+  assert.match(source, /profiles\.map\(\(\{ path: _path, \.\.\.profile \}\) => profile\)/);
+  assert.match(source, /X-Profile-Selection/);
+  assert.match(source, /validateBridgeProfileSelection/);
+});
