@@ -1,0 +1,23 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const script = fs.readFileSync('scripts/bambu-studio-bridge.ps1', 'utf8');
+const docs = fs.readFileSync('docs/BAMBU_STUDIO_INTEGRATION.md', 'utf8');
+
+test('Bambu Studio bridge exposes intended local actions', () => {
+  for (const action of ['Detect', 'Open', 'Info', 'Prepare', 'Slice']) assert.match(script, new RegExp(action));
+  for (const flag of ['--info', '--orient', '--arrange', '--slice', '--export-3mf']) assert.ok(script.includes(flag));
+});
+
+test('bridge validates input and separates source from output', () => {
+  assert.match(script, /Test-Path -LiteralPath \$InputFile/);
+  assert.match(script, /\.3mf/);
+  assert.match(script, /\.stl/);
+  assert.match(script, /if \(\$output -eq \$input\)/);
+});
+
+test('bridge does not start prints or contact network services', () => {
+  assert.doesNotMatch(script, /mqtt|https?:\/\/|print\s+start|access.?code/i);
+  assert.match(docs, /startet keine Druckaufträge/);
+  assert.match(docs, /localhost/);
+});
