@@ -3670,8 +3670,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   bambuPanel.innerHTML = `
     <h2 style="margin:0 0 6px;font-size:15px">🖨 Bambu Studio (lokal)</h2>
     <p class="note" style="margin:0 0 9px">Übergibt dein gesamtes SILMO-Modell direkt an Bambu Studio auf diesem Windows-Laptop. Kein Druckstart.</p>
-    <label for="bambuToken" class="note">Lokales Zugriffstoken</label>
-    <input id="bambuToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token aus dem lokalen PowerShell-Fenster" style="width:100%;margin:5px 0 8px;padding:9px;border-radius:7px;border:1px solid #38516e;background:#091321;color:#edf4ff">
+    <label for="bambuToken" class="note">Manuelles Zugriffstoken (optional)</label>
+    <input id="bambuToken" type="password" autocomplete="off" spellcheck="false" placeholder="Normalerweise nicht nötig – SILMO verbindet automatisch" style="width:100%;margin:5px 0 8px;padding:9px;border-radius:7px;border:1px solid #38516e;background:#091321;color:#edf4ff">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
       <button type="button" id="bambuHealth" class="wide">Lokalen Dienst prüfen</button>
       <button type="button" id="bambuConnect" class="wide">Bambu Studio erkennen</button>
@@ -3737,7 +3737,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!window.SILMOBambuStudio) throw new Error('Bambu-Client wurde nicht geladen. Seite neu laden und lokale SILMO-Version prüfen.');
     if (!bambuClient) bambuClient = window.SILMOBambuStudio.createClient();
     if (bambuTokenInput.value.trim()) bambuClient.setToken(bambuTokenInput.value.trim());
-    if (!bambuClient.hasToken()) throw new Error('Bitte das Zugriffstoken aus dem lokalen PowerShell-Fenster eingeben.');
     return bambuClient;
   }
   function createBambuModelFile() {
@@ -3760,6 +3759,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     buttons.forEach(button => { button.disabled = true; });
     try {
       const client = getBambuClient();
+      if (!client.hasToken()) {
+        await client.connect();
+      }
       if (action === 'detect') {
         const result = await client.detect();
         bambuStatus.textContent = 'Verbunden: ' + (result.details || 'Bambu Studio erkannt.');
