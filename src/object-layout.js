@@ -32,10 +32,20 @@
     worldOffset[axis] = delta;
     if (object.parent && typeof object.getWorldPosition === 'function' &&
         typeof object.parent.worldToLocal === 'function') {
+      object.parent.updateMatrixWorld(true);
+      const determinant = object.parent.matrixWorld?.determinant?.();
+      if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+        throw new Error('Die Weltverschiebung ist wegen einer nicht invertierbaren Elterntransformation nicht möglich.');
+      }
       const worldStart = object.getWorldPosition(new THREE.Vector3());
       const localStart = object.parent.worldToLocal(worldStart.clone());
       const localEnd = object.parent.worldToLocal(worldStart.clone().add(worldOffset));
-      object.position.add(localEnd.sub(localStart));
+      const localDelta = localEnd.sub(localStart);
+      if (![localDelta.x, localDelta.y, localDelta.z].every(Number.isFinite)) {
+        throw new Error('Die Weltverschiebung würde ungültige lokale Koordinaten erzeugen.');
+      }
+      // Erst nach erfolgreicher Berechnung aller Werte das Objekt verändern.
+      object.position.add(localDelta);
     } else {
       object.position[axis] += delta;
     }
