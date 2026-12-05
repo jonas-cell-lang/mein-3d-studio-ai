@@ -61,6 +61,27 @@ export function validateBridgeProcessSettings(value) {
   return Object.freeze(out);
 }
 
+export function validateBridgeProfileSelection(value) {
+  if (value === undefined || value === null || value === '') return Object.freeze({});
+  let input;
+  try { input = typeof value === 'string' ? JSON.parse(value) : value; }
+  catch { throw new Error('Profil-Auswahl ist kein gültiges JSON.'); }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Profil-Auswahl muss ein Objekt sein.');
+  const allowed = new Set(['machineId', 'processId', 'filamentIds']);
+  for (const key of Object.keys(input)) if (!allowed.has(key)) throw new Error('Unbekannte Profil-Auswahl: ' + key);
+  const out = {};
+  for (const key of ['machineId', 'processId']) {
+    if (input[key] !== undefined && input[key] !== null && input[key] !== '') {
+      if (typeof input[key] !== 'string' || !/^[a-f0-9]{64}$/i.test(input[key])) throw new Error('Ungültige Profil-ID.');
+      out[key] = input[key].toLowerCase();
+    }
+  }
+  if (input.filamentIds !== undefined) {
+    if (!Array.isArray(input.filamentIds) || input.filamentIds.length > 8 || input.filamentIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/i.test(id))) throw new Error('Ungültige Filamentprofil-Auswahl.');
+    out.filamentIds = [...new Set(input.filamentIds.map(id => id.toLowerCase()))];
+  }
+  return Object.freeze(out);
+}
 export function tokenMatches(received, expected) {
   if (typeof received !== 'string' || typeof expected !== 'string') return false;
   const left = Buffer.from(received);
@@ -79,13 +100,14 @@ function sendJson(response, status, value) {
   response.end(body);
 }
 
-function runPowerShell(action, inputFile, outputFile, processSettings = {}) {
+function runPowerShell(action, inputFile, outputFile, processSettings = {}, profileSelection = {}) {
   return new Promise((resolvePromise, reject) => {
     const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', ADAPTER, '-Action', action];
     if (inputFile) args.push('-InputFile', inputFile);
     if (outputFile) args.push('-OutputFile', outputFile);
     if (action === 'Slice' && Object.keys(processSettings).length) args.push('-ProcessSettingsJson', JSON.stringify(processSettings));
+    if (action === 'Slice' && Object.keys(profileSelection).length) args.push('-ProfileSelectionJson', JSON.stringify(profileSelection));
     const child = spawn('powershell.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -132,7 +154,7 @@ export function createServer({ token, platform = process.platform } = {}) {
     response.setHeader('access-control-allow-origin', origin);
     response.setHeader('vary', 'Origin');
     response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
-    response.setHeader('access-control-allow-headers', 'Authorization, Content-Type, X-File-Name, X-Process-Settings');
+    response.setHeader('access-control-allow-headers', 'Authorization, Content-Type, X-File-Name, X-Process-Settings, X-Profile-Selection');
     if (request.method === 'OPTIONS') {
       response.writeHead(204, { 'cache-control': 'no-store' });
       return response.end();
@@ -164,7 +186,7 @@ export function createServer({ token, platform = process.platform } = {}) {
         try { profiles = result.stdout ? JSON.parse(result.stdout) : []; }
         catch { throw new Error('Bambu Studio hat keine lesbare Profilliste zurückgegeben.'); }
         if (!Array.isArray(profiles)) profiles = [profiles];
-        return sendJson(response, 200, { ok: true, action, profiles });
+        return sendJson(response, 200, { ok: true, action, profiles: profiles.map(({ path: _path, ...profile }) => profile) });
       }
       const filename = safeModelFilename(decodeURIComponent(request.headers['x-file-name'] || ''));
       const extension = extname(filename).toLowerCase();
@@ -172,9 +194,10 @@ export function createServer({ token, platform = process.platform } = {}) {
       const inputFile = join(tempDirectory, filename);
       await readRequestBody(request, inputFile);
       const processSettings = action === 'slice' ? validateBridgeProcessSettings(request.headers['x-process-settings']) : validateBridgeProcessSettings({});
+      const profileSelection = action === 'slice' ? validateBridgeProfileSelection(request.headers['x-profile-selection']) : validateBridgeProfileSelection({});
       const outputFile = action === 'prepare' || action === 'slice'
         ? join(tempDirectory, 'silmo-' + action + '.3mf') : null;
-      const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile, processSettings);
+      const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile, processSettings, profileSelection);
       if (action === 'open') preserveTempForOpen = true;
       if (outputFile) {
         const outputStat = await stat(outputFile);
