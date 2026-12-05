@@ -464,7 +464,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <h2 id="groupScaleHeading" hidden>Skalierung der Auswahl</h2><div id="groupScaleFields" hidden></div>
     <h2>Position</h2><div id="positionFields"></div>
      
-    <h2>Drehung (Grad, lokal)</h2><div id="rotationFields" aria-label="Lokale Objektdrehung in Grad"></div>
     <h2>Exakte Masse (mm)</h2>
     <button id="scaleLock" class="active" aria-pressed="true" title="Einheitliche Skalierung ein- oder ausschalten">🔒 Einheitlich: EIN</button>
     <p class="note">Breite, Tiefe und Höhe in Millimetern eingeben. Mit Enter oder beim Verlassen des Feldes übernehmen. Bei „Einheitlich: EIN“ bleiben die Proportionen erhalten.</p>
@@ -3324,25 +3323,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     clearOptionalField('groupScaleFields');
     hideOptionalField('groupScaleHeading');
     hideOptionalField('groupScaleFields');
-    // Die lokale Drehung ist ein Kernwerkzeug und muss auch in reduzierten
-    // Einbettungs-/Testlayouts verfügbar bleiben. Bei fehlendem Markup wird
-    // der Eigenschaftenbereich direkt neben den Positionsfeldern ergänzt.
-    let rotationFields = $('rotationFields');
-    if (!rotationFields) {
-      const positionContainer = $('positionFields');
-      if (positionContainer?.parentElement) {
-        const heading = document.createElement('h2');
-        heading.textContent = 'Drehung (Grad, lokal)';
-        rotationFields = document.createElement('div');
-        rotationFields.id = 'rotationFields';
-        rotationFields.setAttribute('aria-label', 'Lokale Objektdrehung in Grad');
-        positionContainer.insertAdjacentElement('afterend', heading);
-        heading.insertAdjacentElement('afterend', rotationFields);
-      }
-    }
     const sizeFields = $('sizeFields');
     const percentFields = $('percentFields');
-    if (rotationFields) rotationFields.replaceChildren();
     if (sizeFields) sizeFields.replaceChildren();
     if (percentFields) percentFields.replaceChildren();
     const color = $('color');
@@ -3470,19 +3452,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             ? 'Weltkoordinate der tiefsten Objektfläche in mm'
             : 'Weltkoordinate des Objektursprungs in mm'
         });
-    });
-
-    ['x', 'y', 'z'].forEach(axis => {
-      if (rotationFields) makeInput(rotationFields, 'Drehung ' + axis.toUpperCase() + ' (°)',
-        THREE.MathUtils.radToDeg(obj.rotation[axis]), 0.1, value => {
-          if (obj.userData.locked === true || !Number.isFinite(value)) return;
-          obj.rotation[axis] = THREE.MathUtils.degToRad(value);
-          obj.updateMatrix();
-          obj.updateMatrixWorld(true);
-          updateMoveGizmo();
-          showProperties();
-          notifyPositionChanged(obj);
-        }, { title: 'Lokale Drehung um die Objektachse in Grad' });
     });
 
     const dimensionLabels = { x: 'Breite X (mm)', y: 'Tiefe Y (mm)', z: 'Höhe Z (mm)' };
