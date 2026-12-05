@@ -964,7 +964,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Die ausgewählte 3D-Kante wurde nicht hervorgehoben');
   await page.locator('#occtFilletRadius').fill('1');
   await page.locator('#applyOcctFillet').click();
-  await page.waitForFunction(() => /^Echte OCCT-Kantenrundung erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
+  assert.match(filletOutcome.status, /^Echte OCCT-Kantenrundung erfolgreich/, 'Die native Kantenrundung schlug fehl: ' + JSON.stringify(filletOutcome));
   const visibleFillet = await page.evaluate(async () => ({
     ...window.__silmoOcctLastFillet,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastFillet.shapeId),
