@@ -1,0 +1,186 @@
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const ADAPTER = join(ROOT, 'scripts', 'bambu-studio-bridge.ps1');
+const PORT = Number(process.env.SILMO_BAMBU_PORT || 4174);
+const HOST = '127.0.0.1';
+const MAX_UPLOAD = 64 * 1024 * 1024;
+const MAX_RUNTIME_MS = 5 * 60 * 1000;
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:4173',
+  'http://127.0.0.1:4173'
+]);
+
+export function isAllowedOrigin(origin) {
+  return typeof origin === 'string' && ALLOWED_ORIGINS.has(origin);
+}
+
+export function safeModelFilename(value) {
+  if (typeof value !== 'string' || value.length > 180) throw new Error('Ungültiger Dateiname.');
+  const name = basename(value);
+  if (name !== value || name.includes('..') || !/^[a-zA-Z0-9][a-zA-Z0-9._ -]*\.(stl|3mf)$/i.test(name)) {
+    throw new Error('Erlaubt sind nur einfache STL- oder 3MF-Dateinamen.');
+  }
+  return name;
+}
+
+export function tokenMatches(received, expected) {
+  if (typeof received !== 'string' || typeof expected !== 'string') return false;
+  const left = Buffer.from(received);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function sendJson(response, status, value) {
+  const body = Buffer.from(JSON.stringify(value));
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  });
+  response.end(body);
+}
+
+function runPowerShell(action, inputFile, outputFile) {
+  return new Promise((resolvePromise, reject) => {
+    const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', ADAPTER, '-Action', action];
+    if (inputFile) args.push('-InputFile', inputFile);
+    if (outputFile) args.push('-OutputFile', outputFile);
+    const child = spawn('powershell.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolvePromise(result);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout = (stdout + chunk).slice(-20000); });
+    child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-20000); });
+    child.on('error', error => finish(error));
+    child.on('close', code => code === 0
+      ? finish(null, { stdout: stdout.trim(), stderr: stderr.trim() })
+      : finish(new Error((stderr || stdout || 'Bambu Studio ist mit einem Fehler abgebrochen.').trim())));
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(new Error('Zeitlimit für Bambu Studio überschritten.'));
+    }, MAX_RUNTIME_MS);
+  });
+}
+
+async function readRequestBody(request, destination) {
+  let total = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    total += chunk.length;
+    if (total > MAX_UPLOAD) throw new Error('Datei ist grösser als das lokale Limit von 64 MB.');
+    chunks.push(chunk);
+  }
+  if (!total) throw new Error('Die hochgeladene Modelldatei ist leer.');
+  await writeFile(destination, Buffer.concat(chunks), { flag: 'wx' });
+}
+
+export function createServer({ token, platform = process.platform } = {}) {
+  if (!token) throw new Error('Ein lokales Zugriffstoken ist erforderlich.');
+  return http.createServer(async (request, response) => {
+    const origin = request.headers.origin;
+    if (!isAllowedOrigin(origin)) return sendJson(response, 403, { error: 'Nicht erlaubter SILMO-Ursprung.' });
+    response.setHeader('access-control-allow-origin', origin);
+    response.setHeader('vary', 'Origin');
+    response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+    response.setHeader('access-control-allow-headers', 'Authorization, Content-Type, X-File-Name');
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204, { 'cache-control': 'no-store' });
+      return response.end();
+    }
+    if (request.method === 'GET' && request.url === '/health') {
+      return sendJson(response, 200, { ok: true, service: 'SILMO local Bambu bridge', platform });
+    }
+    if (request.method !== 'POST' || !request.url?.startsWith('/api/bambu/')) {
+      return sendJson(response, 404, { error: 'Unbekannter lokaler Endpunkt.' });
+    }
+    const suppliedToken = (request.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!tokenMatches(suppliedToken, token)) return sendJson(response, 401, { error: 'Lokales Zugriffstoken fehlt oder ist ungültig.' });
+    if (platform !== 'win32') return sendJson(response, 501, { error: 'Die Bambu-Desktop-Brücke benötigt derzeit Windows.' });
+
+    const action = request.url.slice('/api/bambu/'.length);
+    if (!['detect', 'open', 'info', 'prepare', 'slice'].includes(action)) {
+      return sendJson(response, 400, { error: 'Diese Bambu-Aktion ist nicht freigegeben.' });
+    }
+    let tempDirectory;
+    try {
+      if (action === 'detect') {
+        const result = await runPowerShell('Detect');
+        return sendJson(response, 200, { ok: true, action, details: result.stdout });
+      }
+      const filename = safeModelFilename(decodeURIComponent(request.headers['x-file-name'] || ''));
+      const extension = extname(filename).toLowerCase();
+      tempDirectory = await mkdtemp(join(tmpdir(), 'silmo-bambu-'));
+      const inputFile = join(tempDirectory, filename);
+      await readRequestBody(request, inputFile);
+      const outputFile = action === 'prepare' || action === 'slice'
+        ? join(tempDirectory, 'silmo-' + action + '.3mf') : null;
+      const result = await runPowerShell(action[0].toUpperCase() + action.slice(1), inputFile, outputFile);
+      if (outputFile) {
+        const outputStat = await stat(outputFile);
+        if (!outputStat.isFile() || outputStat.size === 0 || outputStat.size > MAX_UPLOAD * 2) {
+          throw new Error('Bambu Studio hat keine gültige 3MF-Ausgabedatei erstellt.');
+        }
+        const output = await readFile(outputFile);
+        response.writeHead(200, {
+          'content-type': 'model/3mf',
+          'content-length': output.length,
+          'content-disposition': 'attachment; filename="silmo-' + action + '.3mf"',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff'
+        });
+        return response.end(output);
+      }
+      return sendJson(response, 200, {
+        ok: true, action, filename,
+        details: action === 'info' ? result.stdout : 'Datei wurde an Bambu Studio übergeben.'
+      });
+    } catch (error) {
+      if (!response.headersSent) sendJson(response, 400, { error: String(error?.message || error) });
+      else response.destroy();
+    } finally {
+      if (tempDirectory) await rm(tempDirectory, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+}
+
+async function main() {
+  if (process.platform !== 'win32') {
+    throw new Error('Diese erste Bambu-Brücke ist für Windows vorgesehen.');
+  }
+  const token = randomBytes(24).toString('hex');
+  const server = createServer({ token });
+  server.listen(PORT, HOST, () => {
+    process.stdout.write([
+      'SILMO Bambu-Brücke läuft nur lokal auf diesem Laptop.',
+      'Adresse: http://' + HOST + ':' + PORT,
+      'Zugriffstoken (nicht weitergeben): ' + token,
+      'Erlaubter SILMO-Ursprung: http://localhost:4173 oder http://127.0.0.1:4173',
+      'Beenden mit Ctrl+C. Es werden keine Druckaufträge gestartet.'
+    ].join('\n') + '\n');
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(error => {
+    process.stderr.write(String(error?.message || error) + '\n');
+    process.exitCode = 1;
+  });
+}
