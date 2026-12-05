@@ -40,6 +40,36 @@ test('browser client keeps its token in memory and requires it for every action'
   assert.equal(client.hasToken(), false);
 });
 
+
+test('local bridge health check works before entering the private token', async () => {
+  let captured;
+  const client = createClient({
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return {
+        ok: true,
+        json: async () => ({ ok: true, service: 'SILMO local Bambu bridge', platform: 'win32' })
+      };
+    }
+  });
+  assert.equal(client.hasToken(), false);
+  const result = await client.health();
+  assert.equal(result.platform, 'win32');
+  assert.equal(captured.url, 'http://127.0.0.1:4174/health');
+  assert.equal(captured.options.method, 'GET');
+  assert.equal(captured.options.headers, undefined);
+  assert.equal(captured.options.credentials, 'omit');
+});
+
+test('local bridge health check explains unavailable or unexpected services', async () => {
+  const unavailable = createClient({ fetchImpl: async () => { throw new Error('offline'); } });
+  await assert.rejects(unavailable.health(), /start-silmo-local.cmd/);
+  const unexpected = createClient({
+    fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, service: 'other' }) })
+  });
+  await assert.rejects(unexpected.health(), /kein erkannter SILMO-Bambu-Dienst/);
+});
+
 test('detect request uses local endpoint, bearer token and no credentials', async () => {
   let captured;
   const client = createClient({
