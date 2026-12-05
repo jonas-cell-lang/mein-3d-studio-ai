@@ -154,3 +154,39 @@ test('Spiegelung unter gedrehter, nicht uniform skalierter Gruppe bleibt endlich
     object.quaternion.x, object.quaternion.y, object.quaternion.z, object.quaternion.w,
     object.scale.x, object.scale.y, object.scale.z].every(Number.isFinite));
 });
+
+
+test('Weltachsenverschiebung bleibt unter gedrehter und ungleich skalierter Gruppe korrekt', () => {
+  const THREE = require('three');
+  const { applyWorldDelta } = require('../src/object-layout.js');
+  const parent = new THREE.Group();
+  parent.rotation.z = Math.PI / 3;
+  parent.scale.set(2, 3, 1);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, -1, 0.5);
+  parent.updateMatrixWorld(true);
+  const before = object.getWorldPosition(new THREE.Vector3());
+
+  applyWorldDelta(object, 'x', 7, THREE);
+
+  const after = object.getWorldPosition(new THREE.Vector3());
+  close(after.x - before.x, 7);
+  close(after.y - before.y, 0);
+  close(after.z - before.z, 0);
+});
+
+test('Weltachsenverschiebung weist singuläre Elternmatrix ohne Teiländerung zurück', () => {
+  const THREE = require('three');
+  const { applyWorldDelta } = require('../src/object-layout.js');
+  const parent = new THREE.Group();
+  parent.scale.set(0, 2, 3);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, 3, 4);
+  parent.updateMatrixWorld(true);
+  const before = object.position.clone();
+
+  assert.throws(() => applyWorldDelta(object, 'x', 5, THREE), /nicht invertierbaren/);
+  assert.ok(object.position.distanceTo(before) < 1e-12);
+});
