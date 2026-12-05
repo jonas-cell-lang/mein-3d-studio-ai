@@ -1236,6 +1236,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     button.disabled = true;
     let result = null;
     let geometry = null;
+    let refreshTopologyMesh = null;
     try {
       status.textContent = 'OCCT berechnet Push/Pull als echte B-Rep-Flächenoperation …';
       result = await window.__silmoOcctClient.pushPullFace(shapeId, faceIndex, distanceMM);
@@ -1283,10 +1284,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
       window.SILMOResourceLifecycle.disposeIfUnused(sourceMesh, objects);
       selectObject(mesh);
+      refreshTopologyMesh = mesh;
       await window.__silmoOcctClient.releaseShape(shapeId).catch(() => {});
       $('occtTopologySummary').textContent = 'Push/Pull erfolgreich: ' + distanceMM.toFixed(2) +
-        ' mm · neues Volumen ' + result.volumeMM3.toFixed(2) + ' mm³.';
-      status.textContent = 'Push/Pull erfolgreich. Die Fläche wurde als echter OCCT-B-Rep-Körper verändert; Undo/Redo und Projektspeicherung verwenden die Konstruktionsquelle.';
+        ' mm · neues Volumen ' + result.volumeMM3.toFixed(2) + ' mm³. Flächen und Kanten werden aktualisiert …';
+      status.textContent = 'Push/Pull erfolgreich. Die neue B-Rep-Geometrie wird für den nächsten Modellierschritt vorbereitet.';
       window.__silmoOcctLastPushPull = {
         shapeId: result.shapeId, faceIndex, distanceMM, volumeMM3: result.volumeMM3, normal: result.normal
       };
@@ -1299,6 +1301,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     } finally {
       if (geometry) geometry.dispose();
       button.disabled = false;
+      // Die neue B-Rep-Topologie direkt nach dem Commit laden, damit der
+      // nächste Push/Pull-Schritt ohne manuelles Neuladen beginnen kann.
+      if (refreshTopologyMesh && selected === refreshTopologyMesh &&
+          objects.includes(refreshTopologyMesh) &&
+          window.__silmoOcctObjectHandles?.get(refreshTopologyMesh)) {
+        await loadSelectedOcctEdges();
+        if (selected === refreshTopologyMesh &&
+            window.__silmoOcctFaceOverlay?.sourceMesh === refreshTopologyMesh) {
+          status.textContent = 'Push/Pull erfolgreich. Neue Flächen und Kanten sind bereit für den nächsten Modellierschritt.';
+        }
+      }
     }
   }
 
