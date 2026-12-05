@@ -5,7 +5,7 @@ Die lokale Startumgebung verwendet Python aus der Standardbibliothek. Node.js, n
 
 Im Projektordner `start-silmo-local.cmd` doppelt anklicken. Der Starter sucht zuerst `%LOCALAPPDATA%\\Python\\bin\\python.exe`, danach `py -3` und zuletzt `python`. Er installiert nichts.
 
-Der kombinierte Dienst startet:
+Der kombinierte Dienst startet und ist lokal über localhost bzw. 127.0.0.1 erreichbar:
 - SILMO: `http://127.0.0.1:4173/`
 - Bambu-Brücke: `http://127.0.0.1:4174/`
 
