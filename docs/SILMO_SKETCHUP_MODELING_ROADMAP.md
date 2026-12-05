@@ -481,3 +481,10 @@ Die ausgewählte Funktion A (SketchUp-artiges Drücken/Ziehen) ist im nativen OC
 - Das wiederhergestellte B-Rep-Volumen muss exakt dem Volumen vor dem Speichern entsprechen; Browserfehler sind nicht zulässig.
 - **Status:** Test ist ergänzt; die Abnahme gilt erst nach erfolgreichem CI-Lauf auf dem neuen Commit als verifiziert.
 
+### Korrektur der Push/Pull-Projektvalidierung – 5. Dezember 2026
+
+- Der neue Browser-Roundtrip-Test hat einen echten Schemafehler gefunden: `pushPull` war als OCCT-Konstruktionsquelle im Projektformat noch nicht zugelassen.
+- Ergänzt: Validierung von Flächenindex, positivem oder negativem Abstand und rekursiver Basis-Konstruktionsquelle.
+- Die maximale Rekursionstiefe wurde von 4 auf 32 erhöht, damit mehrere aufeinanderfolgende Modellierschritte gespeichert werden können, ohne unbegrenzte Konstruktionsketten zuzulassen.
+- Unit-Tests decken gültige mehrstufige Ketten, ungültige Flächen-/Abstandswerte, unbekannte Basisquellen und eine überschrittene Rekursionstiefe ab.
+- **Status:** Korrektur und Tests sind committed; die erneute Browser-/OCCT-CI-Abnahme steht noch aus.
