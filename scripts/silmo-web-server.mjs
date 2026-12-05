@@ -55,12 +55,9 @@ export function createWebServer() {
       response.writeHead(405, { allow: 'GET, HEAD', 'cache-control': 'no-store' });
       return response.end();
     }
-    let pathname;
     try {
       const url = new URL(request.url || '/', 'http://127.0.0.1');
-      if (url.search || url.hash) pathname = url.pathname;
-      else pathname = url.pathname;
-      const candidate = resolvePublicPath(pathname);
+      const candidate = resolvePublicPath(url.pathname);
       const actual = await realpath(candidate);
       const relativeActual = relative(ROOT, actual);
       if (!relativeActual || relativeActual.startsWith('..' + sep) || relativeActual === '..') {
@@ -97,14 +94,14 @@ export function createWebServer() {
 async function main() {
   const server = createWebServer();
   server.listen(PORT, HOST, () => {
-    process.stdout.write('SILMO lokal erreichbar: http://' + HOST + ':' + PORT + '/\\n');
-    process.stdout.write('Der Server ist nur auf diesem Laptop erreichbar. Beenden mit Ctrl+C.\\n');
+    process.stdout.write('SILMO lokal erreichbar: http://' + HOST + ':' + PORT + '/\n');
+    process.stdout.write('Der Server ist nur auf diesem Laptop erreichbar. Beenden mit Ctrl+C.\n');
   });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch(error => {
-    process.stderr.write(String(error?.message || error) + '\\n');
+    process.stderr.write(String(error?.message || error) + '\n');
     process.exitCode = 1;
   });
 }
