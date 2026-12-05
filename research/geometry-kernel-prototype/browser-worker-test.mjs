@@ -16,7 +16,7 @@ try {
   }, null, { timeout: 45000 });
   const status = await page.locator("#result").getAttribute("data-status");
   const text = await page.locator("#result").textContent();
-  assert.equal(status, "passed", text || "OCCT worker did not report success");
+  assert.equal(status, "passed", (text || "OCCT worker did not report success") + "\\nBrowser diagnostics: " + JSON.stringify(errors));
   const result = JSON.parse(text || "{}");
   assert.ok(Math.abs(result.volume - 6000) < 1e-7, "worker returned incorrect 10x20x30 box volume");
   assert.ok(result.triangleCount > 0 && result.positionValues > 0 && result.indexValues > 0,
