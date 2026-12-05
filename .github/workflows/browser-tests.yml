@@ -73,6 +73,35 @@ jobs:
           rm -rf dist/silmo-cad/scripts/__pycache__
           cd dist
           zip -qr silmo-cad-offline.zip silmo-cad
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("silmo-cad-offline.zip")
+          required = (
+              "silmo-cad/index.html",
+              "silmo-cad/start-silmo-local.cmd",
+              "silmo-cad/scripts/silmo-local.py",
+              "silmo-cad/docs/LOCAL_START.md",
+              "silmo-cad/vendor/three/three.min.js",
+              "silmo-cad/vendor/three/STLLoader.js",
+              "silmo-cad/vendor/three/STLExporter.js",
+              "silmo-cad/vendor/occt/silmo-occt-worker.js",
+              "silmo-cad/vendor/occt/occt-wasm.wasm",
+          )
+          with ZipFile(archive) as package:
+              names = set(package.namelist())
+              missing = [name for name in required if name not in names]
+              if missing:
+                  raise SystemExit("Offline-Paket unvollständig: " + ", ".join(missing))
+              unexpected = [name for name in names if "bambu" in name.lower()]
+              if unexpected:
+                  raise SystemExit("Bambu-Dateien dürfen nicht im SILMO-Paket sein: " + ", ".join(unexpected))
+              empty = [name for name in required if package.getinfo(name).file_size <= 0]
+              if empty:
+                  raise SystemExit("Leere Laufzeitdateien: " + ", ".join(empty))
+          print(f"Offline-CAD-Paket geprüft: {archive.stat().st_size} Bytes.")
+          PY
       - name: Upload offline SILMO CAD package
         if: success()
         uses: actions/upload-artifact@v4
