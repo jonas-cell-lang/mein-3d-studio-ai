@@ -1,44 +1,19 @@
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { createWebServer } from './silmo-web-server.mjs';
 
-if (process.platform !== 'win32') {
-  process.stderr.write('Die kombinierte Bambu-Studio-Steuerung benötigt derzeit Windows.\n');
-  process.exitCode = 1;
-} else {
-  const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-  const scripts = ['silmo-web-server.mjs', 'bambu-local-service.mjs'];
-  const children = [];
-  let stopping = false;
+const PORT = Number(process.env.SILMO_WEB_PORT || 4173);
+const server = createWebServer();
 
-  function stopAll(code = 0) {
-    if (stopping) return;
-    stopping = true;
-    for (const child of children) {
-      if (child.exitCode === null && !child.killed) child.kill();
-    }
-    process.exitCode = code;
-  }
+server.listen(PORT, '127.0.0.1', () => {
+  process.stdout.write('SILMO – lokaler CAD-Arbeitsplatz\n');
+  process.stdout.write('Weboberfläche: http://127.0.0.1:' + PORT + '/\n');
+  process.stdout.write('Nur lokaler Zugriff. Keine Bambu- oder Druckerbrücke.\n');
+  process.stdout.write('Beenden mit Ctrl+C.\n');
+});
 
-  for (const script of scripts) {
-    const child = spawn(process.execPath, [resolve(root, 'scripts', script)], {
-      cwd: root,
-      stdio: 'inherit',
-      windowsHide: true
-    });
-    children.push(child);
-    child.once('error', error => {
-      process.stderr.write('Lokaler SILMO-Dienst konnte nicht gestartet werden: ' + error.message + '\n');
-      stopAll(1);
-    });
-    child.once('exit', (code, signal) => {
-      if (!stopping) {
-        process.stderr.write(script + ' wurde beendet' + (signal ? ' (' + signal + ')' : '') + '.\n');
-        stopAll(code || 0);
-      }
-    });
-  }
-
-  process.once('SIGINT', () => stopAll(0));
-  process.once('SIGTERM', () => stopAll(0));
+function stop() {
+  server.close(() => { process.exitCode = 0; });
 }
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
