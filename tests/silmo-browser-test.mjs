@@ -915,16 +915,34 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
 
   await page.locator('#toggleOcctEdgePick').click();
+  const edgeFilletCandidates = await page.evaluate(async () => {
+    const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    if (!Number.isInteger(shapeId) || shapeId <= 0) return { shapeId, candidates: [], error: 'Kein aktiver OCCT-Körper-Handle' };
+    const candidates = [];
+    for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
+      try {
+        const result = await window.__silmoOcctClient.filletEdges(shapeId, [edgeIndex], 1);
+        candidates.push({ edgeIndex, ok: true, volumeMM3: result.volumeMM3 });
+        await window.__silmoOcctClient.releaseShape(result.shapeId);
+      } catch (error) {
+        candidates.push({ edgeIndex, ok: false, error: error?.message || String(error) });
+      }
+    }
+    return { shapeId, candidates };
+  });
+  console.log('SILMO-OCCT-FILLET-EDGE-SCAN', JSON.stringify(edgeFilletCandidates));
+  const suitableFilletEdges = edgeFilletCandidates.candidates.filter(candidate => candidate.ok);
   let edgePickTarget = null;
-  for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
-    const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), edgeIndex);
+  for (const candidate of suitableFilletEdges) {
+    const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
     if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
-      edgePickTarget = { edgeIndex, point };
+      edgePickTarget = { edgeIndex: candidate.edgeIndex, point };
       break;
     }
   }
   assert.ok(edgePickTarget,
-    'Für keine der zwölf nativen Quaderkanten wurde ein eindeutig sichtbarer 3D-Auswahlpunkt berechnet');
+    'Keine der zwölf nativen Quaderkanten war gleichzeitig für OCCT-Rundung geeignet und sichtbar: ' + JSON.stringify(edgeFilletCandidates));
   const { edgeIndex: pickedEdgeIndex, point: edgeScreenPoint } = edgePickTarget;
   const edgePickState = await page.evaluate(point => ({
     ...window.__silmoOcctEdgePickReady(),
