@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
 if (process.platform !== 'win32') {
@@ -41,8 +41,4 @@ if (process.platform !== 'win32') {
 
   process.once('SIGINT', () => stopAll(0));
   process.once('SIGTERM', () => stopAll(0));
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  // Der Einstieg wird absichtlich über den Prozessstart ausgeführt.
 }
