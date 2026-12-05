@@ -78,3 +78,22 @@ test('prepare returns the 3MF blob without starting a printer job', async () => 
   assert.equal(captured.options.headers['X-File-Name'], 'test%20model.stl');
   assert.equal(captured.options.headers['Content-Type'], 'application/octet-stream');
 });
+
+test('slice sends only validated explicit process settings to the local bridge', async () => {
+  const model = new Blob(['stl data']);
+  Object.defineProperties(model, { name: { value: 'part.stl' }, size: { value: 8 } });
+  let captured;
+  const client = createClient({
+    token: 'd'.repeat(48),
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, blob: async () => new Blob(['3mf result']) };
+    }
+  });
+  const settings = { layerHeight: 0.2, wallLoops: 3, infillPercent: 15, supportEnabled: true };
+  await client.slice(model, settings);
+  assert.equal(captured.options.headers['X-Process-Settings'], JSON.stringify(settings));
+  assert.equal(captured.url, 'http://127.0.0.1:4174/api/bambu/slice');
+  await assert.rejects(client.slice(model, { layerHeight: 0.205 }), /Schichthöhe/);
+  await assert.rejects(client.slice(model, { printer: 'A1' }), /Ungültige Slicing-Einstellungen/);
+});
