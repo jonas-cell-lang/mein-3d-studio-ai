@@ -1058,31 +1058,37 @@ try {
   assert.deepEqual(positionLabels, [
     'Weltposition X (mm)', 'Weltposition Y (mm)', 'Unterseite Z (mm)'
   ], 'Positionsfelder sind nicht eindeutig als Weltkoordinaten beschriftet');
-  const rotationLabels = await page.locator('#rotationFields label').allTextContents();
-  assert.deepEqual(rotationLabels, [
-    'Drehung X (°)', 'Drehung Y (°)', 'Drehung Z (°)'
-  ], 'Numerische Drehfelder fehlen oder sind falsch beschriftet');
-  console.log('SILMO-PROPERTY-PANEL-DIAG', JSON.stringify(await page.evaluate(() => {
-    const panel = document.querySelector('.right-panel');
-    const position = document.querySelector('#positionFields');
-    const rotation = document.querySelector('#rotationFields');
-    const describe = element => {
-      if (!element) return null;
-      const style = getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      return { tag: element.tagName, id: element.id, className: element.className,
-        hidden: element.hidden, display: style.display, visibility: style.visibility,
-        opacity: style.opacity, width: rect.width, height: rect.height,
-        offsetParent: !!element.offsetParent };
-    };
-    return { bodyClass: document.body.className, panel: describe(panel),
-      position: describe(position), rotation: describe(rotation),
-      positionMatches: [...document.querySelectorAll('#positionFields')].map(describe),
-      rotationMatches: [...document.querySelectorAll('#rotationFields')].map(describe),
-      positionParent: describe(position?.parentElement),
-      positionHTML: position?.outerHTML,
-      parent: describe(panel?.parentElement) };
-  })));
+  assert.equal(await page.locator('#rotationFields').count(), 0,
+    'Alte Drehfelder dürfen nicht mehr in der Seitenleiste vorhanden sein');
+  const rotationLabel = page.locator('#rotationAngleLabel');
+  assert.equal(await rotationLabel.count(), 1,
+    'Das neue Winkel-Eingabefeld im 3D-Arbeitsbereich fehlt');
+  await page.locator('#gizmoModeToggle').click();
+  await rotationLabel.waitFor({ state: 'visible' });
+  const rotationOverlayState = await page.evaluate(() => ({
+    visible: !document.querySelector('#rotationAngleLabel')?.hidden,
+    insideViewport: (() => {
+      const label = document.querySelector('#rotationAngleLabel');
+      const viewport = document.querySelector('#viewport');
+      const rect = label?.getBoundingClientRect();
+      const parent = viewport?.getBoundingClientRect();
+      return Boolean(rect && parent && rect.left >= parent.left && rect.right <= parent.right &&
+        rect.top >= parent.top && rect.bottom <= parent.bottom);
+    })(),
+    axis: document.querySelector('#rotationAngleLabel')?.dataset.axis || null
+  }));
+  assert.equal(rotationOverlayState.visible, true, 'Winkeleingabe wird im Drehmodus nicht eingeblendet');
+  assert.equal(rotationOverlayState.insideViewport, true,
+    'Winkeleingabe liegt nicht innerhalb der 3D-Arbeitsfläche: ' + JSON.stringify(rotationOverlayState));
+  await rotationLabel.fill('45');
+  await rotationLabel.press('Enter');
+  const numericRotation = await page.evaluate(() => {
+    const transforms = window.__silmoTutorialAllTransforms?.() || [];
+    return transforms[transforms.length - 1];
+  });
+  assert.ok(Math.abs(numericRotation.qz - Math.sin(Math.PI / 8)) < 1e-8 &&
+    Math.abs(numericRotation.qw - Math.cos(Math.PI / 8)) < 1e-8,
+    'Numerische Drehung über das Winkel-Eingabefeld wurde nicht korrekt angewendet: ' + JSON.stringify(numericRotation));
   const xField = page.locator('#positionFields .field').nth(0).locator('input');
   await xField.fill('35.25');
   await xField.blur(); // makeInput übernimmt Zahlen beim Verlassen des Feldes.
