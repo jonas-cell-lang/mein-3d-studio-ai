@@ -254,3 +254,43 @@ test('rotation rejects unrepresentable shear without partially changing selectio
     constrained.scale.distanceTo(beforeConstrained.scale) < 1e-12,
     'zweites Objekt wurde trotz fehlgeschlagener Gesamtoperation verändert');
 });
+
+
+test('Weltverschiebung weist singuläre Elternmatrix zurück, ohne Objekt zu verändern', () => {
+  const parent = new THREE.Group();
+  parent.position.set(3, 4, 5);
+  parent.scale.set(0, 2, 3);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  parent.add(object);
+  object.position.set(2, 3, 4);
+  parent.updateMatrixWorld(true);
+  const before = object.position.clone();
+  const api = require('../src/object-transform.js');
+
+  assert.throws(() => api.translateObjectAlongWorldAxis(object, 'x', 5, THREE), /nicht invertierbaren/);
+  assert.ok(object.position.distanceTo(before) < 1e-12);
+  assert.throws(() => api.setObjectWorldPosition(object, new THREE.Vector3(10, 20, 30), THREE), /nicht invertierbaren/);
+  assert.ok(object.position.distanceTo(before) < 1e-12);
+});
+
+test('Mehrfachverschiebung verändert kein Objekt, wenn ein Gruppenmitglied singulär ist', () => {
+  const safe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  safe.position.set(2, 3, 4);
+  const parent = new THREE.Group();
+  parent.position.set(-4, 2, 1);
+  parent.scale.set(1, 0, 2);
+  const constrained = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  constrained.position.set(5, 6, 7);
+  parent.add(constrained);
+  safe.updateMatrixWorld(true);
+  parent.updateMatrixWorld(true);
+  const beforeSafe = safe.position.clone();
+  const beforeConstrained = constrained.position.clone();
+  const api = require('../src/object-transform.js');
+
+  assert.throws(() => api.translateSelectionAlongWorldAxis([safe, constrained], 'x', 9, THREE), /nicht invertierbaren/);
+  assert.ok(safe.position.distanceTo(beforeSafe) < 1e-12,
+    'erstes Objekt wurde trotz fehlgeschlagener Gesamtoperation verschoben');
+  assert.ok(constrained.position.distanceTo(beforeConstrained) < 1e-12,
+    'singuläres Gruppenmitglied wurde trotz fehlgeschlagener Gesamtoperation verändert');
+});
