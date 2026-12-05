@@ -6,7 +6,7 @@
   'use strict';
 
   const MAX_MODEL_BYTES = 64 * 1024 * 1024;
-  const ACTIONS = new Set(['open', 'info', 'prepare', 'slice']);
+  const ACTIONS = new Set(['profiles', 'open', 'info', 'prepare', 'slice']);
 
   function normalizeBaseUrl(value) {
     const url = new URL(value || 'http://127.0.0.1:4174');
@@ -97,7 +97,7 @@
       setToken,
       clearToken,
       hasToken: () => token.length > 0,
-      detect: () => request('detect'),
+      detect: () => request('detect'),\n      profiles: () => request('profiles'),
       open: file => request('open', file),
       info: file => request('info', file),
       prepare: file => request('prepare', file),
