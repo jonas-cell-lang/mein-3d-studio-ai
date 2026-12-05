@@ -959,6 +959,68 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
   assert.ok(Math.abs(sequentialRedoVolume - sequentialPushPullResult.volumeMM3) < 1e-7,
     'Redo hat den dritten Push/Pull-Schritt nicht exakt rekonstruiert');
+
+  // Push/Pull-Konstruktionsketten müssen auch einen vollständigen Projekt-Roundtrip überstehen.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const pushPullProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const pushPullProjectDownload = await pushPullProjectDownloadPromise;
+  const pushPullProjectPath = await pushPullProjectDownload.path();
+  assert.ok(pushPullProjectPath && statSync(pushPullProjectPath).size > 1000,
+    'Projektdatei mit mehreren Push/Pull-Schritten wurde nicht gespeichert');
+  const savedPushPullProject = JSON.parse(readFileSync(pushPullProjectPath, 'utf8'));
+  const savedPushPullObject = savedPushPullProject.objects
+    .filter(item => item.occtSource?.kind === 'pushPull').at(-1);
+  assert.ok(savedPushPullObject, 'Push/Pull-Konstruktionsquelle fehlt in der gespeicherten Projektdatei');
+  let savedPushPullDepth = 0;
+  let savedPushPullBase = savedPushPullObject.occtSource;
+  while (savedPushPullBase?.kind === 'pushPull') {
+    savedPushPullDepth++;
+    savedPushPullBase = savedPushPullBase.base;
+  }
+  assert.ok(savedPushPullDepth >= 2 && savedPushPullBase?.kind === 'box',
+    'Die verschachtelte Push/Pull-Konstruktionskette wurde beim Speichern nicht vollständig erhalten');
+
+  const pushPullRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pushPullRoundTripErrors = [];
+  pushPullRoundTripPage.on('pageerror', error => pushPullRoundTripErrors.push(error.message));
+  await pushPullRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await pushPullRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await pushPullRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'push-pull-roundtrip.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(pushPullProjectPath)
+  });
+  await pushPullRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 10000 });
+  await pushPullRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await pushPullRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedPushPull = await pushPullRoundTripPage.evaluate(async () => {
+    const restored = window.__silmoOcctProjectRestoreSummary
+      ?.filter(item => item.occtSource?.kind === 'pushPull').at(-1);
+    return {
+      source: restored?.occtSource,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(reopenedPushPull.source?.kind, 'pushPull',
+    'Projektimport hat den mehrfach bearbeiteten Push/Pull-Körper nicht als B-Rep rekonstruiert');
+  assert.ok(Number.isFinite(reopenedPushPull.volumeMM3) &&
+    Math.abs(reopenedPushPull.volumeMM3 - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Projekt-Roundtrip hat das native Volumen des mehrfach bearbeiteten Körpers verändert');
+  assert.deepEqual(pushPullRoundTripErrors, [],
+    'Projektimport des mehrfach bearbeiteten Push/Pull-Körpers erzeugte Browserfehler');
+  await pushPullRoundTripPage.close();
+
+  await page.locator('[data-tab="create"]').click();
+  await showCreateSubtab(0);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length >= 6 &&
     document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
