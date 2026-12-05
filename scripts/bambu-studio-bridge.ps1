@@ -67,12 +67,22 @@ function Get-BambuProfileCatalog {
                             } finally { $hash.Dispose() }
                             if (-not $seen.ContainsKey($id)) {
                                 $seen[$id] = $true
+                                $inherits = ""
+                                if ($config.inherits) { $inherits = [string]$config.inherits }
+                                $compatiblePrinters = @()
+                                if ($config.compatible_printers -is [array]) {
+                                    $compatiblePrinters = @($config.compatible_printers | Where-Object { $_ -is [string] })
+                                }
+                                $compatiblePrintersCondition = ""
+                                if ($config.compatible_printers_condition) {
+                                    $compatiblePrintersCondition = [string]$config.compatible_printers_condition
+                                }
                                 $entries += [pscustomobject]@{
                                     id = $id; type = $kind; name = $label
                                     source = "Benutzerprofil"; fileName = $file.Name; path = $canonical
-                                    inherits = if ($config.inherits) { [string]$config.inherits } else { "" }
-                                    compatiblePrinters = @($config.compatible_printers | Where-Object { $_ -is [string] })
-                                    compatiblePrintersCondition = if ($config.compatible_printers_condition) { [string]$config.compatible_printers_condition } else { "" }
+                                    inherits = $inherits
+                                    compatiblePrinters = $compatiblePrinters
+                                    compatiblePrintersCondition = $compatiblePrintersCondition
                                 }
                             }
                         } catch { }
