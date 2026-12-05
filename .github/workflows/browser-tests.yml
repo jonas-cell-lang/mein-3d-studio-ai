@@ -64,3 +64,20 @@ jobs:
         env:
           SILMO_BROWSER: webkit
         run: node tests/silmo-browser-test.mjs
+      - name: Build offline SILMO CAD package
+        if: success()
+        run: |
+          mkdir -p dist/silmo-cad
+          cp index.html manifest.webmanifest silmo-icon.svg icon-512.png start-silmo-local.cmd dist/silmo-cad/
+          cp -R src vendor scripts docs dist/silmo-cad/
+          rm -rf dist/silmo-cad/scripts/__pycache__
+          cd dist
+          zip -qr silmo-cad-offline.zip silmo-cad
+      - name: Upload offline SILMO CAD package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silmo-cad-offline-package
+          path: dist/silmo-cad-offline.zip
+          if-no-files-found: error
+          retention-days: 14
