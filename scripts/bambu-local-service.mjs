@@ -132,7 +132,7 @@ export function createServer({ token, platform = process.platform } = {}) {
     response.setHeader('access-control-allow-origin', origin);
     response.setHeader('vary', 'Origin');
     response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
-    response.setHeader('access-control-allow-headers', 'Authorization, Content-Type, X-File-Name');
+    response.setHeader('access-control-allow-headers', 'Authorization, Content-Type, X-File-Name, X-Process-Settings');
     if (request.method === 'OPTIONS') {
       response.writeHead(204, { 'cache-control': 'no-store' });
       return response.end();
