@@ -95,10 +95,10 @@ try {
     if ([IO.Path]::GetExtension($output).ToLowerInvariant() -ne ".3mf") { throw "Die Ausgabedatei muss die Endung .3mf haben." }
     if ($output -eq $input) { throw "Eingabe und Ausgabe dürfen nicht dieselbe Datei sein." }
     if ($Action -eq "Prepare") {
-        $arguments = @("--orient", "--arrange", "1", "--export-3mf", $output, $input)
+        $arguments = @("--debug", "2", "--orient", "--arrange", "1", "--export-3mf", $output, $input)
     }
     elseif ($Action -eq "Slice") {
-        $arguments = @("--slice", "0", "--export-3mf", $output, $input)
+        $arguments = @("--debug", "2", "--slice", "0", "--export-3mf", $output, $input)
     }
     else { throw "Unbekannte Aktion: $Action" }
     Invoke-BambuCli -Executable $exe -Arguments $arguments -Wait | Out-Host
