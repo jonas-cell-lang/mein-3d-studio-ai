@@ -33,8 +33,8 @@ export function resolvePublicPath(pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); }
   catch (_) { throw new Error('Ungültiger URL-Pfad.'); }
-  if (decoded.includes('\\0') || decoded.includes('\\\\')) throw new Error('Ungültiger URL-Pfad.');
-  const clean = decoded.replace(/^\\/+/, '') || 'index.html';
+  if (decoded.includes('\0') || decoded.includes('\\')) throw new Error('Ungültiger URL-Pfad.');
+  const clean = decoded.replace(/^\/+/, '') || 'index.html';
   const segments = clean.split('/');
   if (segments.some(segment => !segment || segment === '.' || segment === '..')) {
     throw new Error('Ungültiger URL-Pfad.');
