@@ -102,6 +102,22 @@ jobs:
                   raise SystemExit("Leere Laufzeitdateien: " + ", ".join(empty))
           print(f"Offline-CAD-Paket geprüft: {archive.stat().st_size} Bytes.")
           PY
+      - name: Extract offline CAD package for smoke test
+        run: |
+          mkdir -p /tmp/silmo-offline-check
+          unzip -q dist/silmo-cad-offline.zip -d /tmp/silmo-offline-check
+      - name: Start extracted offline CAD package
+        run: |
+          cd /tmp/silmo-offline-check/silmo-cad
+          SILMO_WEB_PORT=4174 python3 scripts/silmo-local.py >/tmp/silmo-offline-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4174/index.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/silmo-offline-server.log
+          exit 1
+      - name: Test extracted offline CAD package in Chromium
+        run: node tests/silmo-offline-package-smoke.mjs
       - name: Upload offline SILMO CAD package
         if: success()
         uses: actions/upload-artifact@v4
