@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isAllowedOrigin, safeModelFilename, tokenMatches, createServer } from '../scripts/bambu-local-service.mjs';
 
 test('local bridge only accepts the exact local SILMO origins', () => {
@@ -50,4 +51,11 @@ test('HTTP service rejects foreign origins and requests without the local token'
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
+});
+
+test('open action retains its temporary model until the desktop app can read it', () => {
+  const source = readFileSync(new URL('../scripts/bambu-local-service.mjs', import.meta.url), 'utf8');
+  assert.match(source, /if \(action === 'open'\) preserveTempForOpen = true/);
+  assert.match(source, /10 \* 60 \* 1000/);
+  assert.match(source, /else if \(tempDirectory\)[\s\S]*?await rm\(tempDirectory/);
 });
