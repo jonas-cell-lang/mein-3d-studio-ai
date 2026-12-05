@@ -40,6 +40,15 @@ test('HTTP service rejects foreign origins and requests without the local token'
       headers: { Origin: 'http://localhost:4173' }
     });
     assert.equal(health.status, 200);
+    const session = await fetch(base + '/api/bambu/session', {
+      headers: { Origin: 'http://localhost:4173' }
+    });
+    assert.equal(session.status, 200);
+    assert.deepEqual(await session.json(), { ok: true, token: 'test-local-token' });
+    const foreignSession = await fetch(base + '/api/bambu/session', {
+      headers: { Origin: 'https://attacker.example' }
+    });
+    assert.equal(foreignSession.status, 403);
     const foreign = await fetch(base + '/api/bambu/detect', {
       method: 'POST', headers: { Origin: 'https://attacker.example' }
     });
