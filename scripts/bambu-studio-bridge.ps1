@@ -4,7 +4,8 @@ param(
     [string]$Action = "Detect",
     [string]$InputFile,
     [string]$OutputFile,
-    [string]$BambuStudioPath
+    [string]$BambuStudioPath,
+    [string]$ProcessSettingsJson
 )
 $ErrorActionPreference = "Stop"
 
@@ -98,7 +99,35 @@ try {
         $arguments = @("--debug", "2", "--orient", "--arrange", "1", "--export-3mf", $output, $input)
     }
     elseif ($Action -eq "Slice") {
-        $arguments = @("--debug", "2", "--slice", "0", "--export-3mf", $output, $input)
+        $arguments = @("--debug", "2", "--slice", "0")
+        if ($ProcessSettingsJson) {
+            $settings = ConvertFrom-Json -InputObject $ProcessSettingsJson
+            $allowed = @("layerHeight", "wallLoops", "infillPercent", "supportEnabled")
+            foreach ($property in $settings.PSObject.Properties) {
+                if ($property.Name -notin $allowed) { throw "Nicht unterstützte Druckeinstellung: $($property.Name)" }
+            }
+            if ($settings.PSObject.Properties.Name -contains "layerHeight") {
+                $v = [double]$settings.layerHeight
+                if ($v -lt 0.04 -or $v -gt 0.4 -or [math]::Abs($v / 0.01 - [math]::Round($v / 0.01)) -gt 0.000001) { throw "Ungültige Schichthöhe." }
+                $arguments += "--layer_height=$($v.ToString([Globalization.CultureInfo]::InvariantCulture))"
+            }
+            if ($settings.PSObject.Properties.Name -contains "wallLoops") {
+                $v = [int]$settings.wallLoops
+                if ($v -lt 1 -or $v -gt 10 -or [double]$settings.wallLoops -ne $v) { throw "Ungültige Anzahl Wandlinien." }
+                $arguments += "--wall_loops=$v"
+            }
+            if ($settings.PSObject.Properties.Name -contains "infillPercent") {
+                $v = [int]$settings.infillPercent
+                if ($v -lt 0 -or $v -gt 100 -or [double]$settings.infillPercent -ne $v) { throw "Ungültige Fülldichte." }
+                $arguments += "--sparse_infill_density=$v"
+            }
+            if ($settings.PSObject.Properties.Name -contains "supportEnabled") {
+                if ($settings.supportEnabled -isnot [bool]) { throw "Stützstrukturen müssen EIN oder AUS sein." }
+                $supportValue = if ($settings.supportEnabled) { 1 } else { 0 }
+                $arguments += "--enable_support=$supportValue"
+            }
+        }
+        $arguments += @("--export-3mf", $output, $input)
     }
     else { throw "Unbekannte Aktion: $Action" }
     Invoke-BambuCli -Executable $exe -Arguments $arguments -Wait | Out-Host
