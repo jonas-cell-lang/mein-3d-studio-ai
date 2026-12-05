@@ -3691,7 +3691,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <label class="note"><input id="bambuSupport" type="checkbox" checked> Stützstrukturen aktivieren</label>
       <p class="note" style="margin:5px 0 0">Werte werden beim Slicen übergeben. Drucker- und Filamentprofil bleiben in Bambu Studio ausgewählt.</p>
     </fieldset>
-    <div id="bambuProfileList" class="note" style="margin-top:8px;max-height:150px;overflow:auto" aria-live="polite">Profile noch nicht gesucht.</div>\n    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
+    <fieldset style="margin:8px 0 0;padding:9px;border:1px solid #38516e;border-radius:8px">
+      <legend class="note">Erkannte Profile (optional)</legend>
+      <label class="note" for="bambuMachineProfile">Druckerprofil</label>
+      <select id="bambuMachineProfile" style="width:100%;margin:3px 0 7px"><option value="">Im 3MF belassen</option></select>
+      <label class="note" for="bambuProcessProfile">Druckprofil</label>
+      <select id="bambuProcessProfile" style="width:100%;margin:3px 0 7px"><option value="">Im 3MF belassen</option></select>
+      <label class="note" for="bambuFilamentProfiles">Filamentprofile (mehrere möglich)</label>
+      <select id="bambuFilamentProfiles" multiple size="3" style="width:100%;margin:3px 0 7px"></select>
+      <p class="note" style="margin:4px 0 0">Nur ausdrücklich ausgewählte Profile werden beim Slicen geladen. Ohne Auswahl bleiben die im Modell gespeicherten Profile erhalten.</p>
+    </fieldset>\n    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
   `;
   $('exportModel').insertAdjacentElement('afterend', bambuPanel);
   const bambuTokenInput = $('bambuToken');
@@ -3732,19 +3741,22 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const list = $('bambuProfileList');
         list.replaceChildren();
         const profiles = Array.isArray(result.profiles) ? result.profiles : [];
-        if (!profiles.length) {
-          list.textContent = 'Keine Benutzerprofile gefunden. Prüfe, ob Bambu Studio bereits Profile gespeichert hat.';
-        } else {
-          const summary = document.createElement('p');
-          summary.textContent = profiles.length + ' lokale Benutzerprofile gefunden:';
-          list.appendChild(summary);
-          for (const profile of profiles) {
-            const line = document.createElement('div');
-            line.textContent = '[' + profile.type + '] ' + profile.name + ' (' + profile.fileName + ')';
-            list.appendChild(line);
-          }
+        const machineSelect = $('bambuMachineProfile');
+        const processSelect = $('bambuProcessProfile');
+        const filamentSelect = $('bambuFilamentProfiles');
+        machineSelect.replaceChildren(new Option('Im 3MF belassen', ''));
+        processSelect.replaceChildren(new Option('Im 3MF belassen', ''));
+        filamentSelect.replaceChildren();
+        for (const profile of profiles) {
+          const option = new Option(profile.name + ' (' + profile.fileName + ')', profile.id);
+          if (profile.type === 'machine') machineSelect.add(option.cloneNode(true));
+          else if (profile.type === 'process') processSelect.add(option.cloneNode(true));
+          else if (profile.type === 'filament') filamentSelect.add(option);
         }
-        bambuStatus.textContent = 'Profilsuche abgeschlossen. Profile werden vorerst nur erkannt und aufgelistet; die Auswahl wird im nächsten Schritt mit dem Slicer verbunden.';
+        list.textContent = profiles.length
+          ? profiles.length + ' lokale Benutzerprofile erkannt. Wähle gewünschte Profile oben aus.'
+          : 'Keine Benutzerprofile gefunden. Die im 3MF gespeicherten Profile bleiben verwendbar.';
+        bambuStatus.textContent = 'Profilsuche abgeschlossen. Die Auswahl wird beim nächsten Slicing-Aufruf verwendet.';
       } else {
         const file = createBambuModelFile();
         if (action === 'open') {
@@ -3760,7 +3772,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             infillPercent: Number($('bambuInfill').value),
             supportEnabled: $('bambuSupport').checked
           } : undefined;
-          const result = action === 'slice' ? await client.slice(file, settings) : await client[action](file);
+          const profileSelection = action === 'slice' ? {
+            machineId: $('bambuMachineProfile').value || undefined,
+            processId: $('bambuProcessProfile').value || undefined,
+            filamentIds: Array.from($('bambuFilamentProfiles').selectedOptions).map(option => option.value)
+          } : undefined;
+          const result = action === 'slice' ? await client.slice(file, settings, profileSelection) : await client[action](file);
           downloadBambuResult(result, action === 'prepare' ? 'silmo-vorbereitet.3mf' : 'silmo-gesliced.3mf');
           bambuStatus.textContent = action === 'prepare'
             ? 'Vorbereitung abgeschlossen. Die 3MF-Datei wurde bereitgestellt; bitte in Bambu Studio prüfen.'
