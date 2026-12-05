@@ -47,6 +47,14 @@ try {
   assert.ok(result.pushPullStress.faceAreaMM2 > 0, "Push/Pull test did not find a planar face");
   assert.ok(result.pushPullStress.outwardVolumeMM3 > 6000 && result.pushPullStress.inwardVolumeMM3 < 6000,
     "Push/Pull did not distinguish outward addition from inward removal");
+  assert.equal(result.sequentialPushPullStress?.status, "passed",
+    "worker did not verify two sequential Push/Pull edits on the same B-Rep");
+  assert.equal(result.sequentialPushPullStress?.steps?.length, 2,
+    "sequential Push/Pull did not refresh topology for the second edit");
+  assert.ok(Math.abs(result.sequentialPushPullStress.steps[0].volumeMM3 - 10000) < 1e-6,
+    "first sequential Push/Pull did not produce 10000 mm³");
+  assert.ok(Math.abs(result.sequentialPushPullStress.steps[1].volumeMM3 - 11200) < 1e-6,
+    "second sequential Push/Pull did not produce 11200 mm³");
   assert.equal(result.releaseAndReuse?.status, "passed", "kernel could not be reused after releaseAll");
   assert.ok(Math.abs(result.releaseAndReuse.boxVolume - 8) < 1e-7,
     "kernel reuse returned incorrect geometry");
