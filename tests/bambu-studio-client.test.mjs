@@ -88,7 +88,7 @@ test('detect request uses local endpoint, bearer token and no credentials', asyn
 });
 
 
-test('automatic local connection obtains a short-lived in-memory session token', async () => {
+test('automatic local connection obtains an in-memory session token', async () => {
   let captured;
   const client = createClient({
     fetchImpl: async (url, options) => {
