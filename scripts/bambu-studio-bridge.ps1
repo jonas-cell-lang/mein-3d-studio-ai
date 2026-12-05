@@ -1,0 +1,108 @@
+[CmdletBinding()]
+param(
+    [ValidateSet("Detect", "Open", "Info", "Prepare", "Slice")]
+    [string]$Action = "Detect",
+    [string]$InputFile,
+    [string]$OutputFile,
+    [string]$BambuStudioPath
+)
+$ErrorActionPreference = "Stop"
+
+function Resolve-BambuStudio {
+    param([string]$ExplicitPath)
+    if ($ExplicitPath) {
+        if (-not (Test-Path -LiteralPath $ExplicitPath -PathType Leaf)) { throw "Bambu-Studio-Programm nicht gefunden: $ExplicitPath" }
+        return (Resolve-Path -LiteralPath $ExplicitPath).Path
+    }
+    foreach ($commandName in @("bambu-studio.exe", "BambuStudio.exe")) {
+        $command = Get-Command $commandName -ErrorAction SilentlyContinue
+        if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source)) { return $command.Source }
+    }
+    $candidates = @(
+        (Join-Path $env:ProgramFiles "Bambu Studio\bambu-studio.exe"),
+        (Join-Path $env:ProgramFiles "Bambu Studio\BambuStudio.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Bambu Studio\bambu-studio.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Bambu Studio\BambuStudio.exe")
+    ) | Where-Object { $_ }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).Path }
+    }
+    throw "Bambu Studio wurde nicht automatisch gefunden. Übergib -BambuStudioPath mit dem Pfad zur installierten EXE."
+}
+
+function Quote-ProcessArgument {
+    param([string]$Value)
+    if ($Value -match '[\s"]') {
+        return '"' + ($Value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+    }
+    return $Value
+}
+
+function Invoke-BambuCli {
+    param([string]$Executable, [string[]]$Arguments, [switch]$Wait)
+    $quoted = @($Arguments | ForEach-Object { Quote-ProcessArgument $_ })
+    $stdout = Join-Path ([IO.Path]::GetTempPath()) ("silmo-bambu-" + [guid]::NewGuid().ToString("N") + ".out.txt")
+    $stderr = Join-Path ([IO.Path]::GetTempPath()) ("silmo-bambu-" + [guid]::NewGuid().ToString("N") + ".err.txt")
+    $process = $null
+    try {
+        $process = Start-Process -FilePath $Executable -ArgumentList ($quoted -join " ") -PassThru -Wait:$Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        if (-not $Wait) { return }
+        $outText = if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout -Raw } else { "" }
+        $errText = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { "" }
+        if ($outText) { Write-Output $outText }
+        if ($errText) { Write-Warning $errText }
+        if ($process.ExitCode -ne 0) { throw "Bambu Studio meldet Exit-Code $($process.ExitCode). Details: $stderr" }
+        return $process
+    }
+    finally {
+        if ($process -and $process.ExitCode -eq 0) {
+            Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+try {
+    $exe = Resolve-BambuStudio -ExplicitPath $BambuStudioPath
+    if ($Action -eq "Detect") {
+        [pscustomobject]@{ Found = $true; Executable = $exe; Note = "Vorhandene Bambu-Studio-Version wird verwendet." } | Format-List
+        exit 0
+    }
+    if (-not $InputFile -or -not (Test-Path -LiteralPath $InputFile -PathType Leaf)) {
+        throw "Bitte eine vorhandene STL- oder 3MF-Datei mit -InputFile angeben."
+    }
+    $input = (Resolve-Path -LiteralPath $InputFile).Path
+    $extension = [IO.Path]::GetExtension($input).ToLowerInvariant()
+    if ($extension -notin @(".3mf", ".stl")) { throw "Unterstützt werden nur .3mf- und .stl-Dateien." }
+    if ($Action -eq "Open") {
+        Invoke-BambuCli -Executable $exe -Arguments @($input)
+        Write-Output "Datei wurde an Bambu Studio übergeben."
+        exit 0
+    }
+    if ($Action -eq "Info") {
+        Invoke-BambuCli -Executable $exe -Arguments @("--info", $input) -Wait | Out-Host
+        exit 0
+    }
+    if (-not $OutputFile) {
+        $base = [IO.Path]::GetFileNameWithoutExtension($input)
+        $folder = Split-Path -Parent $input
+        $suffix = if ($Action -eq "Prepare") { "-vorbereitet" } else { "-gesliced" }
+        $OutputFile = Join-Path $folder ($base + $suffix + ".3mf")
+    }
+    $output = [IO.Path]::GetFullPath($OutputFile)
+    if ([IO.Path]::GetExtension($output).ToLowerInvariant() -ne ".3mf") { throw "Die Ausgabedatei muss die Endung .3mf haben." }
+    if ($output -eq $input) { throw "Eingabe und Ausgabe dürfen nicht dieselbe Datei sein." }
+    if ($Action -eq "Prepare") {
+        $arguments = @("--orient", "--arrange", "1", "--export-3mf", $output, $input)
+    }
+    elseif ($Action -eq "Slice") {
+        $arguments = @("--slice", "0", "--export-3mf", $output, $input)
+    }
+    else { throw "Unbekannte Aktion: $Action" }
+    Invoke-BambuCli -Executable $exe -Arguments $arguments -Wait | Out-Host
+    if (Test-Path -LiteralPath $output -PathType Leaf) { Write-Output "Fertig: $output" }
+    else { throw "Bambu Studio hat keine erwartete 3MF-Ausgabe erstellt. Prüfe CLI-Logs und Druckprofile." }
+}
+catch {
+    Write-Error $_
+    exit 1
+}
