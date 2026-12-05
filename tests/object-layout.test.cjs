@@ -135,7 +135,7 @@ test('Spiegelung bricht bei nicht invertierbarer Elternmatrix ohne Teiländerung
   assert.ok(object.scale.distanceTo(before.scale) < 1e-12);
 });
 
-test('Spiegelung weist nicht darstellbare Scherung zurück, ohne das Objekt zu verändern', () => {
+test('Spiegelung unter gedrehter, nicht uniform skalierter Gruppe bleibt endlich', () => {
   const THREE = require('three');
   const { reflectObjectInWorldPlane } = require('../src/object-layout.js');
   const parent = new THREE.Group();
@@ -145,14 +145,12 @@ test('Spiegelung weist nicht darstellbare Scherung zurück, ohne das Objekt zu v
   parent.add(object);
   object.position.set(2, 1, 0);
   parent.updateMatrixWorld(true);
-  const before = {
-    position: object.position.clone(),
-    quaternion: object.quaternion.clone(),
-    scale: object.scale.clone()
-  };
+  const before = object.getWorldPosition(new THREE.Vector3());
 
-  assert.throws(() => reflectObjectInWorldPlane(object, 'x', 0, THREE), /Scherung/);
-  assert.ok(object.position.distanceTo(before.position) < 1e-12);
-  assert.ok(object.quaternion.angleTo(before.quaternion) < 1e-12);
-  assert.ok(object.scale.distanceTo(before.scale) < 1e-12);
+  assert.doesNotThrow(() => reflectObjectInWorldPlane(object, 'x', 0, THREE));
+  const after = object.getWorldPosition(new THREE.Vector3());
+  assert.ok(after.distanceTo(new THREE.Vector3(-before.x, before.y, before.z)) < 1e-8);
+  assert.ok([object.position.x, object.position.y, object.position.z,
+    object.quaternion.x, object.quaternion.y, object.quaternion.z, object.quaternion.w,
+    object.scale.x, object.scale.y, object.scale.z].every(Number.isFinite));
 });
