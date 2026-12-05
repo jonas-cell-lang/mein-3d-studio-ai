@@ -540,6 +540,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   <script src="./src/history.js"></script>
 <script src="./src/stl-io.js"></script>
 <script src="./src/bambu-studio.js"></script>
+<script src="./src/bambu-profile-compatibility.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -3700,12 +3701,37 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <label class="note" for="bambuFilamentProfiles">Filamentprofile (mehrere möglich)</label>
       <select id="bambuFilamentProfiles" multiple size="3" style="width:100%;margin:3px 0 7px"></select>
       <p class="note" style="margin:4px 0 0">Nur ausdrücklich ausgewählte Profile werden beim Slicen geladen. Ohne Auswahl bleiben die im Modell gespeicherten Profile erhalten.</p>
+      <p id="bambuProfileCompatibility" class="note" role="status" aria-live="polite" style="margin:7px 0 0">Kompatibilität wird nach der Profilsuche angezeigt. Bedingungsregeln werden nicht geraten.</p>
     </fieldset>\n    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
   `;
   $('exportModel').insertAdjacentElement('afterend', bambuPanel);
   const bambuTokenInput = $('bambuToken');
   const bambuStatus = $('bambuStatus');
   let bambuClient = null;
+  let bambuProfiles = [];
+  function updateBambuProfileCompatibility() {
+    const status = $('bambuProfileCompatibility');
+    const api = window.SILMOBambuCompatibility;
+    if (!api) { status.textContent = 'Kompatibilitätsprüfung nicht geladen.'; return { status: 'unknown', checks: [] }; }
+    const machineId = $('bambuMachineProfile').value;
+    const machine = bambuProfiles.find(profile => profile.id === machineId && profile.type === 'machine');
+    const processProfile = bambuProfiles.find(profile => profile.id === $('bambuProcessProfile').value && profile.type === 'process');
+    const filamentProfiles = Array.from($('bambuFilamentProfiles').selectedOptions)
+      .map(option => bambuProfiles.find(profile => profile.id === option.value && profile.type === 'filament'))
+      .filter(Boolean);
+    const result = api.checkSelection(machine, processProfile, filamentProfiles);
+    if (!machine && (processProfile || filamentProfiles.length)) {
+      status.textContent = 'Nicht vollständig geprüft: Wähle ein Druckerprofil, damit SILMO die bekannten Kompatibilitätsangaben vergleichen kann.';
+    } else if (result.status === 'incompatible') {
+      const names = result.checks.filter(item => item.status === 'incompatible').map(item => item.profile.name);
+      status.textContent = 'Nicht kompatibel laut Profilangaben: ' + names.join(', ') + '. Diese Auswahl wird beim Slicen blockiert.';
+    } else if (result.status === 'unknown') {
+      status.textContent = 'Teilweise nicht prüfbar: Bambu-Bedingungsregeln werden nicht geraten. Bitte Auswahl in Bambu Studio kontrollieren.';
+    } else {
+      status.textContent = 'Die ausgewählten Profile widersprechen den auslesbaren Drucker-Kompatibilitätsangaben nicht. Slicer-Prüfung bleibt erforderlich.';
+    }
+    return result;
+  }
   function getBambuClient() {
     if (!window.SILMOBambuStudio) throw new Error('Bambu-Client wurde nicht geladen. Seite neu laden und lokale SILMO-Version prüfen.');
     if (!bambuClient) bambuClient = window.SILMOBambuStudio.createClient();
@@ -3741,6 +3767,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const list = $('bambuProfileList');
         list.replaceChildren();
         const profiles = Array.isArray(result.profiles) ? result.profiles : [];
+        bambuProfiles = profiles;
         const machineSelect = $('bambuMachineProfile');
         const processSelect = $('bambuProcessProfile');
         const filamentSelect = $('bambuFilamentProfiles');
@@ -3756,6 +3783,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         list.textContent = profiles.length
           ? profiles.length + ' lokale Benutzerprofile erkannt. Wähle gewünschte Profile oben aus.'
           : 'Keine Benutzerprofile gefunden. Die im 3MF gespeicherten Profile bleiben verwendbar.';
+        updateBambuProfileCompatibility();
         bambuStatus.textContent = 'Profilsuche abgeschlossen. Die Auswahl wird beim nächsten Slicing-Aufruf verwendet.';
       } else {
         const file = createBambuModelFile();
@@ -3777,6 +3805,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
             processId: $('bambuProcessProfile').value || undefined,
             filamentIds: Array.from($('bambuFilamentProfiles').selectedOptions).map(option => option.value)
           } : undefined;
+          if (action === 'slice') {
+            const compatibility = updateBambuProfileCompatibility();
+            if (compatibility.status === 'incompatible') {
+              throw new Error('Slicing gestoppt: Mindestens ein ausgewähltes Profil ist laut Kompatibilitätsliste nicht für diesen Drucker vorgesehen.');
+            }
+          }
           const result = action === 'slice' ? await client.slice(file, settings, profileSelection) : await client[action](file);
           downloadBambuResult(result, action === 'prepare' ? 'silmo-vorbereitet.3mf' : 'silmo-gesliced.3mf');
           bambuStatus.textContent = action === 'prepare'
@@ -3796,6 +3830,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('bambuPrepare').onclick = () => runBambuAction('prepare');
   $('bambuSlice').onclick = () => runBambuAction('slice');
   $('bambuProfiles').onclick = () => runBambuAction('profiles');
+  ['bambuMachineProfile', 'bambuProcessProfile', 'bambuFilamentProfiles'].forEach(id => {
+    $(id).addEventListener('change', updateBambuProfileCompatibility);
+  });
   $('bambuClear').onclick = () => {
     bambuTokenInput.value = '';
     if (bambuClient) bambuClient.clearToken();
