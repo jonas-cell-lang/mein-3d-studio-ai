@@ -16,11 +16,13 @@ SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben
 
 ### Start unter Windows
 
-Im SILMO-Projektordner eine PowerShell öffnen und den kombinierten lokalen Startbefehl ausführen:
+Im SILMO-Projektordner kann die Datei `start-silmo-local.cmd` doppelt angeklickt werden. Alternativ in PowerShell:
 
 ```powershell
 npm run start:local
 ```
+
+Die CMD-Datei verwendet die vorhandene Node.js-Installation und lädt nichts herunter. Falls die Projektabhängigkeiten fehlen, stoppt sie mit einem Hinweis, statt automatisch etwas zu installieren.
 
 Der Startbefehl startet beide Dienste gemeinsam:
 - SILMO-Weboberfläche unter `http://127.0.0.1:4173/`
