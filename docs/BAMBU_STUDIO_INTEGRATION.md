@@ -28,6 +28,22 @@ Der Startbefehl startet beide Dienste gemeinsam:
 
 Das Terminal zeigt das zufällige Zugriffstoken der Bambu-Brücke. Das Terminal offen lassen, solange die Verbindung gebraucht wird. Beenden mit Ctrl+C. Beide Dienste binden ausschliesslich an Loopback und sind nicht über WLAN oder Internet erreichbar.
 
+### Schnell-Diagnose vor dem ersten Start
+
+Mit dem bereits vorhandenen PowerShell-/Node-Aufbau kann die lokale Umgebung ohne zusätzliche Installation geprüft werden:
+
+```powershell
+npm run check:bambu
+```
+
+Die Diagnose prüft Windows/PowerShell, Node.js/npm, die SILMO-Dateien, den Bambu-Adapter, die automatische Suche nach der Bambu-Studio-EXE, die lokalen Ports 4173/4174 und vorhandene Benutzerprofile. Sie liest nur; sie ändert keine Profile, startet Bambu Studio nicht und löst keinen Druck aus. Ein belegter Port kann normal sein, wenn SILMO bereits läuft.
+
+Falls Bambu Studio installiert ist, aber nicht automatisch gefunden wird, kann die Diagnose direkt mit dem EXE-Pfad aufgerufen werden:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-bambu-setup.ps1 -BambuStudioPath "C:\\Pfad\\zu\\BambuStudio.exe"
+```
+
 ### API-Aktionen
 - `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
 - `POST /api/bambu/open`: hochgeladene STL/3MF-Datei in Bambu Studio öffnen.
