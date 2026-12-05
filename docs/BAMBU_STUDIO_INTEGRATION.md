@@ -16,21 +16,17 @@ SILMO soll Modelle an die bereits installierte Bambu-Studio-Anwendung übergeben
 
 ### Start unter Windows
 
-Im SILMO-Projektordner zuerst eine PowerShell öffnen und den lokalen SILMO-Webserver starten:
+Im SILMO-Projektordner eine PowerShell öffnen und den kombinierten lokalen Startbefehl ausführen:
 
 ```powershell
-npm run serve:local
+npm run start:local
 ```
 
-SILMO ist danach unter `http://127.0.0.1:4173/` erreichbar. Dieses Terminal offen lassen.
+Der Startbefehl startet beide Dienste gemeinsam:
+- SILMO-Weboberfläche unter `http://127.0.0.1:4173/`
+- Bambu-Brücke unter `http://127.0.0.1:4174/`
 
-In einer zweiten PowerShell im selben Projektordner die Bambu-Brücke starten:
-
-```powershell
-node .\\scripts\\bambu-local-service.mjs
-```
-
-Das zweite Terminal zeigt die lokale Adresse und ein zufälliges Zugriffstoken. Beide Terminals offen lassen, solange die Verbindung gebraucht wird. Beenden jeweils mit Ctrl+C.
+Das Terminal zeigt das zufällige Zugriffstoken der Bambu-Brücke. Das Terminal offen lassen, solange die Verbindung gebraucht wird. Beenden mit Ctrl+C. Beide Dienste binden ausschliesslich an Loopback und sind nicht über WLAN oder Internet erreichbar.
 
 ### API-Aktionen
 - `POST /api/bambu/detect`: installierte Bambu-Studio-Anwendung erkennen.
