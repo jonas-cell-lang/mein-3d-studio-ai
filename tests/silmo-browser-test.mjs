@@ -110,6 +110,47 @@ try {
     return { available: !!gl, version: gl ? gl.getParameter(gl.VERSION) : null };
   });
   assert.equal(webglInfo.available, true, '3D-Arbeitsfläche besitzt keinen aktiven WebGL-Kontext');
+  // Isolierter OCCT-Basistest: Prüft die Kantenrundung an einem frischen Quader,
+  // bevor die UI-Sequenz den Körper mehrfach verändert. Bei einem Hänger wird nur
+  // dieser Diagnose-Worker beendet; der eigentliche Browser-Test kann weiterlaufen.
+  const freshBoxFilletProbe = await page.evaluate(async () => {
+    const worker = new Worker(new URL('./vendor/occt/silmo-occt-worker.js', document.baseURI), { type: 'module' });
+    let nextId = 1;
+    const pending = new Map();
+    worker.addEventListener('message', event => {
+      const entry = pending.get(event.data?.id);
+      if (!entry) return;
+      pending.delete(event.data.id);
+      clearTimeout(entry.timer);
+      if (event.data.ok) entry.resolve(event.data.result);
+      else entry.reject(new Error(event.data.error || 'OCCT-Diagnose fehlgeschlagen'));
+    });
+    const request = (method, args = {}, timeoutMs = 12000) => new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(method + ' überschritt ' + timeoutMs + ' ms'));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      worker.postMessage({ type: 'request', id, method, args });
+    });
+    const started = performance.now();
+    try {
+      await request('initialize', { wasmUrl: new URL('./vendor/occt/occt-wasm.wasm', document.baseURI).href });
+      const box = await request('createBox', { widthMM: 20, depthMM: 20, heightMM: 20 });
+      const topology = await request('listSubShapes', { shapeId: box.shapeId });
+      const edgeIndex = topology.edge?.[0]?.index;
+      if (!Number.isInteger(edgeIndex)) throw new Error('Frischer Quader besitzt keine auslesbare native Kante');
+      const result = await request('filletEdges', { shapeId: box.shapeId, edgeIndices: [edgeIndex], radiusMM: 1 }, 15000);
+      return { ok: true, edgeIndex, sourceVolumeMM3: box.volumeMM3, resultVolumeMM3: result.volumeMM3,
+        elapsedMs: Math.round(performance.now() - started) };
+    } catch (error) {
+      return { ok: false, error: error.message, elapsedMs: Math.round(performance.now() - started) };
+    } finally {
+      worker.terminate();
+    }
+  });
+  console.log('SILMO-OCCT-FILLET-FRESH-BOX-PROBE', JSON.stringify(freshBoxFilletProbe));
   assert.match(await page.locator('#modeToggle').innerText(), /AUS/, 'Erweiterte Funktionen sind beim Start nicht ausgeschaltet');
   assert.equal(await page.locator('#occtFilletPanel').isVisible(), false, 'Alte OCCT-Flächen- und Kantenwerkzeuge sind im Normalmodus sichtbar');
   await page.locator('#modeToggle').click();
