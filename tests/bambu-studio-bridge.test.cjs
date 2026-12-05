@@ -30,3 +30,13 @@ test('bridge can list local user profiles without changing profile files', () =>
   assert.match(script, /Get-ChildItem -LiteralPath \$folder -Filter "\*\.json" -File/);
   assert.doesNotMatch(script, /Set-Content|Out-File|Copy-Item|Remove-Item.*profile/i);
 });
+
+test('selected profile IDs resolve only against discovered local profile entries', () => {
+  assert.match(script, /function Get-SelectedProfileArguments/);
+  assert.match(script, /Where-Object \{ \$_\.id -eq \$selection\.machineId -and \$_\.type -eq "machine" \}/);
+  assert.match(script, /Where-Object \{ \$_\.id -eq \$selection\.processId -and \$_\.type -eq "process" \}/);
+  assert.match(script, /Where-Object \{ \$_\.id -eq \$id -and \$_\.type -eq "filament" \}/);
+  assert.match(script, /--load-settings/);
+  assert.match(script, /--load-filaments/);
+  assert.match(script, /ProfileSelectionJson/);
+});
