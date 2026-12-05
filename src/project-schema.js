@@ -228,9 +228,11 @@
     }
   }
 
+  const MAX_OCCT_SOURCE_DEPTH = 32;
+
   function validateOcctSource(source, depth = 0) {
     if (source == null) return;
-    if (!source || typeof source !== 'object' || Array.isArray(source) || depth > 4) {
+    if (!source || typeof source !== 'object' || Array.isArray(source) || depth > MAX_OCCT_SOURCE_DEPTH) {
       throw new Error('Ungültige OCCT-Konstruktionsdaten.');
     }
     if (source.kind === 'torus') {
@@ -326,6 +328,16 @@
             .some(value => Math.abs(value) > 200000) ||
           !source.base || typeof source.base !== 'object' || Array.isArray(source.base)) {
         throw new Error('Ungültige OCCT-Flächenneigungsdaten.');
+      }
+      validateOcctSource(source.base, depth + 1);
+      return;
+    }
+    if (source.kind === 'pushPull') {
+      if (!Number.isInteger(source.faceIndex) || source.faceIndex < 0 || source.faceIndex > 100000 ||
+          !Number.isFinite(source.distanceMM) || Math.abs(source.distanceMM) < 0.01 ||
+          Math.abs(source.distanceMM) > 2000 ||
+          !source.base || typeof source.base !== 'object' || Array.isArray(source.base)) {
+        throw new Error('Ungültige OCCT-Push/Pull-Konstruktionsdaten.');
       }
       validateOcctSource(source.base, depth + 1);
       return;
