@@ -1,10 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title SILMO - Lokaler Start
+title SILMO - Lokaler CAD-Start
 echo.
-echo SILMO - Bambu Studio lokal starten
-echo ==================================
+echo SILMO - lokalen CAD-Arbeitsplatz starten
+echo =========================================
 set "PYTHON="
 if exist "%LOCALAPPDATA%\Python\bin\python.exe" set "PYTHON=%LOCALAPPDATA%\Python\bin\python.exe"
 if not defined PYTHON (
@@ -16,18 +16,16 @@ if not defined PYTHON (
   if not errorlevel 1 set "PYTHON=python"
 )
 if not defined PYTHON (
-  echo FEHLER: Keine verwendbare Python-Installation gefunden.
+  echo FEHLER: Python wurde nicht gefunden.
+  echo SILMO benoetigt nur die Python-Standardbibliothek.
   pause
   exit /b 1
 )
-if not exist "scripts\silmo-local.py" (
-  echo FEHLER: scripts\silmo-local.py fehlt. Bitte aktuellen Entwicklungsbranch laden.
+echo Starte SILMO mit %PYTHON%
+%PYTHON% scripts\silmo-local.py
+if errorlevel 1 (
+  echo.
+  echo SILMO konnte nicht gestartet werden.
   pause
-  exit /b 1
 )
-echo Verwende Python: %PYTHON%
-echo.
-%PYTHON% "scripts\silmo-local.py"
-echo.
-echo SILMO wurde beendet.
-pause
+endlocal
