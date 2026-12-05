@@ -1694,7 +1694,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     let result = null;
     try {
       status.textContent = 'OCCT berechnet die exakte B-Rep-Kantenrundung …';
+      window.__silmoOcctFilletDiagnostic = { phase: 'request-started', shapeId, edgeIndices: edgeIndices.slice(), radiusMM, startedAt: performance.now() };
       result = await window.__silmoOcctClient.filletEdges(shapeId, edgeIndices, radiusMM);
+      window.__silmoOcctFilletDiagnostic = { ...window.__silmoOcctFilletDiagnostic, phase: 'worker-result-received', elapsedMs: Math.round(performance.now() - window.__silmoOcctFilletDiagnostic.startedAt), resultShapeId: result?.shapeId, volumeMM3: result?.volumeMM3 };
       if (!result?.mesh?.positions?.length || !result.mesh.indices?.length ||
           !Number.isFinite(result.volumeMM3) || result.volumeMM3 <= 0) {
         throw new Error('OCCT lieferte kein gültiges gerundetes Volumen mit Darstellungsnetz.');
@@ -1747,6 +1749,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       status.textContent = 'Echte OCCT-Kantenrundung erfolgreich angewendet. Undo/Redo kann den Körper aus seiner Konstruktionsquelle rekonstruieren.';
       $('occtEdgeList').replaceChildren(); $('occtEdgeList').disabled = true; $('applyOcctFillet').disabled = true;
     } catch (error) {
+      window.__silmoOcctFilletDiagnostic = { ...(window.__silmoOcctFilletDiagnostic || {}), phase: 'ui-catch', error: error?.message || String(error), failedAt: performance.now() };
       if (result?.shapeId && window.__silmoOcctClient) await window.__silmoOcctClient.releaseShape(result.shapeId).catch(() => {});
       status.textContent = 'Kantenrundung fehlgeschlagen: ' + (error.message || 'Unbekannter OCCT-Fehler');
     } finally { button.disabled = false; }
