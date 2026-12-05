@@ -980,6 +980,13 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Ein Klick auf die 3D-Kante hat die native Kante nicht ausgewählt');
   assert.equal(viewportEdgePick.highlighted, 0xffbd4a,
     'Die ausgewählte 3D-Kante wurde nicht hervorgehoben');
+  const volumeBeforeFillet = await page.evaluate(async () => {
+    const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    return Number.isInteger(shapeId) ? window.__silmoOcctClient.getVolume(shapeId) : null;
+  });
+  assert.ok(Number.isFinite(volumeBeforeFillet) && volumeBeforeFillet > 0,
+    'Der Ausgangskörper vor der Rundung besitzt kein messbares OCCT-Volumen');
   await page.locator('#occtFilletRadius').fill('1');
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
@@ -1002,8 +1009,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     volume: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId),
     source: window.__silmoOcctLastRestored
   }));
-  assert.ok(Math.abs(restoredBeforeFillet.volume - 8000) < 1e-7,
-    'Undo hat den ursprünglichen Quader vor der Kantenrundung nicht rekonstruiert');
+  assert.ok(Math.abs(restoredBeforeFillet.volume - volumeBeforeFillet) < 1e-7,
+    'Undo hat den exakten Körperzustand vor der Kantenrundung nicht rekonstruiert: ' +
+      JSON.stringify({ expected: volumeBeforeFillet, actual: restoredBeforeFillet.volume }));
   const filletRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
   await waitForOcctRestore(filletRedoGeneration);
