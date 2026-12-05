@@ -702,7 +702,12 @@ async function execute(method, args) {
         throw new Error("Mindestens ein ausgewählter Kantenindex liegt ausserhalb des Körpers.");
       }
       const selectedEdges = edgeIndices.map(index => edges[index]);
+      const filletStartedAt = performance.now();
+      console.info("SILMO-OCCT-FILLET-BEGIN", JSON.stringify({ shapeId, edgeIndices, radiusMM,
+        edgeCount: edges.length, volumeBeforeMM3: kernel.getVolume(shape) }));
       resultShape = kernel.fillet(shape, selectedEdges, radiusMM);
+      console.info("SILMO-OCCT-FILLET-KERNEL-RETURN", JSON.stringify({ shapeId, edgeIndices,
+        elapsedMs: Math.round(performance.now() - filletStartedAt) }));
       const volumeMM3 = kernel.getVolume(resultShape);
       const mesh = serializeMesh(kernel.tessellate(resultShape));
       const positions = mesh.positions;
