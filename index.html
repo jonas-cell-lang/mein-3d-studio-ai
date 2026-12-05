@@ -3662,6 +3662,96 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
 
   $('exportModel').onclick = stlIO.exportSTL;
+  // Lokale Bambu-Studio-Steuerung: arbeitet nur mit dem aktuell exportierbaren SILMO-Modell.
+  const bambuPanel = document.createElement('section');
+  bambuPanel.id = 'bambuStudioPanel';
+  bambuPanel.style.cssText = 'margin:14px 0;padding:12px;border:1px solid #31516f;border-radius:12px;background:#101f32';
+  bambuPanel.innerHTML = `
+    <h2 style="margin:0 0 6px;font-size:15px">🖨 Bambu Studio (lokal)</h2>
+    <p class="note" style="margin:0 0 9px">Übergibt dein gesamtes SILMO-Modell direkt an Bambu Studio auf diesem Windows-Laptop. Kein Druckstart.</p>
+    <label for="bambuToken" class="note">Lokales Zugriffstoken</label>
+    <input id="bambuToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token aus dem lokalen PowerShell-Fenster" style="width:100%;margin:5px 0 8px;padding:9px;border-radius:7px;border:1px solid #38516e;background:#091321;color:#edf4ff">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+      <button type="button" id="bambuConnect" class="wide">Verbindung prüfen</button>
+      <button type="button" id="bambuClear" class="wide">Token löschen</button>
+      <button type="button" id="bambuOpen" class="wide">In Bambu öffnen</button>
+      <button type="button" id="bambuInfo" class="wide">Modell prüfen</button>
+      <button type="button" id="bambuPrepare" class="wide">Ausrichten & anordnen</button>
+      <button type="button" id="bambuSlice" class="wide">Slicen</button>
+    </div>
+    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
+  `;
+  $('exportModel').insertAdjacentElement('afterend', bambuPanel);
+  const bambuTokenInput = $('bambuToken');
+  const bambuStatus = $('bambuStatus');
+  let bambuClient = null;
+  function getBambuClient() {
+    if (!window.SILMOBambuStudio) throw new Error('Bambu-Client wurde nicht geladen. Seite neu laden und lokale SILMO-Version prüfen.');
+    if (!bambuClient) bambuClient = window.SILMOBambuStudio.createClient();
+    if (bambuTokenInput.value.trim()) bambuClient.setToken(bambuTokenInput.value.trim());
+    if (!bambuClient.hasToken()) throw new Error('Bitte das Zugriffstoken aus dem lokalen PowerShell-Fenster eingeben.');
+    return bambuClient;
+  }
+  function createBambuModelFile() {
+    const blob = stlIO.exportSTLBlob();
+    if (!blob || !blob.size) throw new Error('SILMO konnte kein gültiges STL-Modell exportieren.');
+    return new File([blob], 'silmo-3d-modell.stl', { type: 'model/stl' });
+  }
+  function downloadBambuResult(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+  async function runBambuAction(action) {
+    const buttons = ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice'].map(id => $(id));
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+      const client = getBambuClient();
+      if (action === 'detect') {
+        const result = await client.detect();
+        bambuStatus.textContent = 'Verbunden: ' + (result.details || 'Bambu Studio erkannt.');
+      } else {
+        const file = createBambuModelFile();
+        if (action === 'open') {
+          const result = await client.open(file);
+          bambuStatus.textContent = result.details || 'Modell wurde an Bambu Studio übergeben.';
+        } else if (action === 'info') {
+          const result = await client.info(file);
+          bambuStatus.textContent = result.details || 'Modellprüfung abgeschlossen.';
+        } else {
+          const result = await client[action](file);
+          downloadBambuResult(result, action === 'prepare' ? 'silmo-vorbereitet.3mf' : 'silmo-gesliced.3mf');
+          bambuStatus.textContent = action === 'prepare'
+            ? 'Vorbereitung abgeschlossen. Die 3MF-Datei wurde bereitgestellt; bitte in Bambu Studio prüfen.'
+            : 'Slicing abgeschlossen. Die 3MF-Datei wurde bereitgestellt; Druckvorschau in Bambu Studio prüfen.';
+        }
+      }
+    } catch (error) {
+      bambuStatus.textContent = error.message || 'Bambu-Verbindung fehlgeschlagen.';
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+  $('bambuConnect').onclick = () => runBambuAction('detect');
+  $('bambuOpen').onclick = () => runBambuAction('open');
+  $('bambuInfo').onclick = () => runBambuAction('info');
+  $('bambuPrepare').onclick = () => runBambuAction('prepare');
+  $('bambuSlice').onclick = () => runBambuAction('slice');
+  $('bambuClear').onclick = () => {
+    bambuTokenInput.value = '';
+    if (bambuClient) bambuClient.clearToken();
+    bambuStatus.textContent = 'Zugriffstoken aus dem Arbeitsspeicher gelöscht.';
+  };
+  if (!['localhost','127.0.0.1'].includes(location.hostname) || location.port !== '4173') {
+    bambuStatus.textContent = 'Die lokale Bambu-Steuerung ist nur verfügbar, wenn SILMO auf diesem Windows-Laptop unter localhost:4173 läuft.';
+    ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice'].forEach(id => { $(id).disabled = true; });
+  }
+
   // Defensive fallback: keep STEP controls available if a host/editor strips
   // non-standard file inputs while rebuilding the tool panel.
   let importStepButton = $('importStepModel');
