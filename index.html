@@ -3673,7 +3673,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <label for="bambuToken" class="note">Lokales Zugriffstoken</label>
     <input id="bambuToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token aus dem lokalen PowerShell-Fenster" style="width:100%;margin:5px 0 8px;padding:9px;border-radius:7px;border:1px solid #38516e;background:#091321;color:#edf4ff">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-      <button type="button" id="bambuConnect" class="wide">Verbindung prüfen</button>
+      <button type="button" id="bambuHealth" class="wide">Lokalen Dienst prüfen</button>
+      <button type="button" id="bambuConnect" class="wide">Bambu Studio erkennen</button>
       <button type="button" id="bambuClear" class="wide">Token löschen</button>
       <button type="button" id="bambuOpen" class="wide">In Bambu öffnen</button>
       <button type="button" id="bambuInfo" class="wide">Modell prüfen</button>
@@ -3755,7 +3756,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
   async function runBambuAction(action) {
-    const buttons = ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].map(id => $(id));
+    const buttons = ['bambuHealth','bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].map(id => $(id));
     buttons.forEach(button => { button.disabled = true; });
     try {
       const client = getBambuClient();
@@ -3824,6 +3825,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       buttons.forEach(button => { button.disabled = false; });
     }
   }
+  $('bambuHealth').onclick = async () => {
+    const button = $('bambuHealth');
+    button.disabled = true;
+    try {
+      if (!window.SILMOBambuStudio) throw new Error('Bambu-Client wurde nicht geladen. Bitte lokale SILMO-Seite neu laden.');
+      const result = await window.SILMOBambuStudio.createClient().health();
+      bambuStatus.textContent = 'Lokaler Dienst erreichbar (' + result.platform + '). Als Nächstes Bambu Studio erkennen.';
+    } catch (error) {
+      bambuStatus.textContent = error.message || 'Lokaler Dienst nicht erreichbar.';
+    } finally {
+      button.disabled = false;
+    }
+  };
   $('bambuConnect').onclick = () => runBambuAction('detect');
   $('bambuOpen').onclick = () => runBambuAction('open');
   $('bambuInfo').onclick = () => runBambuAction('info');
@@ -3840,7 +3854,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   };
   if (!['localhost','127.0.0.1'].includes(location.hostname) || location.port !== '4173') {
     bambuStatus.textContent = 'Die lokale Bambu-Steuerung ist nur verfügbar, wenn SILMO auf diesem Windows-Laptop unter localhost:4173 läuft.';
-    ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].forEach(id => { $(id).disabled = true; });
+    ['bambuHealth','bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].forEach(id => { $(id).disabled = true; });
   }
 
   // Defensive fallback: keep STEP controls available if a host/editor strips
