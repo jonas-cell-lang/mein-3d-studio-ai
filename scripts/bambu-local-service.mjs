@@ -148,7 +148,7 @@ export function createServer({ token, platform = process.platform } = {}) {
     if (platform !== 'win32') return sendJson(response, 501, { error: 'Die Bambu-Desktop-Brücke benötigt derzeit Windows.' });
 
     const action = request.url.slice('/api/bambu/'.length);
-    if (!['detect', 'open', 'info', 'prepare', 'slice'].includes(action)) {
+    if (!['detect', 'profiles', 'open', 'info', 'prepare', 'slice'].includes(action)) {
       return sendJson(response, 400, { error: 'Diese Bambu-Aktion ist nicht freigegeben.' });
     }
     let tempDirectory;
@@ -157,6 +157,14 @@ export function createServer({ token, platform = process.platform } = {}) {
       if (action === 'detect') {
         const result = await runPowerShell('Detect');
         return sendJson(response, 200, { ok: true, action, details: result.stdout });
+      }
+      if (action === 'profiles') {
+        const result = await runPowerShell('Profiles');
+        let profiles;
+        try { profiles = result.stdout ? JSON.parse(result.stdout) : []; }
+        catch { throw new Error('Bambu Studio hat keine lesbare Profilliste zurückgegeben.'); }
+        if (!Array.isArray(profiles)) profiles = [profiles];
+        return sendJson(response, 200, { ok: true, action, profiles });
       }
       const filename = safeModelFilename(decodeURIComponent(request.headers['x-file-name'] || ''));
       const extension = extname(filename).toLowerCase();
