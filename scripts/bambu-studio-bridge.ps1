@@ -81,6 +81,47 @@ function Get-BambuProfileCatalog {
     return @($entries | Sort-Object type, name)
 }
 
+function Get-SelectedProfileArguments {
+    param([string]$SelectionJson)
+    if (-not $SelectionJson) { return @() }
+    $selection = ConvertFrom-Json -InputObject $SelectionJson
+    $allowed = @("machineId", "processId", "filamentIds")
+    foreach ($property in $selection.PSObject.Properties) { if ($property.Name -notin $allowed) { throw "Unbekannte Profil-Auswahl." } }
+    $catalog = @(Get-BambuProfileCatalog)
+    $argsOut = @()
+    $machine = $null
+    $process = $null
+    if ($selection.machineId) {
+        if ([string]$selection.machineId -notmatch "^[a-f0-9]{64}$") { throw "Ungültige Druckerprofil-ID." }
+        $machine = $catalog | Where-Object { $_.id -eq $selection.machineId -and $_.type -eq "machine" } | Select-Object -First 1
+        if (-not $machine) { throw "Druckerprofil wurde nicht gefunden." }
+    }
+    if ($selection.processId) {
+        if ([string]$selection.processId -notmatch "^[a-f0-9]{64}$") { throw "Ungültige Prozessprofil-ID." }
+        $process = $catalog | Where-Object { $_.id -eq $selection.processId -and $_.type -eq "process" } | Select-Object -First 1
+        if (-not $process) { throw "Prozessprofil wurde nicht gefunden." }
+    }
+    if ($machine -or $process) {
+        $machinePath = if ($machine) { $machine.path } else { "" }
+        $processPath = if ($process) { $process.path } else { "" }
+        if (($machinePath + $processPath) -match ";") { throw "Profilpfad enthält ein nicht unterstütztes Trennzeichen." }
+        $argsOut += "--load-settings=$machinePath;$processPath"
+    }
+    if ($null -ne $selection.filamentIds) {
+        if ($selection.filamentIds -isnot [array] -or $selection.filamentIds.Count -gt 8) { throw "Ungültige Filamentprofil-Auswahl." }
+        $filamentPaths = @()
+        foreach ($id in $selection.filamentIds) {
+            if ([string]$id -notmatch "^[a-f0-9]{64}$") { throw "Ungültige Filamentprofil-ID." }
+            $profile = $catalog | Where-Object { $_.id -eq $id -and $_.type -eq "filament" } | Select-Object -First 1
+            if (-not $profile) { throw "Filamentprofil wurde nicht gefunden." }
+            if ($profile.path -match ";") { throw "Filamentprofilpfad enthält ein nicht unterstütztes Trennzeichen." }
+            $filamentPaths += $profile.path
+        }
+        if ($filamentPaths.Count -gt 0) { $argsOut += "--load-filaments=$($filamentPaths -join ";")" }
+    }
+    return $argsOut
+}
+
 function Quote-ProcessArgument {
     param([string]$Value)
     if ($Value -match '[\s"]') {
@@ -154,6 +195,7 @@ try {
     }
     elseif ($Action -eq "Slice") {
         $arguments = @("--debug", "2", "--slice", "0")
+        $arguments += @(Get-SelectedProfileArguments -SelectionJson $ProfileSelectionJson)
         if ($ProcessSettingsJson) {
             $settings = ConvertFrom-Json -InputObject $ProcessSettingsJson
             $allowed = @("layerHeight", "wallLoops", "infillPercent", "supportEnabled")
