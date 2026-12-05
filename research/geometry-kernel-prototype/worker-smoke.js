@@ -18,7 +18,10 @@ worker.addEventListener("error", (event) => {
     message: event.message || "Worker failed",
     filename: event.filename || "",
     line: event.lineno || 0,
-    column: event.colno || 0
+    column: event.colno || 0,
+    errorName: event.error?.name || "",
+    errorMessage: event.error?.message || "",
+    errorStack: event.error?.stack || ""
   });
   event.preventDefault();
   worker.terminate();
