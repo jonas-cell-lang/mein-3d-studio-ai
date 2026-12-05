@@ -21,12 +21,16 @@
       const machineNames = [machine.name, machine.inherits].filter(value => typeof value === 'string' && value.trim());
       const matches = compatible.some(name => machineNames.some(machineName =>
         name.localeCompare(machineName, undefined, { sensitivity: 'accent' }) === 0));
-      return matches
-        ? { status: 'compatible', reason: 'Druckername ist in der Kompatibilitätsliste enthalten.' }
-        : { status: 'incompatible', reason: 'Druckername fehlt in der Kompatibilitätsliste des Profils.' };
+      if (!matches) {
+        return { status: 'incompatible', reason: 'Druckername fehlt in der Kompatibilitätsliste des Profils.' };
+      }
+      if (condition || (typeof profile.inherits === 'string' && profile.inherits.trim())) {
+        return { status: 'unknown', reason: 'Das Profil erbt Einstellungen oder verwendet eine Bedingungsregel; die vollständige Kompatibilität ist nicht sicher ableitbar.' };
+      }
+      return { status: 'compatible', reason: 'Druckername ist in der Kompatibilitätsliste enthalten.' };
     }
-    if (condition) {
-      return { status: 'unknown', reason: 'Bambu Studio verwendet eine Bedingungsregel, die SILMO nicht selbst auswertet.' };
+    if (condition || (typeof profile.inherits === 'string' && profile.inherits.trim())) {
+      return { status: 'unknown', reason: 'Das Profil erbt Einstellungen oder verwendet eine Bedingungsregel; die vollständige Kompatibilität ist nicht sicher ableitbar.' };
     }
     return { status: 'compatible', reason: 'Das Profil enthält keine Drucker-Einschränkung.' };
   }
