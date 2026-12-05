@@ -1,5 +1,3 @@
-import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
 import { createWebServer } from './silmo-web-server.mjs';
 
 const PORT = Number(process.env.SILMO_WEB_PORT || 4173);
