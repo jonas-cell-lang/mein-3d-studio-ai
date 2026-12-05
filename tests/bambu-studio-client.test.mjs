@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createClient, normalizeBaseUrl, validateFile } from '../src/bambu-studio.js';
+
+test('browser client only targets the local Windows bridge', () => {
+  assert.equal(normalizeBaseUrl(undefined), 'http://127.0.0.1:4174');
+  assert.equal(normalizeBaseUrl('http://localhost:4174'), 'http://localhost:4174');
+  for (const value of [
+    'https://127.0.0.1:4174',
+    'http://192.168.1.20:4174',
+    'http://127.0.0.1:4175',
+    'http://user:pass@127.0.0.1:4174',
+    'http://127.0.0.1:4174/path'
+  ]) assert.throws(() => normalizeBaseUrl(value));
+});
+
+test('browser client validates model files before sending them', () => {
+  assert.equal(validateFile({ name: 'gear.stl', size: 1024 }).name, 'gear.stl');
+  assert.equal(validateFile({ name: 'part final.3mf', size: 2048 }).name, 'part final.3mf');
+  for (const file of [
+    null,
+    { name: 'model.obj', size: 100 },
+    { name: '../model.stl', size: 100 },
+    { name: 'x\\\\y.stl', size: 100 },
+    { name: 'empty.stl', size: 0 },
+    { name: 'huge.stl', size: 64 * 1024 * 1024 + 1 }
+  ]) assert.throws(() => validateFile(file));
+});
+
+test('browser client keeps its token in memory and requires it for every action', async () => {
+  const client = createClient({ fetchImpl: async () => { throw new Error('should not run'); } });
+  assert.equal(client.hasToken(), false);
+  await assert.rejects(client.detect(), /Zugriffstoken/);
+  assert.throws(() => client.setToken('short'));
+  client.setToken('a'.repeat(48));
+  assert.equal(client.hasToken(), true);
+  client.clearToken();
+  assert.equal(client.hasToken(), false);
+});
+
+test('detect request uses local endpoint, bearer token and no credentials', async () => {
+  let captured;
+  const client = createClient({
+    token: 'b'.repeat(48),
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, json: async () => ({ ok: true, action: 'detect' }) };
+    }
+  });
+  const result = await client.detect();
+  assert.deepEqual(result, { ok: true, action: 'detect' });
+  assert.equal(captured.url, 'http://127.0.0.1:4174/api/bambu/detect');
+  assert.equal(captured.options.headers.Authorization, 'Bearer ' + 'b'.repeat(48));
+  assert.equal(captured.options.credentials, 'omit');
+  assert.equal(captured.options.redirect, 'error');
+});
+
+test('prepare returns the 3MF blob without starting a printer job', async () => {
+  const model = new Blob(['stl data']);
+  Object.defineProperties(model, {
+    name: { value: 'test model.stl' },
+    size: { value: 8 }
+  });
+  let captured;
+  const output = new Blob(['3mf result']);
+  const client = createClient({
+    token: 'c'.repeat(48),
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, blob: async () => output };
+    }
+  });
+  const result = await client.prepare(model);
+  assert.equal(result, output);
+  assert.equal(captured.url, 'http://127.0.0.1:4174/api/bambu/prepare');
+  assert.equal(captured.options.headers['X-File-Name'], 'test%20model.stl');
+  assert.equal(captured.options.headers['Content-Type'], 'application/octet-stream');
+});
