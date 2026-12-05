@@ -3677,7 +3677,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <button type="button" id="bambuOpen" class="wide">In Bambu öffnen</button>
       <button type="button" id="bambuInfo" class="wide">Modell prüfen</button>
       <button type="button" id="bambuPrepare" class="wide">Ausrichten & anordnen</button>
-      <button type="button" id="bambuSlice" class="wide">Slicen</button>
+      <button type="button" id="bambuSlice" class="wide">Slicen</button>\n      <button type="button" id="bambuProfiles" class="wide" style="grid-column:1 / -1">Vorhandene Profile erkennen</button>
     </div>
     <fieldset style="margin:10px 0 0;padding:9px;border:1px solid #38516e;border-radius:8px">
       <legend class="note">Slicing-Einstellungen</legend>
@@ -3690,7 +3690,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       <label class="note"><input id="bambuSupport" type="checkbox" checked> Stützstrukturen aktivieren</label>
       <p class="note" style="margin:5px 0 0">Werte werden beim Slicen übergeben. Drucker- und Filamentprofil bleiben in Bambu Studio ausgewählt.</p>
     </fieldset>
-    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
+    <div id="bambuProfileList" class="note" style="margin-top:8px;max-height:150px;overflow:auto" aria-live="polite">Profile noch nicht gesucht.</div>\n    <p id="bambuStatus" class="note" role="status" aria-live="polite" style="margin:9px 0 0">Noch nicht verbunden. Der lokale Dienst muss auf Port 4174 laufen.</p>
   `;
   $('exportModel').insertAdjacentElement('afterend', bambuPanel);
   const bambuTokenInput = $('bambuToken');
@@ -3719,13 +3719,31 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
   async function runBambuAction(action) {
-    const buttons = ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice'].map(id => $(id));
+    const buttons = ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].map(id => $(id));
     buttons.forEach(button => { button.disabled = true; });
     try {
       const client = getBambuClient();
       if (action === 'detect') {
         const result = await client.detect();
         bambuStatus.textContent = 'Verbunden: ' + (result.details || 'Bambu Studio erkannt.');
+      } else if (action === 'profiles') {
+        const result = await client.profiles();
+        const list = $('bambuProfileList');
+        list.replaceChildren();
+        const profiles = Array.isArray(result.profiles) ? result.profiles : [];
+        if (!profiles.length) {
+          list.textContent = 'Keine Benutzerprofile gefunden. Prüfe, ob Bambu Studio bereits Profile gespeichert hat.';
+        } else {
+          const summary = document.createElement('p');
+          summary.textContent = profiles.length + ' lokale Benutzerprofile gefunden:';
+          list.appendChild(summary);
+          for (const profile of profiles) {
+            const line = document.createElement('div');
+            line.textContent = '[' + profile.type + '] ' + profile.name + ' (' + profile.fileName + ')';
+            list.appendChild(line);
+          }
+        }
+        bambuStatus.textContent = 'Profilsuche abgeschlossen. Profile werden vorerst nur erkannt und aufgelistet; die Auswahl wird im nächsten Schritt mit dem Slicer verbunden.';
       } else {
         const file = createBambuModelFile();
         if (action === 'open') {
@@ -3758,7 +3776,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('bambuOpen').onclick = () => runBambuAction('open');
   $('bambuInfo').onclick = () => runBambuAction('info');
   $('bambuPrepare').onclick = () => runBambuAction('prepare');
-  $('bambuSlice').onclick = () => runBambuAction('slice');
+  $('bambuSlice').onclick = () => runBambuAction('slice');\n  $('bambuProfiles').onclick = () => runBambuAction('profiles');
   $('bambuClear').onclick = () => {
     bambuTokenInput.value = '';
     if (bambuClient) bambuClient.clearToken();
@@ -3766,7 +3784,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   };
   if (!['localhost','127.0.0.1'].includes(location.hostname) || location.port !== '4173') {
     bambuStatus.textContent = 'Die lokale Bambu-Steuerung ist nur verfügbar, wenn SILMO auf diesem Windows-Laptop unter localhost:4173 läuft.';
-    ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice'].forEach(id => { $(id).disabled = true; });
+    ['bambuConnect','bambuOpen','bambuInfo','bambuPrepare','bambuSlice','bambuProfiles'].forEach(id => { $(id).disabled = true; });
   }
 
   // Defensive fallback: keep STEP controls available if a host/editor strips
