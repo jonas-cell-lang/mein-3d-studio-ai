@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("Detect", "Open", "Info", "Prepare", "Slice")]
+    [ValidateSet("Detect", "Profiles", "Open", "Info", "Prepare", "Slice")]
     [string]$Action = "Detect",
     [string]$InputFile,
     [string]$OutputFile,
@@ -29,6 +29,55 @@ function Resolve-BambuStudio {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { return (Resolve-Path -LiteralPath $candidate).Path }
     }
     throw "Bambu Studio wurde nicht automatisch gefunden. Übergib -BambuStudioPath mit dem Pfad zur installierten EXE."
+}
+
+function Get-BambuProfileCatalog {
+    $roots = @(
+        (Join-Path $env:APPDATA "BambuStudio"),
+        (Join-Path $env:APPDATA "BambuStudioBeta")
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
+    $entries = @()
+    $seen = @{}
+    foreach ($root in $roots) {
+        $userRoot = Join-Path $root "user"
+        if (Test-Path -LiteralPath $userRoot -PathType Container) {
+            foreach ($userFolder in Get-ChildItem -LiteralPath $userRoot -Directory -ErrorAction SilentlyContinue) {
+                foreach ($kind in @("machine", "process", "filament")) {
+                    $folder = Join-Path $userFolder.FullName $kind
+                    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+                    foreach ($file in Get-ChildItem -LiteralPath $folder -Filter "*.json" -File -ErrorAction SilentlyContinue) {
+                        if ($file.Length -gt 5MB) { continue }
+                        try {
+                            $config = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+                            $label = $null
+                            foreach ($key in @("name", "printer_settings_id", "print_settings_id", "filament_settings_id")) {
+                                if ($config.PSObject.Properties.Name -contains $key) {
+                                    $value = $config.$key
+                                    if ($value -is [array]) { $value = $value[0] }
+                                    if ($value) { $label = [string]$value; break }
+                                }
+                            }
+                            if (-not $label) { $label = [IO.Path]::GetFileNameWithoutExtension($file.Name) }
+                            $canonical = [IO.Path]::GetFullPath($file.FullName)
+                            $hash = [Security.Cryptography.SHA256]::Create()
+                            try {
+                                $bytes = [Text.Encoding]::UTF8.GetBytes($canonical.ToLowerInvariant())
+                                $id = ([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace("-", "").ToLowerInvariant()
+                            } finally { $hash.Dispose() }
+                            if (-not $seen.ContainsKey($id)) {
+                                $seen[$id] = $true
+                                $entries += [pscustomobject]@{
+                                    id = $id; type = $kind; name = $label
+                                    source = "Benutzerprofil"; fileName = $file.Name
+                                }
+                            }
+                        } catch { }
+                    }
+                }
+            }
+        }
+    }
+    return @($entries | Sort-Object type, name)
 }
 
 function Quote-ProcessArgument {
@@ -69,6 +118,10 @@ try {
     $exe = Resolve-BambuStudio -ExplicitPath $BambuStudioPath
     if ($Action -eq "Detect") {
         [pscustomobject]@{ Found = $true; Executable = $exe; Note = "Vorhandene Bambu-Studio-Version wird verwendet." } | Format-List
+        exit 0
+    }
+    if ($Action -eq "Profiles") {
+        Get-BambuProfileCatalog | ConvertTo-Json -Depth 5 -Compress
         exit 0
     }
     if (-not $InputFile -or -not (Test-Path -LiteralPath $InputFile -PathType Leaf)) {
