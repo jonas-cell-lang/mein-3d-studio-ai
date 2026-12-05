@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isAllowedOrigin, safeModelFilename, tokenMatches, createServer, validateBridgeProcessSettings } from '../scripts/bambu-local-service.mjs';
+import { isAllowedOrigin, safeModelFilename, tokenMatches, createServer, validateBridgeProcessSettings, validateBridgeProfileSelection } from '../scripts/bambu-local-service.mjs';
 
 test('local bridge only accepts the exact local SILMO origins', () => {
   assert.equal(isAllowedOrigin('http://localhost:4173'), true);
@@ -75,4 +75,18 @@ test('local bridge validates slicing settings and rejects unsafe or unknown valu
     'not-json',
     '[]'
   ]) assert.throws(() => validateBridgeProcessSettings(value));
+});
+
+test('local bridge validates selected Bambu profile identifiers without accepting paths', () => {
+  const id = 'a'.repeat(64);
+  assert.deepEqual(validateBridgeProfileSelection(JSON.stringify({
+    machineId: id, processId: 'b'.repeat(64), filamentIds: ['c'.repeat(64)]
+  })), { machineId: id, processId: 'b'.repeat(64), filamentIds: ['c'.repeat(64)] });
+  assert.deepEqual(validateBridgeProfileSelection(undefined), {});
+  for (const value of [
+    '{"machineId":"C:\\\\temp\\\\profile.json"}',
+    '{"machinePath":"C:\\\\temp\\\\profile.json"}',
+    '{"filamentIds":["bad"]}',
+    '{"filamentIds":["' + 'd'.repeat(64) + '","' + 'e'.repeat(64) + '","' + 'f'.repeat(64) + '","' + '1'.repeat(64) + '","' + '2'.repeat(64) + '","' + '3'.repeat(64) + '","' + '4'.repeat(64) + '","' + '5'.repeat(64) + '","' + '6'.repeat(64) + '"]}'
+  ]) assert.throws(() => validateBridgeProfileSelection(value));
 });
