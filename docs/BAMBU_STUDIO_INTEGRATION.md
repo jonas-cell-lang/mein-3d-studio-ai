@@ -17,7 +17,7 @@ Das Terminal offen lassen; beenden mit Ctrl+C. Beide Dienste binden nur an 127.0
 - Dateiaktionen benötigen Bearer-Token; nur STL/3MF und maximal 64 MB.
 - Profilpfade werden nicht an den Browser ausgegeben; IDs werden lokal erneut aufgelöst.
 - PowerShell-Adapter nutzt die installierte Bambu-Studio-CLI.
-- Kein Druckauftrag wird gestartet und keine Drucker-Netzwerkverbindung aufgebaut.
+- Der Dienst startet keine Druckaufträge und baut keine Drucker-Netzwerkverbindung auf.
 
 ## API-Kompatibilität
 Die Browser-Endpunkte bleiben gleich: `GET /health`, `GET /api/bambu/session`, sowie `POST /api/bambu/detect|profiles|open|info|prepare|slice`. Slicing-Einstellungen und Profil-IDs werden serverseitig validiert.
