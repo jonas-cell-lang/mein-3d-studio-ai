@@ -519,3 +519,13 @@ Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem
 - Als Nächstes werden Flächen- und Kantentreffer auf triangulierten planaren Meshes gezielt verglichen: interne Dreieckskanten dürfen keine künstlichen Modellkanten erzeugen, echte scharfe Kanten müssen auswählbar bleiben und die Auswahl muss über unterschiedliche Kameraabstände stabil sein.
 - Danach folgt ein eigener Regressionstest für mehrere aufeinanderfolgende Bearbeitungen mit Fehlerabbruch: Wenn eine OCCT-Operation ungültige Geometrie erzeugt oder scheitert, müssen Originalkörper, Worker-Handle, Undo/Redo und gespeicherte Konstruktionsquelle unverändert bleiben.
 - Erst nach diesen Tests wird entschieden, ob und wie Mesh-Objekte in echte B-Rep-Körper überführt werden. Eine blosse optische Mesh-Auswahl wird nicht als native CAD-Bearbeitung ausgegeben.
+
+## Fortschrittskorrektur und Messbasis – 5. Dezember 2026
+
+- Die zwischenzeitlich genannte Gesamtzahl von **25 %** wird zurückgenommen. Sie wurde nicht aus den Roadmap-Abnahmekriterien berechnet und war deshalb nicht belastbar.
+- Als letzter vom Projektinhaber genannter Vergleichswert werden **12 % Gesamtfortschritt** weitergeführt. Dieser Wert ist eine konservative Zwischenbewertung, keine neu berechnete Messung.
+- Es wird ausdrücklich **kein zusätzlicher Prozentpunkt** allein für weitere Commits, Codezeilen oder bestandene Einzeltests vergeben.
+- Die zuletzt verifizierten Meilensteine umfassen unter anderem Fangarten für Eckpunkte, Kantenmitten, Kantenprojektionen und Schnittpunkte; Achsenbindung und Parallel-/Senkrecht-Inferenz; Zeichenstatus-Regressionen; planare Flächenskizzen und gedrehte OCCT-Extrusion mit Undo/Redo; sowie defensive Objekttransformationen.
+- Noch nicht vollständig abgenommen sind unter anderem der breite SketchUp-Werkzeugumfang, Komponenten/Instanzen, vollständige Flächen-/Kanten-/Punktbearbeitung, numerische Eingabe über alle Werkzeuge, komplexe Modellierabläufe, reale grosse CAD-Modelle, vollständige Projekt-Roundtrips für alle neuen Operationen und die persönliche UI-Abnahme.
+- Für eine echte Neuberechnung wird die Roadmap künftig in gewichtete, einzeln abnehmbare Meilensteine aufgeteilt. Ein Meilenstein zählt erst nach Implementierung **und** bestandenem passendem Test; integrierte Abläufe und persönliche UI-Abnahme werden separat gewichtet. Bis diese Gewichtung dokumentiert und angewendet ist, bleibt der Gesamtwert bei **12 %** und wird nicht künstlich erhöht.
+- Aktueller Code-Stand dieser Korrektur: Branch `feature/sketchup-object-modeling-focus`; die jüngsten Code- und isolierten OCCT-Prüfungen auf Commit `24e246253ccf17a80458810b64e3798f09d59632` sind erfolgreich. Der Browser-Workflow für diesen Commit war bei der letzten Abfrage noch in Bearbeitung.
