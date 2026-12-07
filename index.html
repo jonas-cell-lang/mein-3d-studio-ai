@@ -553,6 +553,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   const measureHeading = document.createElement('h2'); measureHeading.textContent = 'Direkt im 3D-Modell messen'; measurePane?.appendChild(measureHeading);
   const measureIntro = document.createElement('p'); measureIntro.className = 'note';
   measureIntro.textContent = 'Aktiviere das Werkzeug und klicke zwei Punkte direkt auf einem Modell. Eckpunkte und Kantenmitten werden in Fangnähe bevorzugt. Gemessen wird die echte räumliche Länge.'; measurePane?.appendChild(measureIntro);
+  const measureTypeWrap = document.createElement('div'); measureTypeWrap.className = 'field';
+  const measureTypeLabel = document.createElement('label'); measureTypeLabel.htmlFor = 'measurementType'; measureTypeLabel.textContent = 'Messart';
+  const measureType = document.createElement('select'); measureType.id = 'measurementType'; measureType.innerHTML = '<option value="distance">Abstand (2 Punkte)</option><option value="angle">Winkel (3 Punkte)</option><option value="circle">Radius / Durchmesser (3 Kreispunkte)</option>';
+  measureTypeWrap.append(measureTypeLabel, measureType); measurePane?.appendChild(measureTypeWrap);
   const measureStartButton = document.createElement('button'); measureStartButton.id = 'startMeasurement'; measureStartButton.type = 'button'; measureStartButton.className = 'wide primary'; measureStartButton.textContent = '📏 Abstand messen starten'; measurePane?.appendChild(measureStartButton);
   const measureCancelButton = document.createElement('button'); measureCancelButton.id = 'cancelMeasurement'; measureCancelButton.type = 'button'; measureCancelButton.className = 'wide'; measureCancelButton.textContent = 'Messmodus abbrechen'; measureCancelButton.disabled = true; measurePane?.appendChild(measureCancelButton);
   const measureUndoButton = document.createElement('button'); measureUndoButton.id = 'undoMeasurement'; measureUndoButton.type = 'button'; measureUndoButton.className = 'wide'; measureUndoButton.textContent = '↶ Letzte Messung entfernen'; measureUndoButton.disabled = true; measurePane?.appendChild(measureUndoButton);
@@ -2615,7 +2619,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     getProjectFileInput: () => $('projectFileInput'),
     setStatus: message => { status.textContent = message; },
     exportImageStudio: () => window.__silmoImageStudioExport ? window.__silmoImageStudioExport() : null,
-    getMeasurements: () => measurementRecords.map(record => ({ start: record.start.toArray(), end: record.end.toArray(), distanceMM: record.distanceMM })),
+    getMeasurements: () => measurementRecords.map(record => record.kind === 'distance' ? ({ kind: 'distance', start: record.start.toArray(), end: record.end.toArray(), distanceMM: record.distanceMM }) : record.kind === 'angle' ? ({ kind: 'angle', points: record.points.map(point => point.toArray()), angleDeg: record.angleDeg }) : ({ kind: 'circle', points: record.points.map(point => point.toArray()), radiusMM: record.radiusMM, diameterMM: record.diameterMM })),
     importImageStudio: saved => window.__silmoImageStudioImport ? window.__silmoImageStudioImport(saved) : null,
     onSaved: () => { window.__silmoSavedRevision = (window.__silmoSavedRevision || 0) + 1; },
     commitProject: (project, newObjects) => {
@@ -3848,13 +3852,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   }
 
   const measurementRecords = [];
-  let measurementMode = false, measurementFirstPoint = null, measurementFirstMarker = null;
+  let measurementMode = false, measurementFirstPoint = null, measurementFirstMarker = null, measurementPickedPoints = []; 
   const measurementPreviewGeometry = new THREE.BufferGeometry();
   measurementPreviewGeometry.setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
   const measurementPreviewLine = new THREE.Line(measurementPreviewGeometry, new THREE.LineBasicMaterial({ color: 0xffd166, depthTest: false }));
   measurementPreviewLine.visible = false; measurementPreviewLine.renderOrder = 1002; scene.add(measurementPreviewLine);
   function measurementUnit() { return measureUnit.value || 'mm'; }
-  function measurementText(record) { return window.SILMOMeasurement.formatLength(record.distanceMM, measurementUnit()); }
+  function measurementText(record) {
+    if (record.kind === 'angle') return 'Winkel ' + window.SILMOMeasurement.formatAngle(record.angleDeg);
+    if (record.kind === 'circle') return 'Radius ' + window.SILMOMeasurement.formatLength(record.radiusMM, measurementUnit()) + ' · Ø ' + window.SILMOMeasurement.formatLength(record.diameterMM, measurementUnit());
+    return window.SILMOMeasurement.formatLength(record.distanceMM, measurementUnit());
+  }
+  function measurementPointCount() { return measureType.value === 'distance' ? 2 : 3; }
+  function measurementKind() { return measureType.value || 'distance'; }
   function updateMeasurementList() {
     if (!measurementRecords.length) measureList.textContent = 'Noch keine Messungen vorhanden.';
     else {
@@ -3888,7 +3898,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     measurementPreviewLine.visible = false;
   }
   function setMeasurementMode(active) {
-    measurementMode = !!active;
+    measurementMode = !!active; measurementPickedPoints = [];
     if (measurementMode) {
       sketchMode = false; faceSketchPlanePickMode = false; canvas.style.cursor = 'crosshair';
       measureStartButton.textContent = '📏 Messmodus aktiv'; measureCancelButton.disabled = false;
@@ -3908,21 +3918,26 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function addMeasurementPoint(event) {
     const resolved = resolveMeasurementPoint(event);
     if (!resolved) { measureStatus.textContent = 'Kein Modell getroffen. Klicke direkt auf eine sichtbare Modellfläche.'; status.textContent = measureStatus.textContent; return; }
-    if (!measurementFirstPoint) {
+    measurementPickedPoints.push(resolved.point.clone());
+    if (measurementPickedPoints.length === 1) {
       measurementFirstPoint = resolved.point.clone(); measurementFirstMarker = createMeasurementMarker(measurementFirstPoint, 0x69d7ff);
-      measurementPreviewLine.geometry.setFromPoints([measurementFirstPoint, measurementFirstPoint]); measurementPreviewLine.visible = true;
-      measureStatus.textContent = 'Startpunkt gesetzt (' + resolved.snapKind + '). Jetzt den Endpunkt anklicken.'; status.textContent = 'Messung: Startpunkt gesetzt.'; return;
     }
-    const data = window.SILMOMeasurement.createMeasurement(measurementFirstPoint.toArray(), resolved.point.toArray());
-    const start = measurementFirstPoint.clone(), end = resolved.point.clone();
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false }));
-    line.renderOrder = 1002; scene.add(line);
-    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line,
-      startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b),
-      label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
-    measurementRecords.push(record); clearMeasurementFirstPoint(); updateMeasurementList();
-    measureStatus.textContent = 'Messung ' + measurementRecords.length + ': ' + measurementText(record) + '. Du kannst direkt die nächste Messung beginnen.';
-    status.textContent = 'Gemessen: ' + measurementText(record);
+    const required = measurementPointCount();
+    if (measurementPickedPoints.length < required) {
+      measureStatus.textContent = 'Punkt ' + measurementPickedPoints.length + ' von ' + required + ' gesetzt (' + resolved.snapKind + ').';
+      status.textContent = measureStatus.textContent; return;
+    }
+    const points = measurementPickedPoints.map(point => point.toArray());
+    const kind = measurementKind();
+    try {
+      const record = createMeasurementRecord({ kind, points });
+      measurementRecords.push(record); clearMeasurementFirstPoint(); measurementPickedPoints = []; updateMeasurementList();
+      measureStatus.textContent = 'Messung ' + measurementRecords.length + ': ' + measurementText(record) + '. Du kannst direkt die nächste Messung beginnen.';
+      status.textContent = 'Gemessen: ' + measurementText(record);
+    } catch (error) {
+      measurementPickedPoints = []; clearMeasurementFirstPoint();
+      measureStatus.textContent = error.message + ' Bitte erneut drei geeignete Punkte wählen.'; status.textContent = measureStatus.textContent;
+    }
   }
   function updateMeasurementPreview(event) {
     if (!measurementMode || !measurementFirstPoint) return;
@@ -3932,18 +3947,41 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     measureStatus.textContent = 'Vorschau: ' + window.SILMOMeasurement.formatLength(mm, measurementUnit()) + ' · Klicke zum Abschliessen.';
   }
   function removeMeasurement(record) {
-    scene.remove(record.line, record.startMarker, record.endMarker);
-    [record.line.geometry, record.line.material, record.startMarker.geometry, record.startMarker.material, record.endMarker.geometry, record.endMarker.material].forEach(resource => resource?.dispose?.());
+    scene.remove(...record.lines, ...record.markers);
+    record.lines.forEach(line => { line.geometry.dispose(); line.material.dispose(); });
+    record.markers.forEach(marker => { marker.geometry.dispose(); marker.material.dispose(); });
     record.label.remove();
   }
-  function createMeasurementRecord(startValues, endValues) {
-    const data = window.SILMOMeasurement.createMeasurement(startValues, endValues);
-    const start = new THREE.Vector3(...data.start), end = new THREE.Vector3(...data.end);
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false }));
-    line.renderOrder = 1002; scene.add(line);
-    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line,
-      startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b),
-      label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
+  function createMeasurementRecord(input) {
+    const kind = input.kind || 'distance';
+    let data, points, lines = [], labelPoint;
+    if (kind === 'distance') {
+      data = window.SILMOMeasurement.createMeasurement(input.start || input.points?.[0], input.end || input.points?.[1]);
+      points = [new THREE.Vector3(...data.start), new THREE.Vector3(...data.end)]; labelPoint = new THREE.Vector3(...data.midpoint);
+    } else if (kind === 'angle') {
+      data = window.SILMOMeasurement.createAngleMeasurement(...input.points);
+      points = data.points.map(point => new THREE.Vector3(...point)); labelPoint = points[1].clone().lerp(points[0].clone().add(points[2]).multiplyScalar(0.5), 0.55);
+    } else if (kind === 'circle') {
+      data = window.SILMOMeasurement.createCircleMeasurement(...input.points);
+      points = data.points.map(point => new THREE.Vector3(...point)); labelPoint = new THREE.Vector3(...data.center);
+    } else throw new Error('Unbekannte Messart.');
+    const material = new THREE.LineBasicMaterial({ color: kind === 'angle' ? 0x7bdff2 : kind === 'circle' ? 0xb8e986 : 0xffc857, depthTest: false });
+    if (kind === 'distance') lines.push(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
+    else if (kind === 'angle') {
+      lines.push(new THREE.Line(new THREE.BufferGeometry().setFromPoints([points[1], points[0]]), material));
+      lines.push(new THREE.Line(new THREE.BufferGeometry().setFromPoints([points[1], points[2]]), material.clone()));
+    } else {
+      const center = new THREE.Vector3(...data.center), normal = new THREE.Vector3(...data.normal);
+      const axis = new THREE.Vector3(1,0,0);
+      if (Math.abs(axis.dot(normal)) > 0.9) axis.set(0,1,0);
+      const u = new THREE.Vector3().crossVectors(normal, axis).normalize(), v = new THREE.Vector3().crossVectors(normal, u).normalize();
+      const ring = Array.from({length:97},(_,i)=>center.clone().addScaledVector(u,data.radius*Math.cos(i*Math.PI*2/96)).addScaledVector(v,data.radius*Math.sin(i*Math.PI*2/96)));
+      lines.push(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), material));
+    }
+    lines.forEach(line => { line.renderOrder = 1002; scene.add(line); });
+    const markers = points.map((point,index)=>createMeasurementMarker(point,index===1&&kind==='angle'?0xffd166:0x69d7ff));
+    const label = makeMeasurementLabel(kind === 'distance' ? window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit()) : kind === 'angle' ? window.SILMOMeasurement.formatAngle(data.angleDeg) : 'R ' + window.SILMOMeasurement.formatLength(data.radiusMM,measurementUnit()) + ' · Ø ' + window.SILMOMeasurement.formatLength(data.diameterMM,measurementUnit()));
+    const record = { kind, ...data, points, lines, markers, midpoint: labelPoint, label };
     updateMeasurementLabelPosition(record);
     return record;
   }
@@ -3951,7 +3989,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     measurementRecords.splice(0).forEach(removeMeasurement);
     clearMeasurementFirstPoint();
     (Array.isArray(savedMeasurements) ? savedMeasurements : []).forEach(item => {
-      measurementRecords.push(createMeasurementRecord(item.start, item.end));
+      measurementRecords.push(createMeasurementRecord(item));
     });
     updateMeasurementList();
     measureStatus.textContent = measurementRecords.length
@@ -3959,9 +3997,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       : 'Keine gespeicherten Messungen im Projekt.';
   }
   window.__silmoMeasurementRestore = replaceMeasurements;
-  window.__silmoMeasurementSnapshot = () => ({ active: measurementMode, count: measurementRecords.length, distancesMM: measurementRecords.map(record => record.distanceMM), unit: measurementUnit() });
+  window.__silmoMeasurementSnapshot = () => ({ active: measurementMode, count: measurementRecords.length, kinds: measurementRecords.map(record => record.kind), values: measurementRecords.map(record => record.kind === 'distance' ? record.distanceMM : record.kind === 'angle' ? record.angleDeg : record.radiusMM), unit: measurementUnit() });
   window.__silmoMeasurementTestAdd = (a, b) => {
-    const record = createMeasurementRecord(a, b);
+    const record = createMeasurementRecord({ kind: 'distance', start: a, end: b });
     measurementRecords.push(record); updateMeasurementList(); return record.distanceMM;
   };
   measureStartButton.addEventListener('click', () => setMeasurementMode(!measurementMode));
@@ -3969,6 +4007,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   measureUndoButton.addEventListener('click', () => { const record = measurementRecords.pop(); if (record) removeMeasurement(record); updateMeasurementList(); measureStatus.textContent = record ? 'Letzte Messung entfernt.' : 'Keine Messung zum Entfernen vorhanden.'; });
   measureClearButton.addEventListener('click', () => { measurementRecords.splice(0).forEach(removeMeasurement); clearMeasurementFirstPoint(); updateMeasurementList(); measureStatus.textContent = 'Alle Messungen gelöscht.'; });
   measureUnit.addEventListener('change', updateMeasurementList);
+  measureType.addEventListener('change', () => { if (measurementMode) { measurementPickedPoints = []; clearMeasurementFirstPoint(); measureStatus.textContent = 'Messart geändert. Bitte neue Punkte auswählen.'; } });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && measurementMode) setMeasurementMode(false); });
 
   // SketchUp-orientierte Auswahlhilfe: Nicht ausgewählte Körper werden beim
