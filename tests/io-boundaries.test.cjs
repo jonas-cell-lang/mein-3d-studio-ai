@@ -171,21 +171,25 @@ test('Projektdatei-Export lädt kein Projekt herunter, das das Importlimit über
 
 test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern', async () => {
   await withBrowserGlobals(async downloads => {
-    const savedMeasurement = { start: [1, 2, 3], end: [4, 6, 15], distanceMM: 130 };
-    const { deps } = makeProjectDependencies({ getMeasurements: () => [savedMeasurement] });
+    const savedMeasurements = [
+      { kind: 'distance', start: [1, 2, 3], end: [4, 6, 15], distanceMM: 130 },
+      { kind: 'angle', points: [[1,0,0],[0,0,0],[0,1,0]], angleDeg: 90 },
+      { kind: 'circle', points: [[1,0,0],[0,1,0],[-1,0,0]], radiusMM: 10, diameterMM: 20 }
+    ];
+    const { deps } = makeProjectDependencies({ getMeasurements: () => savedMeasurements });
     projectIO.createProjectIO(deps).saveProject();
     const blob = downloads.find(item => item instanceof Blob);
     assert.ok(blob);
     const text = await blob.text();
     const saved = JSON.parse(text);
-    assert.deepEqual(saved.measurements, [savedMeasurement]);
+    assert.deepEqual(saved.measurements, savedMeasurements);
 
     const imported = makeProjectDependencies();
     projectIO.createProjectIO(imported.deps).openProjectFile({
       size: Buffer.byteLength(text), text
     });
     assert.ok(imported.state.committed, 'Projekt wurde nicht übernommen');
-    assert.deepEqual(imported.state.committed.project.measurements, [savedMeasurement]);
+    assert.deepEqual(imported.state.committed.project.measurements, savedMeasurements);
     assert.equal(imported.state.committed.objects.length, 0);
   });
 });
