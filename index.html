@@ -119,7 +119,8 @@ input:focus{outline:1px solid var(--cyan)}
 #tutorialVisual{display:flex;align-items:center;justify-content:center;gap:18px;min-height:104px;margin:12px 0;border:1px solid #345778;border-radius:12px;background:radial-gradient(circle at 50% 40%,#244d70,#0a1a2c 72%);overflow:hidden}
 #tutorialVisualGlyph{font-size:62px;line-height:1;color:#7edcff;text-shadow:0 0 20px #42b9ff80}
 #tutorialVisualCaption{font-size:15px;font-weight:750;color:#e8f5ff;max-width:180px}
-#tutorialWhere{margin:12px 0;padding:12px 14px;border-left:4px solid #64c8ff;border-radius:8px;background:#10243a;color:#e7f3ff;font-size:14px;line-height:1.55}\n#tutorialWordHelp{margin:12px 0;padding:11px 12px;border:1px solid #324d6b;border-radius:9px;background:#0b192a;color:#d5e4f8;font-size:14px}
+#tutorialWhere{margin:12px 0;padding:12px 14px;border-left:4px solid #64c8ff;border-radius:8px;background:#10243a;color:#e7f3ff;font-size:14px;line-height:1.55}
+#tutorialWordHelp{margin:12px 0;padding:11px 12px;border:1px solid #324d6b;border-radius:9px;background:#0b192a;color:#d5e4f8;font-size:14px}
 #tutorialWordHelp summary{cursor:pointer;color:#9edcff;font-weight:700;min-height:34px;display:flex;align-items:center}
 #tutorialTermList p{margin:9px 0;padding-top:8px;border-top:1px solid #263d57;font-size:14px;line-height:1.5}
 #tutorialTermList strong{color:#8cddff}
@@ -520,7 +521,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/primitive-geometry.js"></script>
 <script src="./vendor/three/STLLoader.js"></script>
 <script src="./vendor/three/STLExporter.js"></script>
-<script src="./src/units.js"></script>\n<script src="./src/numeric-input.js"></script>
+<script src="./src/units.js"></script>
+<script src="./src/numeric-input.js"></script>
+<script src="./src/measurement.js"></script>
 <script src="./src/tolerances.js"></script>
 <script src="./src/object-layout.js"></script>
 <script src="./src/object-transform.js"></script>
@@ -544,6 +547,24 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   const $ = id => document.getElementById(id);
   const viewport = $('viewport');
   const status = $('status');
+
+  const measurePane = document.getElementById('pane-measure-left');
+  const measureRightPane = document.getElementById('pane-measure-right');
+  const measureHeading = document.createElement('h2'); measureHeading.textContent = 'Direkt im 3D-Modell messen'; measurePane?.appendChild(measureHeading);
+  const measureIntro = document.createElement('p'); measureIntro.className = 'note';
+  measureIntro.textContent = 'Aktiviere das Werkzeug und klicke zwei Punkte direkt auf einem Modell. Eckpunkte und Kantenmitten werden in Fangnähe bevorzugt. Gemessen wird die echte räumliche Länge.'; measurePane?.appendChild(measureIntro);
+  const measureStartButton = document.createElement('button'); measureStartButton.id = 'startMeasurement'; measureStartButton.type = 'button'; measureStartButton.className = 'wide primary'; measureStartButton.textContent = '📏 Abstand messen starten'; measurePane?.appendChild(measureStartButton);
+  const measureCancelButton = document.createElement('button'); measureCancelButton.id = 'cancelMeasurement'; measureCancelButton.type = 'button'; measureCancelButton.className = 'wide'; measureCancelButton.textContent = 'Messmodus abbrechen'; measureCancelButton.disabled = true; measurePane?.appendChild(measureCancelButton);
+  const measureUndoButton = document.createElement('button'); measureUndoButton.id = 'undoMeasurement'; measureUndoButton.type = 'button'; measureUndoButton.className = 'wide'; measureUndoButton.textContent = '↶ Letzte Messung entfernen'; measureUndoButton.disabled = true; measurePane?.appendChild(measureUndoButton);
+  const measureClearButton = document.createElement('button'); measureClearButton.id = 'clearMeasurements'; measureClearButton.type = 'button'; measureClearButton.className = 'wide'; measureClearButton.textContent = 'Alle Messungen löschen'; measureClearButton.disabled = true; measurePane?.appendChild(measureClearButton);
+  const measureUnitWrap = document.createElement('div'); measureUnitWrap.className = 'field';
+  const measureUnitLabel = document.createElement('label'); measureUnitLabel.htmlFor = 'measurementUnit'; measureUnitLabel.textContent = 'Anzeigeeinheit';
+  const measureUnit = document.createElement('select'); measureUnit.id = 'measurementUnit'; measureUnit.innerHTML = '<option value="mm">Millimeter (mm)</option><option value="cm">Zentimeter (cm)</option><option value="m">Meter (m)</option><option value="in">Zoll (in)</option>';
+  measureUnitWrap.append(measureUnitLabel, measureUnit); measurePane?.appendChild(measureUnitWrap);
+  const measureStatus = document.createElement('p'); measureStatus.id = 'measurementStatus'; measureStatus.className = 'note'; measureStatus.setAttribute('role', 'status'); measureStatus.setAttribute('aria-live', 'polite');
+  measureStatus.textContent = 'Noch keine Messung. Starte das Werkzeug und wähle zwei Modellpunkte.'; measurePane?.appendChild(measureStatus);
+  const measureListHeading = document.createElement('h2'); measureListHeading.textContent = 'Gespeicherte Messungen'; measureRightPane?.appendChild(measureListHeading);
+  const measureList = document.createElement('div'); measureList.id = 'measurementList'; measureList.className = 'note'; measureList.textContent = 'Noch keine Messungen vorhanden.'; measureRightPane?.appendChild(measureList);
 
   // Feste Bedienungsmodi: Anfängeransicht + Expertenwerkzeuge und maximierbare 3D-Fläche.
   const modeToggle = $('modeToggle');
@@ -3824,6 +3845,110 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     raycaster.setFromCamera(pointerNDC, camera);
   }
 
+  const measurementRecords = [];
+  let measurementMode = false, measurementFirstPoint = null, measurementFirstMarker = null;
+  const measurementPreviewGeometry = new THREE.BufferGeometry();
+  measurementPreviewGeometry.setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const measurementPreviewLine = new THREE.Line(measurementPreviewGeometry, new THREE.LineBasicMaterial({ color: 0xffd166, depthTest: false }));
+  measurementPreviewLine.visible = false; measurementPreviewLine.renderOrder = 1002; scene.add(measurementPreviewLine);
+  function measurementUnit() { return measureUnit.value || 'mm'; }
+  function measurementText(record) { return window.SILMOMeasurement.formatLength(record.distanceMM, measurementUnit()); }
+  function updateMeasurementList() {
+    if (!measurementRecords.length) measureList.textContent = 'Noch keine Messungen vorhanden.';
+    else {
+      measureList.replaceChildren();
+      measurementRecords.forEach((record, index) => {
+        const item = document.createElement('p'); item.style.margin = '8px 0'; item.style.padding = '8px';
+        item.style.border = '1px solid #33465f'; item.style.borderRadius = '7px'; item.textContent = (index + 1) + '. ' + measurementText(record); measureList.appendChild(item);
+      });
+    }
+    measureUndoButton.disabled = measurementRecords.length === 0;
+    measureClearButton.disabled = measurementRecords.length === 0 && !measurementFirstPoint;
+    measurementRecords.forEach(record => { record.label.textContent = measurementText(record); });
+  }
+  function createMeasurementMarker(point, color) {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false }));
+    marker.position.copy(point); marker.renderOrder = 1003; scene.add(marker); return marker;
+  }
+  function updateMeasurementLabelPosition(record) {
+    const projected = record.midpoint.clone().project(camera), rect = viewport.getBoundingClientRect();
+    if (!Number.isFinite(projected.x + projected.y + projected.z) || projected.z < -1 || projected.z > 1) { record.label.hidden = true; return; }
+    record.label.hidden = false; record.label.style.left = ((projected.x + 1) * rect.width / 2) + 'px'; record.label.style.top = ((1 - projected.y) * rect.height / 2) + 'px';
+  }
+  function makeMeasurementLabel(text) {
+    const label = document.createElement('div'); label.className = 'silmo-measurement-label'; label.textContent = text;
+    Object.assign(label.style, { position: 'absolute', zIndex: '20', transform: 'translate(-50%, -50%)', padding: '4px 8px', borderRadius: '6px', border: '1px solid #f4c96b', background: 'rgba(20, 27, 39, .94)', color: '#ffe4a3', font: '600 12px system-ui', pointerEvents: 'none', whiteSpace: 'nowrap' });
+    viewport.appendChild(label); return label;
+  }
+  function clearMeasurementFirstPoint() {
+    measurementFirstPoint = null;
+    if (measurementFirstMarker) { scene.remove(measurementFirstMarker); measurementFirstMarker.geometry.dispose(); measurementFirstMarker.material.dispose(); measurementFirstMarker = null; }
+    measurementPreviewLine.visible = false;
+  }
+  function setMeasurementMode(active) {
+    measurementMode = !!active;
+    if (measurementMode) {
+      sketchMode = false; faceSketchPlanePickMode = false; canvas.style.cursor = 'crosshair';
+      measureStartButton.textContent = '📏 Messmodus aktiv'; measureCancelButton.disabled = false;
+      measureStatus.textContent = 'Klicke den ersten Punkt direkt auf einem Modell.'; status.textContent = 'Messwerkzeug aktiv: zwei Punkte auf dem Modell anklicken.';
+    } else {
+      clearMeasurementFirstPoint(); canvas.style.cursor = 'grab'; measureStartButton.textContent = '📏 Abstand messen starten'; measureCancelButton.disabled = true;
+      measureStatus.textContent = 'Messmodus beendet. Vorhandene Messungen bleiben sichtbar.';
+    }
+  }
+  function resolveMeasurementPoint(event) {
+    setPointerRay(event); const hits = raycaster.intersectObjects(objects, true);
+    if (!hits.length) return null;
+    const snap = findEndpointSnapCandidate();
+    if (snap?.world && snap.world.every(Number.isFinite)) return { point: new THREE.Vector3(...snap.world), snapKind: snap.kind || 'Fangpunkt' };
+    return { point: hits[0].point.clone(), snapKind: 'Fläche' };
+  }
+  function addMeasurementPoint(event) {
+    const resolved = resolveMeasurementPoint(event);
+    if (!resolved) { measureStatus.textContent = 'Kein Modell getroffen. Klicke direkt auf eine sichtbare Modellfläche.'; status.textContent = measureStatus.textContent; return; }
+    if (!measurementFirstPoint) {
+      measurementFirstPoint = resolved.point.clone(); measurementFirstMarker = createMeasurementMarker(measurementFirstPoint, 0x69d7ff);
+      measurementPreviewLine.geometry.setFromPoints([measurementFirstPoint, measurementFirstPoint]); measurementPreviewLine.visible = true;
+      measureStatus.textContent = 'Startpunkt gesetzt (' + resolved.snapKind + '). Jetzt den Endpunkt anklicken.'; status.textContent = 'Messung: Startpunkt gesetzt.'; return;
+    }
+    const data = window.SILMOMeasurement.createMeasurement(measurementFirstPoint.toArray(), resolved.point.toArray());
+    const start = measurementFirstPoint.clone(), end = resolved.point.clone();
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false }));
+    line.renderOrder = 1002; scene.add(line);
+    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line,
+      startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b),
+      label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
+    measurementRecords.push(record); clearMeasurementFirstPoint(); updateMeasurementList();
+    measureStatus.textContent = 'Messung ' + measurementRecords.length + ': ' + measurementText(record) + '. Du kannst direkt die nächste Messung beginnen.';
+    status.textContent = 'Gemessen: ' + measurementText(record);
+  }
+  function updateMeasurementPreview(event) {
+    if (!measurementMode || !measurementFirstPoint) return;
+    const resolved = resolveMeasurementPoint(event); if (!resolved) { measurementPreviewLine.visible = false; return; }
+    measurementPreviewLine.geometry.setFromPoints([measurementFirstPoint, resolved.point]); measurementPreviewLine.visible = true;
+    const mm = window.SILMOUnits.worldUnitsToMm(measurementFirstPoint.distanceTo(resolved.point));
+    measureStatus.textContent = 'Vorschau: ' + window.SILMOMeasurement.formatLength(mm, measurementUnit()) + ' · Klicke zum Abschliessen.';
+  }
+  function removeMeasurement(record) {
+    scene.remove(record.line, record.startMarker, record.endMarker);
+    [record.line.geometry, record.line.material, record.startMarker.geometry, record.startMarker.material, record.endMarker.geometry, record.endMarker.material].forEach(resource => resource?.dispose?.());
+    record.label.remove();
+  }
+  window.__silmoMeasurementSnapshot = () => ({ active: measurementMode, count: measurementRecords.length, distancesMM: measurementRecords.map(record => record.distanceMM), unit: measurementUnit() });
+  window.__silmoMeasurementTestAdd = (a, b) => {
+    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), data = window.SILMOMeasurement.createMeasurement(a, b);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false }));
+    line.renderOrder = 1002; scene.add(line);
+    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line, startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b), label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
+    measurementRecords.push(record); updateMeasurementList(); return record.distanceMM;
+  };
+  measureStartButton.addEventListener('click', () => setMeasurementMode(!measurementMode));
+  measureCancelButton.addEventListener('click', () => setMeasurementMode(false));
+  measureUndoButton.addEventListener('click', () => { const record = measurementRecords.pop(); if (record) removeMeasurement(record); updateMeasurementList(); measureStatus.textContent = record ? 'Letzte Messung entfernt.' : 'Keine Messung zum Entfernen vorhanden.'; });
+  measureClearButton.addEventListener('click', () => { measurementRecords.splice(0).forEach(removeMeasurement); clearMeasurementFirstPoint(); updateMeasurementList(); measureStatus.textContent = 'Alle Messungen gelöscht.'; });
+  measureUnit.addEventListener('change', updateMeasurementList);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && measurementMode) setMeasurementMode(false); });
+
   // SketchUp-orientierte Auswahlhilfe: Nicht ausgewählte Körper werden beim
   // Darüberfahren dezent blau umrandet. Die Geometrie selbst bleibt unverändert.
   let hoverObject = null;
@@ -6525,6 +6650,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 
   canvas.addEventListener('pointerdown', e => {
     clearHoverOutline();
+    if (measurementMode) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); addMeasurementPoint(e); return; }
     if (faceSketchPlanePickMode) {
       setPointerRay(e);
       const hits = raycaster.intersectObjects(objects, true);
@@ -6828,6 +6954,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
 
   canvas.addEventListener('pointermove', e => {
+    if (measurementMode && measurementFirstPoint) { updateMeasurementPreview(e); return; }
     if (sketchDrawing && e.pointerId === sketchPointerId) {
       setPointerRay(e);
       if (intersectSketchPlane(e, sketchPoint)) {
@@ -7034,6 +7161,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (moveGizmo && getSelectedTargets().length) moveGizmo.position.copy(getSelectionCenter());
     if (rotationGizmo && getSelectedTargets().length) rotationGizmo.position.copy(getSelectionCenter());
     try {
+      measurementRecords.forEach(updateMeasurementLabelPosition);
       renderer.render(scene, camera);
     } catch (error) {
       console.error('SILMO 3D-Renderfehler:', error);
