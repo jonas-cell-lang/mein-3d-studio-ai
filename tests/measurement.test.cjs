@@ -14,7 +14,7 @@ test('rejects incomplete and non-finite coordinates', () => {
 
 test('creates immutable measurement records with midpoint', () => {
   const result = measurement.createMeasurement([0, 2, 4], [6, 8, 10]);
-  assert.ok(Math.abs(result.distanceMM - Math.sqrt(1080)) < 1e-10);
+  assert.ok(Math.abs(result.distanceMM - Math.sqrt(10800)) < 1e-10);
   assert.deepEqual(result.midpoint, [3, 5, 7]);
   assert.equal(Object.isFrozen(result), true);
   assert.equal(Object.isFrozen(result.start), true);
