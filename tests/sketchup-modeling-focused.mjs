@@ -1077,7 +1077,8 @@ try {
     })(),
     axis: document.querySelector('#rotationAngleLabel')?.dataset.axis || null
   }));
-  assert.equal(rotationOverlayState.visible, true, 'Winkeleingabe wird im Drehmodus nicht eingeblendet');\n  await rotationLabel.fill('15°');
+  assert.equal(rotationOverlayState.visible, true, 'Winkeleingabe wird im Drehmodus nicht eingeblendet');
+  await rotationLabel.fill('15°');
   await rotationLabel.blur();
   await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('15°'));
   assert.equal(await rotationLabel.inputValue(), '15',
@@ -1235,6 +1236,22 @@ try {
   await page.waitForFunction(() => document.querySelector('#groupPositionFields input')?.value === '25.00');
   assert.equal(await page.locator('#groupPositionFields input').first().inputValue(), '25.00',
     'Gruppenposition übernimmt Zentimeter-Eingaben nicht als Millimeter');
+
+  const measurementRuntime = await page.evaluate(() => {
+    const api = window.SILMOMeasurement;
+    if (!api || !document.querySelector('#startMeasurement') || !document.querySelector('#measurementUnit')) return { available: false };
+    const distanceMM = window.__silmoMeasurementTestAdd([0, 0, 0], [0.3, 0.4, 0]);
+    document.querySelector('#measurementUnit').value = 'cm';
+    document.querySelector('#measurementUnit').dispatchEvent(new Event('change', { bubbles: true }));
+    return { available: true, distanceMM, snapshot: window.__silmoMeasurementSnapshot(),
+      label: document.querySelector('#measurementList')?.textContent || '' };
+  });
+  assert.equal(measurementRuntime.available, true, 'Messwerkzeug ist in der Messansicht nicht verfügbar');
+  assert.equal(measurementRuntime.distanceMM, 5, '3D-Messwerkzeug rechnet Weltkoordinaten nicht in Millimeter um');
+  assert.equal(measurementRuntime.snapshot.count, 1, 'Messung wird nicht in der Messliste geführt');
+  assert.equal(measurementRuntime.snapshot.unit, 'cm', 'Anzeigeeinheit wird nicht übernommen');
+  assert.match(measurementRuntime.label, /0,5 cm/, 'Messwert wird nicht in der gewählten Einheit angezeigt');
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
