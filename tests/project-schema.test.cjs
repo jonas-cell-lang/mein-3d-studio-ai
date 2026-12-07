@@ -559,3 +559,21 @@ test('STEP-Konstruktionsquellen werden validiert und bleiben projektfähig', () 
   oversized.objects.push({ occtSource: { kind: 'step', stepText: 'ISO-10303-21;\\n' + 'x'.repeat(10 * 1024 * 1024) } });
   assert.throws(() => schema.validateProjectEnvelope(oversized), /STEP-Konstruktionsquelle/);
 });
+
+
+test('3D-Messungen sind optional rückwärtskompatibel und werden streng validiert', () => {
+  const legacy = validProject();
+  assert.equal(schema.validateProjectEnvelope(legacy), legacy);
+  const project = validProject();
+  project.measurements = [{ start: [0, 0, 0], end: [3, 4, 12], distanceMM: 130 }];
+  assert.equal(schema.validateProjectEnvelope(project), project);
+  for (const measurements of [
+    'invalid',
+    Array(501).fill({ start: [0,0,0], end: [1,0,0], distanceMM: 10 }),
+    [{ start: [0,0], end: [1,0,0], distanceMM: 10 }],
+    [{ start: [0,0,0], end: [1,0,0], distanceMM: 999 }],
+    [{ start: [0,0,0], end: [Infinity,0,0], distanceMM: 10 }]
+  ]) {
+    assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements }), /Messung|Messlänge/);
+  }
+});
