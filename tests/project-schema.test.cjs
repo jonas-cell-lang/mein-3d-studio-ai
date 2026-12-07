@@ -574,6 +574,6 @@ test('3D-Messungen sind optional rückwärtskompatibel und werden streng validie
     [{ start: [0,0,0], end: [1,0,0], distanceMM: 999 }],
     [{ start: [0,0,0], end: [Infinity,0,0], distanceMM: 10 }]
   ]) {
-    assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements }), /Messung|Messlänge/);
+    assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements }), /Mess|Messlänge/);
   }
 });
