@@ -529,3 +529,13 @@ Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem
 - Noch nicht vollständig abgenommen sind unter anderem der breite SketchUp-Werkzeugumfang, Komponenten/Instanzen, vollständige Flächen-/Kanten-/Punktbearbeitung, numerische Eingabe über alle Werkzeuge, komplexe Modellierabläufe, reale grosse CAD-Modelle, vollständige Projekt-Roundtrips für alle neuen Operationen und die persönliche UI-Abnahme.
 - Für eine echte Neuberechnung wird die Roadmap künftig in gewichtete, einzeln abnehmbare Meilensteine aufgeteilt. Ein Meilenstein zählt erst nach Implementierung **und** bestandenem passendem Test; integrierte Abläufe und persönliche UI-Abnahme werden separat gewichtet. Bis diese Gewichtung dokumentiert und angewendet ist, bleibt der Gesamtwert bei **12 %** und wird nicht künstlich erhöht.
 - Aktueller Code-Stand dieser Korrektur: Branch `feature/sketchup-object-modeling-focus`; die jüngsten Code- und isolierten OCCT-Prüfungen auf Commit `24e246253ccf17a80458810b64e3798f09d59632` sind erfolgreich. Der Browser-Workflow für diesen Commit war bei der letzten Abfrage noch in Bearbeitung.
+
+
+## Erweiterte 3D-Messwerkzeuge – 7. Dezember 2026
+
+- Das Messwerkzeug unterstützt nun **Abstand** zwischen zwei 3D-Punkten, **Winkel** über drei Punkte (Scheitelpunkt in der Mitte) und **Radius/Durchmesser** über drei nicht kollineare Punkte auf einem Kreis.
+- Die Kreisbestimmung berechnet den räumlichen Umkreis in der durch die drei Punkte definierten Ebene. Kollineare bzw. nahezu kollineare Punkte werden abgewiesen; es wird keine unzuverlässige Kreisannahme aus beliebigen Flächenpunkten getroffen.
+- Die Ergebnisse werden als typisierte Projektannotation gespeichert und beim Laden wiederhergestellt. Ältere Abstandsmessungen ohne Typkennung bleiben lesbar.
+- Einheiten gelten für Längen, Radius und Durchmesser; Winkel werden in Grad dargestellt. Die gemeinsame Messliste unterstützt weiterhin Rückgängig und Alles löschen.
+- Grenzen: Der Kreis wird aktuell durch drei vom Nutzer gewählte Modellpunkte definiert. Automatische Erkennung beliebiger Kreisbögen oder zylindrischer CAD-Flächen ist noch nicht enthalten. Winkelmessungen sind der kleinere Winkel zwischen den beiden Schenkeln (0–180°).
+- Abnahme erfolgt erst nach erfolgreichem Unit-, Projektroundtrip- und Browser-CI-Lauf.
