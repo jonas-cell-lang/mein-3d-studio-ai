@@ -132,7 +132,7 @@ const cubeTriangles = [
 ];
 
 test('Projektdatei-Export validiert den Inhalt vor dem Download', () => {
-  withBrowserGlobals(downloads => {
+  return withBrowserGlobals(downloads => {
     const { state, deps } = makeProjectDependencies();
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 6), new THREE.MeshStandardMaterial({ color: 0x336699 }));
     mesh.userData.label = 'Testkörper';
@@ -143,8 +143,7 @@ test('Projektdatei-Export validiert den Inhalt vor dem Download', () => {
     assert.ok(blob, 'gültiges Projekt wurde nicht zum Download vorbereitet');
     assert.equal(blob.type, 'application/json');
     assert.match(state.status, /Vollständiges Projekt gespeichert/);
-    const text = await blob.text();
-    {
+    return blob.text().then(text => {
       const saved = JSON.parse(text);
       assert.equal(schema.validateProjectEnvelope(saved), saved);
       assert.equal(saved.objects.length, 1);
