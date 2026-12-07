@@ -577,3 +577,12 @@ test('3D-Messungen sind optional rückwärtskompatibel und werden streng validie
     assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements }), /Mess|Messlänge/);
   }
 });
+
+test('Winkel- und Kreismessungen werden validiert und bleiben optional rückwärtskompatibel', () => {
+  const angle = { kind: 'angle', points: [[1,0,0],[0,0,0],[0,1,0]], angleDeg: 90 };
+  const circle = { kind: 'circle', points: [[1,0,0],[0,1,0],[-1,0,0]], radiusMM: 10, diameterMM: 20 };
+  const project = { ...validProject(), measurements: [angle, circle] };
+  assert.equal(schema.validateProjectEnvelope(project), project);
+  assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...angle, angleDeg: 45}] }), /Winkelwert/);
+  assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...circle, radiusMM: 11}] }), /Kreisradius/);
+});
