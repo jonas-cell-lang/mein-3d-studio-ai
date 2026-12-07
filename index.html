@@ -2615,6 +2615,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     getProjectFileInput: () => $('projectFileInput'),
     setStatus: message => { status.textContent = message; },
     exportImageStudio: () => window.__silmoImageStudioExport ? window.__silmoImageStudioExport() : null,
+    getMeasurements: () => measurementRecords.map(record => ({ start: record.start.toArray(), end: record.end.toArray(), distanceMM: record.distanceMM })),
     importImageStudio: saved => window.__silmoImageStudioImport ? window.__silmoImageStudioImport(saved) : null,
     onSaved: () => { window.__silmoSavedRevision = (window.__silmoSavedRevision || 0) + 1; },
     commitProject: (project, newObjects) => {
@@ -2646,6 +2647,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       updateObjects();
       showProperties();
       updateMoveGizmo();
+      replaceMeasurements(Array.isArray(project.measurements) ? project.measurements : []);
 
       // Gespeicherte OCCT-Rezepte nach dem atomaren Projektimport wieder als echte B-Reps aufbauen.
       const projectRestoreGeneration = (window.__silmoOcctProjectRestoreGeneration || 0) + 1;
@@ -3934,12 +3936,32 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     [record.line.geometry, record.line.material, record.startMarker.geometry, record.startMarker.material, record.endMarker.geometry, record.endMarker.material].forEach(resource => resource?.dispose?.());
     record.label.remove();
   }
-  window.__silmoMeasurementSnapshot = () => ({ active: measurementMode, count: measurementRecords.length, distancesMM: measurementRecords.map(record => record.distanceMM), unit: measurementUnit() });
-  window.__silmoMeasurementTestAdd = (a, b) => {
-    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), data = window.SILMOMeasurement.createMeasurement(a, b);
+  function createMeasurementRecord(startValues, endValues) {
+    const data = window.SILMOMeasurement.createMeasurement(startValues, endValues);
+    const start = new THREE.Vector3(...data.start), end = new THREE.Vector3(...data.end);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffc857, depthTest: false }));
     line.renderOrder = 1002; scene.add(line);
-    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line, startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b), label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
+    const record = { ...data, start, end, midpoint: new THREE.Vector3(...data.midpoint), line,
+      startMarker: createMeasurementMarker(start, 0x69d7ff), endMarker: createMeasurementMarker(end, 0xff8b6b),
+      label: makeMeasurementLabel(window.SILMOMeasurement.formatLength(data.distanceMM, measurementUnit())) };
+    updateMeasurementLabelPosition(record);
+    return record;
+  }
+  function replaceMeasurements(savedMeasurements) {
+    measurementRecords.splice(0).forEach(removeMeasurement);
+    clearMeasurementFirstPoint();
+    (Array.isArray(savedMeasurements) ? savedMeasurements : []).forEach(item => {
+      measurementRecords.push(createMeasurementRecord(item.start, item.end));
+    });
+    updateMeasurementList();
+    measureStatus.textContent = measurementRecords.length
+      ? measurementRecords.length + ' gespeicherte Messung(en) wiederhergestellt.'
+      : 'Keine gespeicherten Messungen im Projekt.';
+  }
+  window.__silmoMeasurementRestore = replaceMeasurements;
+  window.__silmoMeasurementSnapshot = () => ({ active: measurementMode, count: measurementRecords.length, distancesMM: measurementRecords.map(record => record.distanceMM), unit: measurementUnit() });
+  window.__silmoMeasurementTestAdd = (a, b) => {
+    const record = createMeasurementRecord(a, b);
     measurementRecords.push(record); updateMeasurementList(); return record.distanceMM;
   };
   measureStartButton.addEventListener('click', () => setMeasurementMode(!measurementMode));
