@@ -541,6 +541,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/object-insertion.js"></script>
 <script src="./src/resource-lifecycle.js"></script>
   <script src="./src/history.js"></script>
+  <script src="./src/component-instances.js"></script>
 <script src="./src/stl-io.js"></script>
 <script>
 (() => {
@@ -2898,6 +2899,71 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     window.SILMO_DIAG?.log('GRUPPIERUNG AUFGEHOBEN', { count: members.length, remainingSelection: selected ? [selected.uuid] : [], multiSelectMode });
   }
 
+  function selectedComponentMembers() {
+    const requested = selectedObjectsForGrouping();
+    if (requested.length !== 1) return requested;
+    const one = requested[0];
+    if (one.userData.componentDefinitionId && one.userData.componentInstanceId) {
+      return objects.filter(obj => obj.userData.componentDefinitionId === one.userData.componentDefinitionId &&
+        obj.userData.componentInstanceId === one.userData.componentInstanceId);
+    }
+    if (one.userData.groupId) return objects.filter(obj => obj.userData.groupId === one.userData.groupId);
+    return requested;
+  }
+
+  function createSelectedComponent() {
+    const targets = selectedComponentMembers();
+    if (!targets.length || targets.length > 100) {
+      status.textContent = 'Komponente erstellen: Bitte 1 bis 100 Objekte auswählen.';
+      return false;
+    }
+    if (targets.some(obj => obj.userData.locked === true || window.__silmoOcctObjectHandles?.has(obj))) {
+      status.textContent = 'Entsperre die Auswahl zuerst. Native OCCT-Körper können in dieser Phase nicht instanziiert werden.';
+      return false;
+    }
+    try {
+      recordHistory();
+      const component = window.SILMOComponentInstances.createDefinition(targets);
+      selectedObjects = targets.slice();
+      selected = targets[targets.length - 1];
+      updateObjects(); showProperties(); updateMoveGizmo();
+      status.textContent = 'Komponente „' + component.name + '“ erstellt (' + component.memberCount + ' Teil(e)).';
+      return true;
+    } catch (error) {
+      status.textContent = 'Komponente konnte nicht erstellt werden: ' + (error.message || 'Auswahl prüfen.');
+      return false;
+    }
+  }
+
+  function createSelectedComponentInstance() {
+    const targets = selectedComponentMembers();
+    if (!targets.length || targets.some(obj => !obj.userData.componentDefinitionId)) {
+      status.textContent = 'Wähle zuerst eine Komponenteninstanz aus.';
+      return false;
+    }
+    if (targets.some(obj => window.__silmoOcctObjectHandles?.has(obj))) {
+      status.textContent = 'Native OCCT-Körper können in dieser Phase nicht instanziert werden.';
+      return false;
+    }
+    let copies = [];
+    let insertionStarted = false;
+    try {
+      copies = window.SILMOComponentInstances.createInstance(targets, THREE);
+      recordHistory();
+      insertionStarted = true;
+      window.SILMOObjectInsertion.insertMany(copies, scene, objects, window.SILMOObjectSnapshot);
+      selectedObjects = copies;
+      selected = copies[copies.length - 1] || null;
+      updateObjects(); showProperties(); updateMoveGizmo();
+      status.textContent = copies.length + ' Komponenten-Teil(e) als neue Instanz eingesetzt.';
+      return true;
+    } catch (error) {
+      if (!insertionStarted) window.SILMOComponentInstances.disposeUninserted(copies);
+      status.textContent = 'Komponenteninstanz konnte nicht eingesetzt werden: ' + (error.message || 'Bitte erneut versuchen.');
+      return false;
+    }
+  }
+
   function mirrorSelectedObjects(axis) {
     if (!['x','y','z'].includes(axis)) return;
     const requested = selectedObjects.length ? selectedObjects.filter(obj => objects.includes(obj)) : (selected ? [selected] : []);
@@ -2939,7 +3005,31 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     groupCount: new Set(objects.map(obj => obj.userData.groupId).filter(Boolean)).size,
     multiSelectMode
   });
-  $('alignSelected').addEventListener('click', alignSelectedObjects);
+  window.__silmoComponentActions = Object.freeze({
+    create: createSelectedComponent,
+    instantiate: createSelectedComponentInstance
+  });
+  window.__silmoComponentSnapshot = () => {
+    const byDefinition = new Map();
+    for (const obj of objects) {
+      const data = obj.userData || {};
+      if (!data.componentDefinitionId || !data.componentInstanceId) continue;
+      const instances = byDefinition.get(data.componentDefinitionId) || new Map();
+      const members = instances.get(data.componentInstanceId) || [];
+      members.push(obj);
+      instances.set(data.componentInstanceId, members);
+      byDefinition.set(data.componentDefinitionId, instances);
+    }
+    return [...byDefinition.entries()].map(([definitionId, instances]) => ({
+      definitionId, instanceCount: instances.size,
+      instances: [...instances.values()].map(members => ({
+        memberCount: members.length,
+        sharedGeometry: members.every(member => member.geometry === members[0].geometry),
+        ids: members.map(member => member.uuid)
+      }))
+    }));
+  };
+    $('alignSelected').addEventListener('click', alignSelectedObjects);
   $('createObjectGroup').addEventListener('click', createObjectGroup);
   $('ungroupObjects').addEventListener('click', ungroupSelectedObjects);
   // Spiegel-Handler innerhalb derselben App-Scope wie mirrorSelectedObjects binden.

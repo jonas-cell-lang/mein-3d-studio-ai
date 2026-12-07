@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 globalThis.SILMOTolerances = require('../src/tolerances.js');
+globalThis.SILMOComponentInstances = require('../src/component-instances.js');
 const schema = require('../src/project-schema.js');
 
 function validProject() {
@@ -585,4 +586,28 @@ test('Winkel- und Kreismessungen werden validiert und bleiben optional rückwär
   assert.equal(schema.validateProjectEnvelope(project), project);
   assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...angle, angleDeg: 45}] }), /Winkelwert/);
   assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...circle, radiusMM: 11, diameterMM: 22}] }), /Kreisradius/);
+});
+
+test('Komponentenmetadaten akzeptieren vollständige Instanzen und weisen beschädigte Struktur ab', () => {
+  const component = (instance, index) => ({
+    componentDefinitionId: 'cmp-fixture',
+    componentInstanceId: instance,
+    componentMemberIndex: index,
+    componentName: 'Test'
+  });
+  const project = validProject();
+  project.objects = [component('ins-a', 0), component('ins-a', 1), component('ins-b', 0), component('ins-b', 1)];
+  assert.equal(schema.validateProjectEnvelope(project), project);
+
+  const incomplete = validProject();
+  incomplete.objects = [component('ins-a', 0), component('ins-a', 1), component('ins-b', 0)];
+  assert.throws(() => schema.validateProjectEnvelope(incomplete), /nicht alle Teile/);
+
+  const duplicate = validProject();
+  duplicate.objects = [component('ins-a', 0), component('ins-a', 0)];
+  assert.throws(() => schema.validateProjectEnvelope(duplicate), /Doppelte Komponententeile/);
+
+  const malformed = validProject();
+  malformed.objects = [{ ...component('ins-a', 0), componentDefinitionId: '../unsafe' }];
+  assert.throws(() => schema.validateProjectEnvelope(malformed), /Ungültige Komponenten-Metadaten/);
 });

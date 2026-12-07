@@ -1,8 +1,8 @@
 (function (root, factory) {
-  const api = factory(root.SILMOTolerances);
+  const api = factory(root.SILMOTolerances, root.SILMOComponentInstances)
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.SILMOProjectSchema = api;
-})(globalThis, function (tolerances) {
+})(globalThis, function (tolerances, componentInstances) {
   if (!tolerances) throw new Error('SILMO-Projektschema benötigt die zentrale Toleranz-API.');
   const CURRENT_PROJECT_VERSION = 3;
   const SUPPORTED_PROJECT_VERSIONS = Object.freeze([3]);
@@ -101,6 +101,12 @@
         (name === 'scale' && value === 0))) {
         throw new Error('Ungültige Objektposition, Drehung oder Skalierung.');
       }
+    }
+  }
+
+  function validateComponentMetadata(objects) {
+    if (componentInstances && typeof componentInstances.validateMetadata === 'function') {
+      componentInstances.validateMetadata(objects);
     }
   }
 
@@ -468,6 +474,7 @@
       throw new Error('Die Projektdatei enthält eine ungültige Objektliste (maximal 100 Objekte).');
     }
     validateProjectObjectIdentities(project.objects);
+    validateComponentMetadata(project.objects);
     validateProjectMeasurements(project.measurements);
     project.objects.forEach(object => { validateObjectTransformMetadata(object); validateContourFrameMetadata(object); validateSketchMetadata(object); validateLoftMetadata(object); validateOcctSource(object.occtSource); });
     validateProjectGeometryBudget(project.objects);

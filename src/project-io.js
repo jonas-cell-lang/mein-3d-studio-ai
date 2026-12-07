@@ -1,8 +1,8 @@
 (function (root, factory) {
-  const api = factory(root.THREE, root.SILMOProjectSchema, root.SILMOProjectGeometry);
+  const api = factory(root.THREE, root.SILMOProjectSchema, root.SILMOProjectGeometry, root.SILMOComponentInstances);
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.SILMOProjectIO = api;
-})(globalThis, function (THREE, projectSchema, projectGeometry) {
+})(globalThis, function (THREE, projectSchema, projectGeometry, componentInstances) {
   if (!THREE || !projectSchema || !projectGeometry) {
     throw new Error('SILMO-Projektdateien benötigen Three.js, Projekt-Schema und Projektgeometrie.');
   }
@@ -36,6 +36,10 @@
             percent: obj.userData.percent || { x: 100, y: 100, z: 100 },
             locked: obj.userData.locked === true,
             groupId: typeof obj.userData.groupId === 'string' ? obj.userData.groupId : null,
+            componentDefinitionId: obj.userData.componentDefinitionId || null,
+            componentInstanceId: obj.userData.componentInstanceId || null,
+            componentMemberIndex: Number.isInteger(obj.userData.componentMemberIndex) ? obj.userData.componentMemberIndex : null,
+            componentName: obj.userData.componentName || null,
             unionParts: Array.isArray(obj.userData.unionParts) ? obj.userData.unionParts : null,
             sketchOutline: Array.isArray(obj.userData.sketchOutline) ? obj.userData.sketchOutline : null,
             sketch: obj.userData.sketch || null,
@@ -129,6 +133,10 @@
                   : { x: scale[0] * 100, y: scale[1] * 100, z: scale[2] * 100 },
                 locked: item.locked === true,
                 groupId: typeof item.groupId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(item.groupId) ? item.groupId : null,
+                componentDefinitionId: typeof item.componentDefinitionId === 'string' ? item.componentDefinitionId : null,
+                componentInstanceId: typeof item.componentInstanceId === 'string' ? item.componentInstanceId : null,
+                componentMemberIndex: Number.isInteger(item.componentMemberIndex) ? item.componentMemberIndex : null,
+                componentName: typeof item.componentName === 'string' ? item.componentName : null,
                 unionParts: Array.isArray(item.unionParts) && item.unionParts.length >= 2 && item.unionParts.length <= 100 ? item.unionParts.map(part => JSON.parse(JSON.stringify(part))) : null,
                 sketchOutline: (Array.isArray(item.sketchOutline) ? item.sketchOutline : item.caseOutline) && (Array.isArray(item.sketchOutline) ? item.sketchOutline : item.caseOutline).length >= 3 && (Array.isArray(item.sketchOutline) ? item.sketchOutline : item.caseOutline).length <= 240 && (Array.isArray(item.sketchOutline) ? item.sketchOutline : item.caseOutline).every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) ? (Array.isArray(item.sketchOutline) ? item.sketchOutline : item.caseOutline).map(point => [point[0],point[1]]) : null,
                 sketch: item.sketch && typeof item.sketch === 'object' ? JSON.parse(JSON.stringify(item.sketch)) : null,
@@ -158,6 +166,7 @@
           }
 
           deps.commitProject(project, newObjects);
+          componentInstances?.relinkSharedGeometry(newObjects);
           newObjects = [];
           if (typeof deps.importImageStudio === 'function') {
             try {

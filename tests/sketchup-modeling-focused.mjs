@@ -1271,6 +1271,24 @@ try {
   assert.equal(advancedMeasurements.count, 2, 'Erweiterte Messungen fehlen in der Messliste');
 
 
+  // UI-Integration: Komponentendefinition, neue Instanz und History bleiben gekoppelt.
+  await page.locator('#silmoCreateComponent').waitFor({ state: 'visible' });
+  const componentSourceRow = page.locator('#objects .object-select').last();
+  await componentSourceRow.click();
+  await page.locator('#silmoCreateComponent').click();
+  let componentState = await page.evaluate(() => window.__silmoComponentSnapshot?.() || []);
+  assert.equal(componentState.length, 1, 'Komponentenerstellung hat keine Definition angelegt');
+  assert.equal(componentState[0].instanceCount, 1, 'Ausgangskomponente hat nicht genau eine Instanz');
+  await page.locator('#silmoCreateComponentInstance').click();
+  componentState = await page.evaluate(() => window.__silmoComponentSnapshot?.() || []);
+  assert.equal(componentState[0].instanceCount, 2, 'Neue Komponenteninstanz wurde nicht eingesetzt');
+  assert.ok(componentState[0].instances.every(instance => instance.sharedGeometry),
+    'Komponenteninstanzen teilen ihre Geometrie nicht');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.__silmoComponentSnapshot?.()[0]?.instanceCount === 1);
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(() => window.__silmoComponentSnapshot?.()[0]?.instanceCount === 2);
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');

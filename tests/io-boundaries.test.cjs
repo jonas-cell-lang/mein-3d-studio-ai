@@ -6,6 +6,7 @@ const tolerances = require('../src/tolerances.js');
 
 globalThis.THREE = THREE;
 globalThis.SILMOTolerances = tolerances;
+globalThis.SILMOComponentInstances = require('../src/component-instances.js');
 const schema = require('../src/project-schema.js');
 globalThis.SILMOProjectSchema = schema;
 const projectGeometry = require('../src/project-geometry.js');

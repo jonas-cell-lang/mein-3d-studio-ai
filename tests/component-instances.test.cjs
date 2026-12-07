@@ -1,0 +1,66 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const components = require('../src/component-instances.js');
+
+function mesh(x, label) {
+  const geometry = { disposed: 0, clone() { return { ...this }; }, dispose() { this.disposed++; } };
+  const material = { disposed: 0, clone() { return { ...this }; }, dispose() { this.disposed++; } };
+  return {
+    geometry, material, position: { x, y: 0, z: 0, copy(value) { this.x = value.x; this.y = value.y; this.z = value.z; } },
+    rotation: { x: 0, y: 0, z: 0, order: 'XYZ', copy(value) { Object.assign(this, value); } },
+    scale: { x: 1, y: 1, z: 1, copy(value) { Object.assign(this, value); } },
+    userData: { label }
+  };
+}
+class Mesh {
+  constructor(geometry, material) {
+    this.geometry = geometry; this.material = material;
+    this.position = { x: 0, y: 0, z: 0, copy(value) { this.x = value.x; this.y = value.y; this.z = value.z; } };
+    this.rotation = { x: 0, y: 0, z: 0, order: 'XYZ', copy(value) { Object.assign(this, value); } };
+    this.scale = { x: 1, y: 1, z: 1, copy(value) { Object.assign(this, value); } };
+    this.userData = {};
+  }
+}
+
+test('Komponentendefinition markiert mehrere Gruppenmitglieder nachvollziehbar', () => {
+  const objects = [mesh(1, 'A'), mesh(2, 'B')];
+  const result = components.createDefinition(objects, { definitionId: 'cmp-demo', instanceId: 'ins-base', name: 'Demo' });
+  assert.deepEqual(result, { definitionId: 'cmp-demo', instanceId: 'ins-base', memberCount: 2, name: 'Demo' });
+  assert.equal(objects[0].userData.groupId, objects[1].userData.groupId);
+  assert.deepEqual(objects.map(object => object.userData.componentMemberIndex), [0, 1]);
+  assert.equal(components.validateMetadata(objects.map(object => object.userData)), true);
+});
+
+test('neue Instanz teilt Geometrie, besitzt eigenes Material und versetzte unabhängige Transformation', () => {
+  const source = [mesh(1, 'A'), mesh(2, 'B')];
+  components.createDefinition(source, { definitionId: 'cmp-demo', instanceId: 'ins-base' });
+  const copies = components.createInstance(source, { Mesh }, { instanceId: 'ins-copy', offsetX: 3 });
+  assert.equal(copies.length, 2);
+  assert.equal(copies[0].geometry, source[0].geometry);
+  assert.notEqual(copies[0].material, source[0].material);
+  assert.equal(copies[0].position.x, 4);
+  assert.equal(copies[1].userData.componentInstanceId, 'ins-copy');
+  assert.equal(copies[0].userData.groupId, copies[1].userData.groupId);
+  assert.equal(components.validateMetadata([...source, ...copies].map(object => object.userData)), true);
+});
+
+test('Komponentenkennung und unvollständige Instanzen werden abgewiesen', () => {
+  assert.throws(() => components.createDefinition([mesh(0, 'A')], { definitionId: '../unsafe' }), /Ungültige Komponentenkennung/);
+  assert.throws(() => components.createInstance([mesh(0, 'A')], { Mesh }), /vollständige Komponenteninstanz/);
+  assert.throws(() => components.validateMetadata([
+    { componentDefinitionId: 'cmp-a', componentInstanceId: 'ins-a', componentMemberIndex: 0 },
+    { componentDefinitionId: 'cmp-a', componentInstanceId: 'ins-b', componentMemberIndex: 1 }
+  ]), /nicht alle Teile/);
+});
+
+test('Roundtrip-Verknüpfung teilt Geometrie nur innerhalb gleicher Definition und Mitgliedsnummer', () => {
+  const a = mesh(0, 'A'), b = mesh(1, 'A copy'), unrelated = mesh(2, 'Unrelated');
+  Object.assign(a.userData, { componentDefinitionId: 'cmp-a', componentInstanceId: 'ins-1', componentMemberIndex: 0 });
+  Object.assign(b.userData, { componentDefinitionId: 'cmp-a', componentInstanceId: 'ins-2', componentMemberIndex: 0 });
+  Object.assign(unrelated.userData, { componentDefinitionId: 'cmp-b', componentInstanceId: 'ins-1', componentMemberIndex: 0 });
+  components.relinkSharedGeometry([a, b, unrelated]);
+  assert.equal(a.geometry, b.geometry);
+  assert.notEqual(a.geometry, unrelated.geometry);
+  assert.equal(b.geometry.disposed, 0);
+});
