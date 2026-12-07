@@ -1257,6 +1257,19 @@ try {
   assert.equal(measurementRuntime.restored.unit, 'cm', 'Anzeigeeinheit wird nicht übernommen');
   assert.equal(measurementRuntime.visualLabels, 1, 'Wiederhergestellte Messung hat keine sichtbare Beschriftung');
   assert.match(measurementRuntime.label, /0.5 cm/, 'Messwert wird nicht in der gewählten Einheit angezeigt');
+  const advancedMeasurements = await page.evaluate(() => {
+    const api = window.SILMOMeasurement;
+    const angle = api.createAngleMeasurement([1,0,0],[0,0,0],[0,1,0]);
+    const circle = api.createCircleMeasurement([1,0,0],[0,1,0],[-1,0,0]);
+    window.__silmoMeasurementRestore([
+      { kind: 'angle', points: angle.points, angleDeg: angle.angleDeg },
+      { kind: 'circle', points: circle.points, radiusMM: circle.radiusMM, diameterMM: circle.diameterMM }
+    ]);
+    return window.__silmoMeasurementSnapshot();
+  });
+  assert.deepEqual(advancedMeasurements.kinds, ['angle', 'circle'], 'Winkel- und Kreismessungen werden nicht wiederhergestellt');
+  assert.equal(advancedMeasurements.count, 2, 'Erweiterte Messungen fehlen in der Messliste');
+
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
