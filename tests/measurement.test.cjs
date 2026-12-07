@@ -32,3 +32,20 @@ test('rejects invalid values and unsupported units', () => {
   assert.throws(() => measurement.formatLength(Infinity), /nicht negative/);
   assert.throws(() => measurement.formatLength(10, 'ft'), /Unbekannte Messeinheit/);
 });
+
+test('calculates a three-point 3D angle', () => {
+  assert.equal(measurement.angle([1,0,0],[0,0,0],[0,1,0]),90);
+  assert.equal(measurement.angle([-1,0,0],[0,0,0],[1,0,0]),180);
+  assert.throws(()=>measurement.angle([0,0,0],[0,0,0],[1,0,0]),/zusammenfallen/);
+});
+test('calculates a circle in an arbitrary 3D plane from three non-collinear points', () => {
+  const circle=measurement.createCircleMeasurement([1,0,0],[0,1,0],[-1,0,0]);
+  assert.ok(Math.abs(circle.radiusMM-10)<1e-9);
+  assert.ok(Math.abs(circle.diameterMM-20)<1e-9);
+  assert.deepEqual(circle.center,[0,0,0]);
+  assert.throws(()=>measurement.createCircleMeasurement([0,0,0],[1,0,0],[2,0,0]),/Geraden/);
+});
+test('formats angles in degrees', () => {
+  assert.equal(measurement.formatAngle(90),'90°');
+  assert.throws(()=>measurement.formatAngle(181),/zwischen/);
+});
