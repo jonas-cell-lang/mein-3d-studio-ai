@@ -3717,7 +3717,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.mouse.up();
   assert.equal((await page.evaluate(() => window.__silmoRotationGuideSnapshot())).labelVisible, true, 'Gradzahl-Eingabe verschwindet nach dem Ziehen');
   const angleInput = page.locator('#rotationAngleLabel');
-  assert.equal(await angleInput.getAttribute('type'), 'number', 'Gradzahl neben dem Würfel ist kein Zahlenfeld');
+  assert.equal(await angleInput.getAttribute('type'), 'text', 'Gradzahl-Eingabe muss Einheiten wie ° unterstützen');
+  assert.equal(await angleInput.getAttribute('inputmode'), 'decimal', 'Gradzahl-Eingabe bietet keine numerische Tastatur');
   await angleInput.fill('45');
   const whileTyping = await page.evaluate(() => window.__silmoRotationGuideSnapshot());
   assert.equal(whileTyping.activeAxis, 'z', 'Ausgewählte Achse geht beim Eintippen verloren');
