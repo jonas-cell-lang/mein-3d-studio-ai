@@ -159,6 +159,27 @@ test('Projektdatei-Export lädt kein Projekt herunter, das das Importlimit über
   });
 });
 
+test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern', () => {
+  withBrowserGlobals(downloads => {
+    const savedMeasurement = { start: [1, 2, 3], end: [4, 6, 15], distanceMM: 130 };
+    const { state, deps } = makeProjectDependencies({ getMeasurements: () => [savedMeasurement] });
+    const io = projectIO.createProjectIO(deps);
+    io.saveProject();
+    const blob = downloads.find(item => item instanceof Blob);
+    assert.ok(blob);
+    return blob.text().then(text => {
+      const saved = JSON.parse(text);
+      assert.deepEqual(saved.measurements, [savedMeasurement]);
+      const imported = makeProjectDependencies();
+      projectIO.createProjectIO(imported.deps).openProjectFile({
+        size: Buffer.byteLength(text), text
+      });
+      assert.deepEqual(imported.state.committed.project.measurements, [savedMeasurement]);
+      assert.equal(imported.state.committed.objects.length, 0);
+    });
+  });
+});
+
 test('Projektdatei-Import baut alle Meshes auf, bevor das bestehende Projekt ersetzt wird', () => {
   withBrowserGlobals(() => {
     const { state, deps } = makeProjectDependencies();
