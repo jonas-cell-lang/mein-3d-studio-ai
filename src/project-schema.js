@@ -411,6 +411,30 @@
     objects.forEach(visit);
   }
 
+  function validateProjectMeasurements(measurements) {
+    if (measurements == null) return;
+    if (!Array.isArray(measurements) || measurements.length > 500) {
+      throw new Error('Die Projektdatei enthält eine ungültige Messungsliste (maximal 500 Messungen).');
+    }
+    for (const item of measurements) {
+      const validPoint = point => Array.isArray(point) && point.length === 3 &&
+        point.every(value => Number.isFinite(value) && Math.abs(value) <= 100000);
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          !validPoint(item.start) || !validPoint(item.end) ||
+          !Number.isFinite(item.distanceMM) || item.distanceMM < 0 || item.distanceMM > 2000000) {
+        throw new Error('Ungültige 3D-Messdaten in der Projektdatei.');
+      }
+      const expected = Math.hypot(
+        item.end[0] - item.start[0],
+        item.end[1] - item.start[1],
+        item.end[2] - item.start[2]
+      ) * 10;
+      if (Math.abs(expected - item.distanceMM) > Math.max(0.01, expected * 1e-6)) {
+        throw new Error('Messlänge stimmt nicht mit den gespeicherten 3D-Punkten überein.');
+      }
+    }
+  }
+
   function validateProjectEnvelope(project) {
     if (!project || typeof project !== 'object' || Array.isArray(project)) {
       throw new Error('Projektdatei ist kein gültiges JSON-Objekt.');
@@ -428,6 +452,7 @@
       throw new Error('Die Projektdatei enthält eine ungültige Objektliste (maximal 100 Objekte).');
     }
     validateProjectObjectIdentities(project.objects);
+    validateProjectMeasurements(project.measurements);
     project.objects.forEach(object => { validateObjectTransformMetadata(object); validateContourFrameMetadata(object); validateSketchMetadata(object); validateLoftMetadata(object); validateOcctSource(object.occtSource); });
     validateProjectGeometryBudget(project.objects);
     return project;
