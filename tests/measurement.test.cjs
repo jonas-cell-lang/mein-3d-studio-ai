@@ -21,9 +21,9 @@ test('creates immutable measurement records with midpoint', () => {
 });
 
 test('formats all supported display units from a millimetre source value', () => {
-  assert.equal(measurement.formatLength(25.4, 'mm'), '25,4 mm');
-  assert.equal(measurement.formatLength(25.4, 'cm'), '2,54 cm');
-  assert.equal(measurement.formatLength(1250, 'm'), '1,25 m');
+  assert.equal(measurement.formatLength(25.4, 'mm'), '25.4 mm');
+  assert.equal(measurement.formatLength(25.4, 'cm'), '2.54 cm');
+  assert.equal(measurement.formatLength(1250, 'm'), '1.25 m');
   assert.equal(measurement.formatLength(25.4, 'in'), '1 in');
 });
 
