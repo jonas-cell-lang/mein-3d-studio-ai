@@ -413,26 +413,42 @@
 
   function validateProjectMeasurements(measurements) {
     if (measurements == null) return;
-    if (!Array.isArray(measurements) || measurements.length > 500) {
-      throw new Error('Die Projektdatei enthält eine ungültige Messungsliste (maximal 500 Messungen).');
-    }
+    if (!Array.isArray(measurements) || measurements.length > 500) throw new Error('Ungültige Messungsliste (maximal 500 Messungen).');
     for (const item of measurements) {
-      const validPoint = point => Array.isArray(point) && point.length === 3 &&
-        point.every(value => Number.isFinite(value) && Math.abs(value) <= 100000);
-      if (!item || typeof item !== 'object' || Array.isArray(item) ||
-          !validPoint(item.start) || !validPoint(item.end) ||
-          !Number.isFinite(item.distanceMM) || item.distanceMM < 0 || item.distanceMM > 2000000) {
-        throw new Error('Ungültige 3D-Messdaten in der Projektdatei.');
-      }
-      const expected = Math.hypot(
-        item.end[0] - item.start[0],
-        item.end[1] - item.start[1],
-        item.end[2] - item.start[2]
-      ) * 10;
-      if (Math.abs(expected - item.distanceMM) > Math.max(0.01, expected * 1e-6)) {
-        throw new Error('Messlänge stimmt nicht mit den gespeicherten 3D-Punkten überein.');
-      }
+      const validPoint = point => Array.isArray(point) && point.length === 3 && point.every(value => Number.isFinite(value) && Math.abs(value) <= 100000);
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Ungültige Messdaten.');
+      const kind = item.kind || 'distance';
+      if (kind === 'distance') {
+        if (!validPoint(item.start) || !validPoint(item.end) || !Number.isFinite(item.distanceMM) || item.distanceMM < 0 || item.distanceMM > 2000000) throw new Error('Ungültige Abstandsmessung.');
+        const expected = Math.hypot(...item.end.map((v,i)=>v-item.start[i]))*10;
+        if (Math.abs(expected-item.distanceMM)>Math.max(0.01,expected*1e-6)) throw new Error('Messlänge stimmt nicht mit den gespeicherten Punkten überein.');
+      } else if (kind === 'angle') {
+        if (!Array.isArray(item.points) || item.points.length!==3 || !item.points.every(validPoint) || !Number.isFinite(item.angleDeg) || item.angleDeg<0 || item.angleDeg>180) throw new Error('Ungültige Winkelmessung.');
+        const calculated = requireAngle(item.points);
+        if (Math.abs(calculated-item.angleDeg)>0.02) throw new Error('Winkelwert stimmt nicht mit den gespeicherten Punkten überein.');
+      } else if (kind === 'circle') {
+        if (!Array.isArray(item.points) || item.points.length!==3 || !item.points.every(validPoint) || !Number.isFinite(item.radiusMM) || item.radiusMM<=0 || item.radiusMM>2000000 || !Number.isFinite(item.diameterMM) || Math.abs(item.diameterMM-item.radiusMM*2)>0.02) throw new Error('Ungültige Radius-/Durchmessermessung.');
+        const circle = requireCircle(item.points);
+        if (Math.abs(circle.radius*10-item.radiusMM)>Math.max(0.02,item.radiusMM*1e-6)) throw new Error('Kreisradius stimmt nicht mit den gespeicherten Punkten überein.');
+      } else throw new Error('Unbekannter Messungstyp.');
     }
+  }
+  function requireAngle(points) {
+    const u=points[0].map((v,i)=>v-points[1][i]), w=points[2].map((v,i)=>v-points[1][i]);
+    const lu=Math.hypot(...u), lw=Math.hypot(...w);
+    if(lu<1e-9||lw<1e-9) throw new Error('Ungültige Winkelpunkte.');
+    return Math.acos(Math.max(-1,Math.min(1,u.reduce((s,v,i)=>s+v*w[i],0)/(lu*lw))))*180/Math.PI;
+  }
+  function requireCircle(points) {
+    const p=points[0],u=points[1].map((v,i)=>v-p[i]),v=points[2].map((x,i)=>x-p[i]);
+    const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const n=cross.reduce((s,x)=>s+x*x,0);
+    if(n<1e-16) throw new Error('Kreispunkte liegen auf einer Geraden.');
+    const uxv=[v[1]*cross[2]-v[2]*cross[1],v[2]*cross[0]-v[0]*cross[2],v[0]*cross[1]-v[1]*cross[0]];
+    const cxu=[cross[1]*u[2]-cross[2]*u[1],cross[2]*u[0]-cross[0]*u[2],cross[0]*u[1]-cross[1]*u[0]];
+    const us=u.reduce((s,x)=>s+x*x,0),vs=v.reduce((s,x)=>s+x*x,0);
+    const off=uxv.map((x,i)=>(x*us+cxu[i]*vs)/(2*n));
+    return {radius:Math.hypot(...off)};
   }
 
   function validateProjectEnvelope(project) {
