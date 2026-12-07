@@ -27,7 +27,7 @@
   }
   function createMeasurement(start, end) {
     const a = vector(start, 'Startpunkt'), b = vector(end, 'Endpunkt');
-    const distanceMM = distance(a, b);
+    const distanceMM = distance(a, b) * 10; // SILMO uses 10 mm per Three.js world unit.
     return Object.freeze({
       start: Object.freeze(a),
       end: Object.freeze(b),
