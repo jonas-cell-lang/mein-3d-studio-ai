@@ -1250,7 +1250,7 @@ try {
   assert.equal(measurementRuntime.distanceMM, 5, '3D-Messwerkzeug rechnet Weltkoordinaten nicht in Millimeter um');
   assert.equal(measurementRuntime.snapshot.count, 1, 'Messung wird nicht in der Messliste geführt');
   assert.equal(measurementRuntime.snapshot.unit, 'cm', 'Anzeigeeinheit wird nicht übernommen');
-  assert.match(measurementRuntime.label, /0,5 cm/, 'Messwert wird nicht in der gewählten Einheit angezeigt');
+  assert.match(measurementRuntime.label, /0.5 cm/, 'Messwert wird nicht in der gewählten Einheit angezeigt');
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
