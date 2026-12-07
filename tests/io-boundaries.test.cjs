@@ -58,14 +58,24 @@ function withBrowserGlobals(run) {
   };
   URL.revokeObjectURL = () => {};
   globalThis.setTimeout = () => 0;
-  try {
-    return run(downloads);
-  } finally {
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
     globalThis.FileReader = previous.FileReader;
     globalThis.document = previous.document;
     URL.createObjectURL = previous.createObjectURL;
     URL.revokeObjectURL = previous.revokeObjectURL;
     globalThis.setTimeout = previous.setTimeout;
+  };
+  try {
+    const result = run(downloads);
+    if (result && typeof result.then === 'function') return result.finally(restore);
+    restore();
+    return result;
+  } catch (error) {
+    restore();
+    throw error;
   }
 }
 
@@ -133,7 +143,8 @@ test('Projektdatei-Export validiert den Inhalt vor dem Download', () => {
     assert.ok(blob, 'gültiges Projekt wurde nicht zum Download vorbereitet');
     assert.equal(blob.type, 'application/json');
     assert.match(state.status, /Vollständiges Projekt gespeichert/);
-    return blob.text().then(text => {
+    const text = await blob.text();
+    {
       const saved = JSON.parse(text);
       assert.equal(schema.validateProjectEnvelope(saved), saved);
       assert.equal(saved.objects.length, 1);
@@ -159,8 +170,8 @@ test('Projektdatei-Export lädt kein Projekt herunter, das das Importlimit über
   });
 });
 
-test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern', () => {
-  withBrowserGlobals(downloads => {
+test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern', async () => {
+  await withBrowserGlobals(async downloads => {
     const savedMeasurement = { start: [1, 2, 3], end: [4, 6, 15], distanceMM: 130 };
     const { state, deps } = makeProjectDependencies({ getMeasurements: () => [savedMeasurement] });
     const io = projectIO.createProjectIO(deps);
@@ -176,7 +187,7 @@ test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern
       });
       assert.deepEqual(imported.state.committed.project.measurements, [savedMeasurement]);
       assert.equal(imported.state.committed.objects.length, 0);
-    });
+    }
   });
 });
 
