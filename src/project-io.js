@@ -24,6 +24,7 @@
           bedWidthMM: deps.getBedWidthMM(),
           bedDepthMM: deps.getBedDepthMM(),
           uniform: deps.getUniform(),
+          measurements: typeof deps.getMeasurements === 'function' ? deps.getMeasurements() : [],
           objects: deps.getObjects().map(obj => ({
             objectId: obj.uuid,
             label: obj.userData.label || 'Objekt',
