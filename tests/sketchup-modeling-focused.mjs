@@ -1243,13 +1243,19 @@ try {
     const distanceMM = window.__silmoMeasurementTestAdd([0, 0, 0], [0.3, 0.4, 0]);
     document.querySelector('#measurementUnit').value = 'cm';
     document.querySelector('#measurementUnit').dispatchEvent(new Event('change', { bubbles: true }));
-    return { available: true, distanceMM, snapshot: window.__silmoMeasurementSnapshot(),
-      label: document.querySelector('#measurementList')?.textContent || '' };
+    const beforeRestore = window.__silmoMeasurementSnapshot();
+    window.__silmoMeasurementRestore([{ start: [0, 0, 0], end: [0.3, 0.4, 0], distanceMM: 5 }]);
+    const restored = window.__silmoMeasurementSnapshot();
+    return { available: true, distanceMM, beforeRestore, restored,
+      label: document.querySelector('#measurementList')?.textContent || '',
+      visualLabels: document.querySelectorAll('.silmo-measurement-label').length };
   });
   assert.equal(measurementRuntime.available, true, 'Messwerkzeug ist in der Messansicht nicht verfügbar');
   assert.equal(measurementRuntime.distanceMM, 5, '3D-Messwerkzeug rechnet Weltkoordinaten nicht in Millimeter um');
-  assert.equal(measurementRuntime.snapshot.count, 1, 'Messung wird nicht in der Messliste geführt');
-  assert.equal(measurementRuntime.snapshot.unit, 'cm', 'Anzeigeeinheit wird nicht übernommen');
+  assert.equal(measurementRuntime.beforeRestore.count, 1, 'Messung wird nicht in der Messliste geführt');
+  assert.equal(measurementRuntime.restored.count, 1, 'Gespeicherte Messung wird nicht wiederhergestellt');
+  assert.equal(measurementRuntime.restored.unit, 'cm', 'Anzeigeeinheit wird nicht übernommen');
+  assert.equal(measurementRuntime.visualLabels, 1, 'Wiederhergestellte Messung hat keine sichtbare Beschriftung');
   assert.match(measurementRuntime.label, /0.5 cm/, 'Messwert wird nicht in der gewählten Einheit angezeigt');
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
