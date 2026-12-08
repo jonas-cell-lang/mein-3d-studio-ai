@@ -18,7 +18,8 @@ try {
       './vendor/three/three.min.js',
       './vendor/three/STLLoader.js',
       './vendor/three/STLExporter.js',
-      './vendor/occt/silmo-occt-worker.js'
+      './vendor/occt/silmo-occt-worker.js',
+      './src/component-instances.js'
     ];
     const results = await Promise.all(paths.map(async path => {
       const response = await fetch(path);
