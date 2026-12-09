@@ -26,11 +26,16 @@
         !Array.from(position.array).every(Number.isFinite)) {
       throw new Error('Die STL-Topologieprüfung benötigt ausschliesslich endliche XYZ-Koordinaten.');
     }
-    const weldToleranceMM = units.worldUnitsToMm(tolerances.STL_VERTEX_WELD_WORLD_UNITS);
-    if (!Number.isFinite(weldToleranceMM) || weldToleranceMM <= 0) {
+    // Die importierte Geometrie liegt bereits in Three.js-Welteinheiten vor.
+    // Für den räumlichen Vergleich deshalb die Welteinheiten-Toleranz verwenden;
+    // nur der Diagnosewert wird anschliessend in Millimeter ausgegeben.
+    const weldToleranceWorldUnits = tolerances.STL_VERTEX_WELD_WORLD_UNITS;
+    const weldToleranceMM = units.worldUnitsToMm(weldToleranceWorldUnits);
+    if (!Number.isFinite(weldToleranceWorldUnits) || weldToleranceWorldUnits <= 0 ||
+        !Number.isFinite(weldToleranceMM) || weldToleranceMM <= 0) {
       throw new Error('Die STL-Verschweisstoleranz ist ungültig.');
     }
-    const toleranceSquared = weldToleranceMM * weldToleranceMM;
+    const toleranceSquared = weldToleranceWorldUnits * weldToleranceWorldUnits;
     const cells = new Map();
     const vertexCoordinates = [];
     const edges = new Map();
@@ -194,7 +199,9 @@
         ay * (bz * cx - bx * cz) +
         az * (bx * cy - by * cx)
       ) / 6;
-      componentVolumes.set(root, componentVolumes.get(root) + volume);
+      // Das Spatprodukt verwendet Weltkoordinaten; die öffentliche Diagnose
+      // benennt und liefert Volumen dagegen ausdrücklich in mm³.
+      componentVolumes.set(root, componentVolumes.get(root) + units.worldUnits3ToMm3(volume));
     }
     let invertedComponentCount = 0;
     const componentRecords = [];
