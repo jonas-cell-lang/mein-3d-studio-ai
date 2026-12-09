@@ -1024,6 +1024,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length >= 6 &&
     document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoOcctSetEdgeTestView(1)), true,
+    'Kamera konnte für den stabilen Kantenauswahl-Test nicht ausgerichtet werden');
 
   await page.locator('#toggleOcctEdgePick').click();
   const edgeFilletCandidates = await page.evaluate(async () => {
@@ -1058,6 +1060,20 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(edgePickTarget,
     'Keine der zwölf nativen Quaderkanten war gleichzeitig für OCCT-Rundung geeignet und sichtbar: ' + JSON.stringify(edgeFilletCandidates));
   const { edgeIndex: pickedEdgeIndex, point: edgeScreenPoint } = edgePickTarget;
+  const zoomStability = await page.evaluate(index => {
+    const results = [];
+    for (const scale of [0.65, 1, 1.5]) {
+      if (!window.__silmoOcctSetEdgeTestView(scale)) return { results, failedScale: scale };
+      const point = window.__silmoOcctEdgePickPoint(index);
+      const hit = point && window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6);
+      results.push({ scale, point, edgeIndex: hit?.edgeIndex ?? null });
+    }
+    window.__silmoOcctSetEdgeTestView(1);
+    return { results };
+  }, pickedEdgeIndex);
+  assert.ok(zoomStability.results?.length === 3 &&
+    zoomStability.results.every(result => result.edgeIndex === pickedEdgeIndex),
+    'Native Kantenauswahl muss bei naher, normaler und ferner Kameraentfernung stabil bleiben: ' + JSON.stringify(zoomStability));
   const edgePickState = await page.evaluate(point => ({
     ...window.__silmoOcctEdgePickReady(),
     point,
