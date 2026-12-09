@@ -1105,8 +1105,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       camera.aspect = rect.width / rect.height;
       camera.updateProjectionMatrix();
       focus.copy(bodyCenter);
-      rx = targetRX = Number.isFinite(elevation) ? elevation : 0.62;
-      ry = targetRY = Number.isFinite(azimuth) ? azimuth : 0.72;
+      rx = targetRX = 0.62;
+      ry = targetRY = 0.72;
       distance = targetDistance = Math.max(0.5,
         bodyRadius / Math.sin(THREE.MathUtils.degToRad(camera.fov * 0.5)) * 1.35);
       camera.position.set(
@@ -1511,8 +1511,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       camera.aspect = rect.width / rect.height;
       camera.updateProjectionMatrix();
       focus.copy(center);
-      rx = targetRX = 0.62;
-      ry = targetRY = 0.72;
+      rx = targetRX = Number.isFinite(elevation) ? elevation : 0.62;
+      ry = targetRY = Number.isFinite(azimuth) ? azimuth : 0.72;
       targetDistance = Math.max(0.5,
         bodyRadius / Math.sin(THREE.MathUtils.degToRad(camera.fov * 0.5)) * 1.35);
       distance = targetDistance * (Number.isFinite(scale) && scale > 0 ? scale : 1);
