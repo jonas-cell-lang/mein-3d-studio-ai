@@ -1271,6 +1271,9 @@ try {
   assert.equal(advancedMeasurements.count, 2, 'Erweiterte Messungen fehlen in der Messliste');
 
 
+  // Die Komponentenaktionen liegen im Modellieren-Bereich. Frühere Prüfschritte wechseln
+  // in den Messbereich; vor dem UI-Test daher bewusst zurückschalten.
+  await page.locator('.tool-tab[data-tab="create"]').click();
   // UI-Integration: Komponentendefinition, neue Instanz und History bleiben gekoppelt.
   await page.locator('#silmoCreateComponent').waitFor({ state: 'visible' });
   const componentSourceRow = page.locator('#objects .object-select').last();
