@@ -64,3 +64,15 @@ test('Roundtrip-Verknüpfung teilt Geometrie nur innerhalb gleicher Definition u
   assert.notEqual(a.geometry, unrelated.geometry);
   assert.equal(b.geometry.disposed, 0);
 });
+
+test('nicht eingesetzte Instanzen geben eigene Materialien frei, aber behalten geteilte Geometrie', () => {
+  const source = [mesh(0, 'A')];
+  components.createDefinition(source, { definitionId: 'cmp-clean', instanceId: 'ins-source' });
+  const copies = components.createInstance(source, { Mesh }, { instanceId: 'ins-clean' });
+  const sharedGeometry = copies[0].geometry;
+  const clonedMaterial = copies[0].material;
+  components.disposeUninserted(copies);
+  assert.equal(clonedMaterial.disposed, 1);
+  assert.equal(sharedGeometry.disposed, undefined);
+});
+
