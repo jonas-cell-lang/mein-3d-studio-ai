@@ -1281,7 +1281,11 @@ try {
   // UI-Integration: Komponentendefinition, neue Instanz und History bleiben gekoppelt.
   await page.locator('#silmoCreateComponent').waitFor({ state: 'visible' });
   const componentSourceRow = page.locator('#objects .object-select').last();
-  await componentSourceRow.click();
+  await componentSourceRow.waitFor({ state: 'attached' });
+  // Die Objektliste kann im responsiven Beginner-Layout in einem eingeklappten
+  // Panel liegen. Die Komponentenaktion wird deshalb über denselben DOM-Click-
+  // Handler ausgelöst; die vorherigen Tests prüfen die sichtbare Auswahl per UI.
+  await componentSourceRow.evaluate(element => element.click());
   await page.locator('#silmoCreateComponent').click();
   let componentState = await page.evaluate(() => window.__silmoComponentSnapshot?.() || []);
   assert.equal(componentState.length, 1, 'Komponentenerstellung hat keine Definition angelegt');
