@@ -73,6 +73,6 @@ test('nicht eingesetzte Instanzen geben eigene Materialien frei, aber behalten g
   const clonedMaterial = copies[0].material;
   components.disposeUninserted(copies);
   assert.equal(clonedMaterial.disposed, 1);
-  assert.equal(sharedGeometry.disposed, undefined);
+  assert.equal(sharedGeometry.disposed, 0);
 });
 
