@@ -1105,8 +1105,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       camera.aspect = rect.width / rect.height;
       camera.updateProjectionMatrix();
       focus.copy(bodyCenter);
-      rx = targetRX = 0.62;
-      ry = targetRY = 0.72;
+      rx = targetRX = Number.isFinite(elevation) ? elevation : 0.62;
+      ry = targetRY = Number.isFinite(azimuth) ? azimuth : 0.72;
       distance = targetDistance = Math.max(0.5,
         bodyRadius / Math.sin(THREE.MathUtils.degToRad(camera.fov * 0.5)) * 1.35);
       camera.position.set(
@@ -1502,7 +1502,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!group.children.length) throw new Error('OCCT lieferte keine darstellbaren Kanten-Polylinien.');
     sourceMesh.add(group);
     window.__silmoOcctEdgeOverlay = { sourceMesh, group, visibleIndices, selectedIndices: new Set() };
-    window.__silmoOcctSetEdgeTestView = scale => {
+    window.__silmoOcctSetEdgeTestView = (scale, elevation, azimuth) => {
       const bounds = new THREE.Box3().setFromObject(sourceMesh);
       const center = bounds.getCenter(new THREE.Vector3());
       const bodyRadius = Math.max(bounds.getBoundingSphere(new THREE.Sphere()).radius, 0.05);

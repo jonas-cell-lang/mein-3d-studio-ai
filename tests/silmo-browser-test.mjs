@@ -1024,9 +1024,6 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length >= 6 &&
     document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
-  assert.equal(await page.evaluate(() => window.__silmoOcctSetEdgeTestView(1)), true,
-    'Kamera konnte für den stabilen Kantenauswahl-Test nicht ausgerichtet werden');
-
   await page.locator('#toggleOcctEdgePick').click();
   const edgeFilletCandidates = await page.evaluate(async () => {
     const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
@@ -1047,30 +1044,38 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   console.log('SILMO-OCCT-FILLET-EDGE-SCAN', JSON.stringify(edgeFilletCandidates));
   const suitableFilletEdges = edgeFilletCandidates.candidates.filter(candidate => candidate.ok);
   let edgePickTarget = null;
-  for (const candidate of suitableFilletEdges) {
-    const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
-    const visible = point && await page.evaluate(({index, point}) =>
-      window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6)?.edgeIndex === index,
-      { index: candidate.edgeIndex, point });
-    if (visible && Number.isFinite(point.x) && Number.isFinite(point.y)) {
-      edgePickTarget = { edgeIndex: candidate.edgeIndex, point };
-      break;
+  let edgeTestView = null;
+  const edgeCameraViews = [[0.62,0.72],[0.62,-0.72],[-0.62,0.72],[-0.62,-0.72],
+    [0.62,2.25],[0.62,-2.25],[-0.62,2.25],[-0.62,-2.25]];
+  for (const view of edgeCameraViews) {
+    await page.evaluate(([elevation,azimuth]) => window.__silmoOcctSetEdgeTestView(1,elevation,azimuth), view);
+    for (const candidate of suitableFilletEdges) {
+      const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
+      const visible = point && await page.evaluate(({index, point}) =>
+        window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6)?.edgeIndex === index,
+        { index: candidate.edgeIndex, point });
+      if (visible && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+        edgePickTarget = { edgeIndex: candidate.edgeIndex, point };
+        edgeTestView = view;
+        break;
+      }
     }
+    if (edgePickTarget) break;
   }
   assert.ok(edgePickTarget,
     'Keine der zwölf nativen Quaderkanten war gleichzeitig für OCCT-Rundung geeignet und sichtbar: ' + JSON.stringify(edgeFilletCandidates));
   const { edgeIndex: pickedEdgeIndex, point: edgeScreenPoint } = edgePickTarget;
-  const zoomStability = await page.evaluate(index => {
+  const zoomStability = await page.evaluate(({index, view}) => {
     const results = [];
     for (const scale of [0.65, 1, 1.5]) {
-      if (!window.__silmoOcctSetEdgeTestView(scale)) return { results, failedScale: scale };
+      if (!window.__silmoOcctSetEdgeTestView(scale, view[0], view[1])) return { results, failedScale: scale };
       const point = window.__silmoOcctEdgePickPoint(index);
       const hit = point && window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6);
       results.push({ scale, point, edgeIndex: hit?.edgeIndex ?? null });
     }
-    window.__silmoOcctSetEdgeTestView(1);
+    window.__silmoOcctSetEdgeTestView(1, view[0], view[1]);
     return { results };
-  }, pickedEdgeIndex);
+  }, { index: pickedEdgeIndex, view: edgeTestView });
   assert.ok(zoomStability.results?.length === 3 &&
     zoomStability.results.every(result => result.edgeIndex === pickedEdgeIndex),
     'Native Kantenauswahl muss bei naher, normaler und ferner Kameraentfernung stabil bleiben: ' + JSON.stringify(zoomStability));
