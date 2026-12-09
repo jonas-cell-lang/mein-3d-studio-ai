@@ -14,14 +14,14 @@ const stl = createSTLIO({
   setStatus: () => {}
 });
 
-function createWorldUnitCube(x = 0) {
-  const geometry = new THREE.BoxGeometry(2, 2, 2).toNonIndexed();
+function createSTLCube(x = 0) {
+  const geometry = new THREE.BoxGeometry(20, 20, 20).toNonIndexed();
   geometry.translate(x, 0, 0);
   return geometry;
 }
 
 test('STL-Topologiediagnose meldet das Volumen eines 20-mm-Würfels in mm³', () => {
-  const geometry = createWorldUnitCube();
+  const geometry = createSTLCube();
   try {
     const result = stl.analyzeSTLGeometry(geometry);
     assert.equal(result.analyzed, true);
@@ -32,7 +32,7 @@ test('STL-Topologiediagnose meldet das Volumen eines 20-mm-Würfels in mm³', ()
     assert.equal(result.componentCount, 1);
     assert.equal(result.invertedWinding, false);
     assert.ok(Math.abs(result.signedVolumeMM3 - 8000) < 1e-7,
-      '20-mm-Würfel muss 8000 mm³ statt eines Weltkoordinaten-Volumens liefern');
+      '20-mm-Würfel muss 8000 mm³ wie in STL-Millimetern erwartet liefern');
     assert.ok(Math.abs(result.weldToleranceMM - 0.0001) < 1e-12);
   } finally {
     geometry.dispose();
@@ -40,7 +40,7 @@ test('STL-Topologiediagnose meldet das Volumen eines 20-mm-Würfels in mm³', ()
 });
 
 test('STL-Topologiediagnose erkennt umgekehrte Dreiecksorientierung', () => {
-  const geometry = createWorldUnitCube();
+  const geometry = createSTLCube();
   const position = geometry.attributes.position;
   for (let i = 0; i < position.count; i += 3) {
     const b = [position.getX(i + 1), position.getY(i + 1), position.getZ(i + 1)];
@@ -59,7 +59,7 @@ test('STL-Topologiediagnose erkennt umgekehrte Dreiecksorientierung', () => {
 });
 
 test('STL-Topologiediagnose erkennt offene Dreiecksnetze', () => {
-  const geometry = new THREE.PlaneGeometry(2, 2).toNonIndexed();
+  const geometry = new THREE.PlaneGeometry(20, 20).toNonIndexed();
   try {
     const result = stl.analyzeSTLGeometry(geometry);
     assert.equal(result.isClosedEdgeManifold, false);
