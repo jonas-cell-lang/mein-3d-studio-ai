@@ -539,3 +539,14 @@ Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem
 - Einheiten gelten für Längen, Radius und Durchmesser; Winkel werden in Grad dargestellt. Die gemeinsame Messliste unterstützt weiterhin Rückgängig und Alles löschen.
 - Grenzen: Der Kreis wird aktuell durch drei vom Nutzer gewählte Modellpunkte definiert. Automatische Erkennung beliebiger Kreisbögen oder zylindrischer CAD-Flächen ist noch nicht enthalten. Winkelmessungen sind der kleinere Winkel zwischen den beiden Schenkeln (0–180°).
 - Abnahme erfolgt erst nach erfolgreichem Unit-, Projektroundtrip- und Browser-CI-Lauf.
+
+
+## Komponenteninstanzen unabhängig machen – 9. Dezember 2026
+
+- Im Modellierbereich kann eine vollständige Komponenteninstanz jetzt über **„Komponente eigenständig machen“** von ihrer bisherigen Definition getrennt werden.
+- Die Funktion kopiert die Geometrie jedes Bauteils und vergibt eine eigene Definitions- und Instanzkennung. Andere Instanzen und gemeinsam genutzte Geometrie bleiben bestehen.
+- Die Kopie wird vollständig vorbereitet, bevor die Instanz geändert wird. Scheitert ein Geometrie-Klon, werden bereits angelegte Kopien freigegeben und Metadaten sowie Originalgeometrie bleiben unverändert.
+- Die Teilezahl wird in Projektdateien gespeichert. Beim Wiederherstellen älterer Komponentenprojekte ohne diese Angabe wird sie aus der vollständigen Instanzstruktur ergänzt.
+- Der Projektroundtrip prüft eine mehrteilige Definition, eine weiterhin verbundene Instanz und eine eigenständige Kopie. Nach dem erneuten Öffnen darf eine Geometrieänderung an der Kopie weder das Original noch die verbundene Instanz verändern.
+- Unit- und Schema-Tests, isolierter Modellier-Test, Chromium, Safari-kompatibles WebKit und das Offline-Paket waren für Commit `5b5c78c` erfolgreich.
+- Noch offen bleiben weitergehende Komponentenbearbeitung und die persönliche UI-Abnahme. Der konservative Gesamtfortschritt bleibt bei **12 %**; es wird kein Prozentpunkt allein für diesen Einzelmeilenstein ergänzt.
