@@ -1643,6 +1643,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (surfaceHit) {
       const surfaceDepth = -surfaceHit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
       const depthTolerance = Math.max(1e-5, Math.abs(surfaceDepth) * 1e-5);
+      window.__silmoOcctLastEdgePickDiagnostic = {
+        edgeIndex: nearest.edgeIndex, distance: nearest.distance, viewDepth: nearest.viewDepth,
+        surfaceDepth, depthTolerance, screenPoint: nearest.screenPoint
+      };
       if (nearest.viewDepth > surfaceDepth + depthTolerance) return null;
     }
     return { ...nearest, edgeDistances };

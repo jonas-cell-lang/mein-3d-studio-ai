@@ -1068,6 +1068,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     '3D-Kantenauswahl ist vor dem Klick nicht aktiv oder der Auswahlpunkt liegt ausserhalb des Viewports: ' + JSON.stringify(edgePickState));
   const edgePickTolerance = await page.evaluate(point => ({
     near: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6),
+    nearDiagnostic: window.__silmoOcctLastEdgePickDiagnostic || null,
     far: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 40, point.y + 40)
   }), edgeScreenPoint);
   assert.equal(edgePickTolerance.near?.edgeIndex, pickedEdgeIndex,
