@@ -220,15 +220,21 @@ test('Projektdatei-Import baut alle Meshes auf, bevor das bestehende Projekt ers
 });
 
 
-test('Komponenteninstanzen behalten Definition, Mitgliedsstruktur und geteilte Geometrie im Projektroundtrip', async () => {
+test('Komponenteninstanzen und eigenständige Kopien behalten Struktur und Geometrie im Projektroundtrip', async () => {
   await withBrowserGlobals(async downloads => {
     const components = globalThis.SILMOComponentInstances;
-    const source = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshStandardMaterial({ color: 0x336699 }));
-    source.userData.label = 'Komponenten-Bauteil';
-    components.createDefinition([source], { definitionId: 'cmp-roundtrip', instanceId: 'ins-original', name: 'Roundtrip-Test' });
-    const copies = components.createInstance([source], THREE, { instanceId: 'ins-copy', offsetX: 5 });
+    const source = [
+      new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshStandardMaterial({ color: 0x336699 })),
+      new THREE.Mesh(new THREE.BoxGeometry(1, 2, 3), new THREE.MeshStandardMaterial({ color: 0x993366 }))
+    ];
+    source[0].userData.label = 'Komponenten-Bauteil A';
+    source[1].userData.label = 'Komponenten-Bauteil B';
+    components.createDefinition(source, { definitionId: 'cmp-roundtrip', instanceId: 'ins-original', name: 'Roundtrip-Test' });
+    const shared = components.createInstance(source, THREE, { instanceId: 'ins-shared', offsetX: 5 });
+    const unique = components.createInstance(source, THREE, { instanceId: 'ins-unique-source', offsetX: 10 });
+    components.makeUnique(unique, { definitionId: 'cmp-independent', instanceId: 'ins-independent', name: 'Unabhängige Kopie' });
     const { state, deps } = makeProjectDependencies();
-    state.objects = [source, ...copies];
+    state.objects = [...source, ...shared, ...unique];
 
     projectIO.createProjectIO(deps).saveProject();
     const blob = downloads.find(item => item instanceof Blob);
@@ -236,18 +242,38 @@ test('Komponenteninstanzen behalten Definition, Mitgliedsstruktur und geteilte G
     const text = await blob.text();
     const saved = JSON.parse(text);
     assert.equal(schema.validateProjectEnvelope(saved), saved);
-    assert.deepEqual(saved.objects.map(item => item.componentInstanceId), ['ins-original', 'ins-copy']);
-    assert.deepEqual(saved.objects.map(item => item.componentMemberIndex), [0, 0]);
+    assert.equal(saved.objects.length, 6);
+    assert.deepEqual(saved.objects.map(item => item.componentMemberCount), [2, 2, 2, 2, 2, 2],
+      'Teilezahl der Komponentendefinition wurde nicht gespeichert');
+    assert.deepEqual(saved.objects.map(item => item.componentDefinitionId),
+      ['cmp-roundtrip', 'cmp-roundtrip', 'cmp-roundtrip', 'cmp-roundtrip', 'cmp-independent', 'cmp-independent']);
+    assert.deepEqual(saved.objects.map(item => item.componentInstanceId),
+      ['ins-original', 'ins-original', 'ins-shared', 'ins-shared', 'ins-independent', 'ins-independent']);
+    assert.deepEqual(saved.objects.map(item => item.componentMemberIndex), [0, 1, 0, 1, 0, 1]);
 
     const imported = makeProjectDependencies();
     projectIO.createProjectIO(imported.deps).openProjectFile({ size: Buffer.byteLength(text), text });
     const restored = imported.state.committed.objects;
-    assert.equal(restored.length, 2);
+    assert.equal(restored.length, 6);
     assert.equal(restored[0].userData.componentDefinitionId, 'cmp-roundtrip');
-    assert.equal(restored[1].userData.componentInstanceId, 'ins-copy');
-    assert.equal(restored[0].geometry, restored[1].geometry, 'Instanzen teilen nach dem Laden nicht dieselbe Geometrie');
-    assert.notEqual(restored[0].material, restored[1].material, 'Instanzen dürfen keine Materialien teilen');
+    assert.equal(restored[4].userData.componentDefinitionId, 'cmp-independent');
+    assert.deepEqual(restored.map(object => object.userData.componentMemberCount), [2, 2, 2, 2, 2, 2]);
+    assert.equal(restored[0].geometry, restored[2].geometry, 'Ursprungsinstanz und verbundene Kopie teilen nach dem Laden keine Geometrie');
+    assert.equal(restored[1].geometry, restored[3].geometry, 'Zweites Bauteil wurde nach dem Laden nicht gemeinsam genutzt');
+    assert.notEqual(restored[0].geometry, restored[4].geometry, 'Eigenständige Kopie teilt Geometrie mit dem Original');
+    assert.notEqual(restored[1].geometry, restored[5].geometry, 'Eigenständiges zweites Bauteil teilt Geometrie mit dem Original');
+    assert.notEqual(restored[0].material, restored[2].material, 'Instanzen dürfen keine Materialien teilen');
     assert.equal(components.validateMetadata(restored.map(object => object.userData)), true);
+
+    const originalX = restored[0].geometry.attributes.position.getX(0);
+    const independentX = restored[4].geometry.attributes.position.getX(0);
+    restored[4].geometry.translate(3, 0, 0);
+    assert.equal(restored[0].geometry.attributes.position.getX(0), originalX,
+      'Geometrieänderung an der eigenständigen Kopie hat das Original verändert');
+    assert.equal(restored[2].geometry.attributes.position.getX(0), originalX,
+      'Geometrieänderung an der eigenständigen Kopie hat die verbundene Instanz verändert');
+    assert.ok(Math.abs(restored[4].geometry.attributes.position.getX(0) - independentX - 3) < 1e-6,
+      'Eigenständige Geometrie hat die Änderung nicht übernommen');
 
     const geometries = new Set([...state.objects, ...restored].map(object => object.geometry));
     geometries.forEach(geometry => geometry.dispose());

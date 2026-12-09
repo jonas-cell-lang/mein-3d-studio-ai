@@ -54,6 +54,27 @@ test('Komponentenkennung und unvollständige Instanzen werden abgewiesen', () =>
   ]), /nicht alle Teile/);
 });
 
+test('Fehler beim Kopieren eines späteren Bauteils lassen die Instanz vollständig unverändert', () => {
+  const source = [mesh(0, 'A'), mesh(1, 'B')];
+  components.createDefinition(source, { definitionId: 'cmp-atomic', instanceId: 'ins-atomic-source' });
+  const instance = components.createInstance(source, { Mesh }, { instanceId: 'ins-atomic-copy' });
+  const before = instance.map(object => ({ geometry: object.geometry, definitionId: object.userData.componentDefinitionId,
+    instanceId: object.userData.componentInstanceId, index: object.userData.componentMemberIndex }));
+  let allocatedGeometry = null;
+  instance[0].geometry.clone = () => (allocatedGeometry = {
+    disposed: 0, dispose() { this.disposed += 1; }
+  });
+  instance[1].geometry.clone = () => { throw new Error('clone failure'); };
+  assert.throws(() => components.makeUnique(instance), /clone failure/);
+  assert.equal(allocatedGeometry.disposed, 1, 'Vorher kopierte Geometrie wurde bei Abbruch nicht freigegeben');
+  instance.forEach((object, index) => {
+    assert.equal(object.geometry, before[index].geometry);
+    assert.equal(object.userData.componentDefinitionId, before[index].definitionId);
+    assert.equal(object.userData.componentInstanceId, before[index].instanceId);
+    assert.equal(object.userData.componentMemberIndex, before[index].index);
+  });
+});
+
 test('Komponente eigenständig machen trennt Geometrie und Kennungen von der Quellinstanz', () => {
   const source = [mesh(0, 'A'), mesh(1, 'B')];
   components.createDefinition(source, { definitionId: 'cmp-source', instanceId: 'ins-source' });

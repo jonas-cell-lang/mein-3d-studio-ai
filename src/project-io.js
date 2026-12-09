@@ -39,6 +39,7 @@
             componentDefinitionId: obj.userData.componentDefinitionId || null,
             componentInstanceId: obj.userData.componentInstanceId || null,
             componentMemberIndex: Number.isInteger(obj.userData.componentMemberIndex) ? obj.userData.componentMemberIndex : null,
+            componentMemberCount: Number.isInteger(obj.userData.componentMemberCount) ? obj.userData.componentMemberCount : null,
             componentName: obj.userData.componentName || null,
             unionParts: Array.isArray(obj.userData.unionParts) ? obj.userData.unionParts : null,
             sketchOutline: Array.isArray(obj.userData.sketchOutline) ? obj.userData.sketchOutline : null,
