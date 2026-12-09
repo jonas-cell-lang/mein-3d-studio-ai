@@ -219,6 +219,42 @@ test('Projektdatei-Import baut alle Meshes auf, bevor das bestehende Projekt ers
   });
 });
 
+
+test('Komponenteninstanzen behalten Definition, Mitgliedsstruktur und geteilte Geometrie im Projektroundtrip', async () => {
+  await withBrowserGlobals(async downloads => {
+    const components = globalThis.SILMOComponentInstances;
+    const source = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshStandardMaterial({ color: 0x336699 }));
+    source.userData.label = 'Komponenten-Bauteil';
+    components.createDefinition([source], { definitionId: 'cmp-roundtrip', instanceId: 'ins-original', name: 'Roundtrip-Test' });
+    const copies = components.createInstance([source], THREE, { instanceId: 'ins-copy', offsetX: 5 });
+    const { state, deps } = makeProjectDependencies();
+    state.objects = [source, ...copies];
+
+    projectIO.createProjectIO(deps).saveProject();
+    const blob = downloads.find(item => item instanceof Blob);
+    assert.ok(blob, 'Komponentenprojekt wurde nicht gespeichert');
+    const text = await blob.text();
+    const saved = JSON.parse(text);
+    assert.equal(schema.validateProjectEnvelope(saved), saved);
+    assert.deepEqual(saved.objects.map(item => item.componentInstanceId), ['ins-original', 'ins-copy']);
+    assert.deepEqual(saved.objects.map(item => item.componentMemberIndex), [0, 0]);
+
+    const imported = makeProjectDependencies();
+    projectIO.createProjectIO(imported.deps).openProjectFile({ size: Buffer.byteLength(text), text });
+    const restored = imported.state.committed.objects;
+    assert.equal(restored.length, 2);
+    assert.equal(restored[0].userData.componentDefinitionId, 'cmp-roundtrip');
+    assert.equal(restored[1].userData.componentInstanceId, 'ins-copy');
+    assert.equal(restored[0].geometry, restored[1].geometry, 'Instanzen teilen nach dem Laden nicht dieselbe Geometrie');
+    assert.notEqual(restored[0].material, restored[1].material, 'Instanzen dürfen keine Materialien teilen');
+    assert.equal(components.validateMetadata(restored.map(object => object.userData)), true);
+
+    const geometries = new Set([...state.objects, ...restored].map(object => object.geometry));
+    geometries.forEach(geometry => geometry.dispose());
+    [...state.objects, ...restored].forEach(object => object.material.dispose());
+  });
+});
+
 test('Ungültige Transformationen werden vor jeder Geometrieallokation abgewiesen', () => {
   withBrowserGlobals(() => {
     const { state, deps } = makeProjectDependencies();
