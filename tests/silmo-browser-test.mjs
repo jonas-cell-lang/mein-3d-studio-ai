@@ -1047,7 +1047,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   let edgePickTarget = null;
   for (const candidate of suitableFilletEdges) {
     const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
-    if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+    const visible = point && await page.evaluate(({index, point}) =>
+      window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6)?.edgeIndex === index,
+      { index: candidate.edgeIndex, point });
+    if (visible && Number.isFinite(point.x) && Number.isFinite(point.y)) {
       edgePickTarget = { edgeIndex: candidate.edgeIndex, point };
       break;
     }
@@ -1068,7 +1071,6 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     '3D-Kantenauswahl ist vor dem Klick nicht aktiv oder der Auswahlpunkt liegt ausserhalb des Viewports: ' + JSON.stringify(edgePickState));
   const edgePickTolerance = await page.evaluate(point => ({
     near: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6),
-    nearDiagnostic: window.__silmoOcctLastEdgePickDiagnostic || null,
     far: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 40, point.y + 40)
   }), edgeScreenPoint);
   assert.equal(edgePickTolerance.near?.edgeIndex, pickedEdgeIndex,

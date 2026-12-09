@@ -1643,10 +1643,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (surfaceHit) {
       const surfaceDepth = -surfaceHit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
       const depthTolerance = Math.max(1e-5, Math.abs(surfaceDepth) * 1e-5);
-      window.__silmoOcctLastEdgePickDiagnostic = {
-        edgeIndex: nearest.edgeIndex, distance: nearest.distance, viewDepth: nearest.viewDepth,
-        surfaceDepth, depthTolerance, screenPoint: nearest.screenPoint
-      };
       if (nearest.viewDepth > surfaceDepth + depthTolerance) return null;
     }
     return { ...nearest, edgeDistances };
@@ -7111,9 +7107,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const screenHit = findOcctEdgeAtScreenPoint(e.clientX, e.clientY);
         // Der Bildschirmabstand unterscheidet nahe parallele Kanten zuverlässiger
         // als der räumliche Linien-Raycaster, der mehrere Kanten treffen kann.
-        const edgeIndex = screenHit
-          ? screenHit.edgeIndex
-          : edgeHits[0]?.object.userData.occtEdgeIndex;
+        // Wenn der Bildschirmtest wegen Verdeckung keinen Treffer liefert, darf
+        // ein unoccluded Line-Raycaster-Treffer keine verdeckte Kante reaktivieren.
+        const edgeIndex = screenHit?.edgeIndex;
         if (Number.isInteger(edgeIndex)) {
           const picked = window.__silmoOcctEdgeOverlay.selectedIndices;
           if (picked.has(edgeIndex)) picked.delete(edgeIndex); else picked.add(edgeIndex);
