@@ -1274,6 +1274,10 @@ try {
   // Die Komponentenaktionen liegen im Modellieren-Bereich. Frühere Prüfschritte wechseln
   // in den Messbereich; vor dem UI-Test daher bewusst zurückschalten.
   await page.locator('.tool-tab[data-tab="create"]').click();
+  // Die Modellieren-Seite besitzt eigene Unterreiter. Die Komponentenaktionen
+  // sitzen bei den Grundformen und werden erst nach deren Auswahl sichtbar.
+  const basicsTab = page.getByRole('tab', { name: 'Grundformen', exact: true });
+  if (await basicsTab.count()) await basicsTab.click();
   // UI-Integration: Komponentendefinition, neue Instanz und History bleiben gekoppelt.
   await page.locator('#silmoCreateComponent').waitFor({ state: 'visible' });
   const componentSourceRow = page.locator('#objects .object-select').last();
