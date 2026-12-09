@@ -1074,6 +1074,17 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Die bildschirmbasierte Kantenerkennung verfehlt einen Klick innerhalb der 14-Pixel-Toleranz: ' + JSON.stringify(edgePickTolerance));
   assert.notEqual(edgePickTolerance.far?.edgeIndex, pickedEdgeIndex,
     'Die bildschirmbasierte Kantenerkennung akzeptiert einen weit entfernten Klick weiterhin als dieselbe Zielkante');
+  const hiddenEdgePick = await page.evaluate(pickedIndex => {
+    const overlay = window.__silmoOcctEdgeOverlay;
+    for (const line of overlay?.group.children || []) {
+      const index = line.userData.occtEdgeIndex;
+      if (index === pickedIndex) continue;
+      const point = window.__silmoOcctEdgeScreenPoint(index);
+      if (point && !window.__silmoOcctFindEdgeAtScreenPoint(point.x, point.y)) return { edgeIndex: index, point };
+    }
+    return null;
+  }, pickedEdgeIndex);
+  assert.ok(hiddenEdgePick, 'Eine verdeckte native Quaderkante wurde weiterhin als auswählbarer Bildschirmtreffer angeboten');
   await page.mouse.click(edgeScreenPoint.x + 8, edgeScreenPoint.y + 6);
   await page.waitForTimeout(300);
   const edgePickEventDebug = await page.evaluate(index => ({

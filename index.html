@@ -1604,9 +1604,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!attribute || attribute.count < 2) continue;
       line.updateMatrixWorld(true);
       let bestDistance = Infinity;
+      let closestWorldPoint = null;
       for (let i = 0; i < attribute.count - 1; i++) {
-        const a = project(new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(line.matrixWorld));
-        const b = project(new THREE.Vector3().fromBufferAttribute(attribute, i + 1).applyMatrix4(line.matrixWorld));
+        const worldA = new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(line.matrixWorld);
+        const worldB = new THREE.Vector3().fromBufferAttribute(attribute, i + 1).applyMatrix4(line.matrixWorld);
+        const a = project(worldA), b = project(worldB);
         if (a.z < -1 || a.z > 1 || b.z < -1 || b.z > 1) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const lengthSquared = dx * dx + dy * dy;
@@ -1614,16 +1616,44 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           ? Math.max(0, Math.min(1, ((clientX - a.x) * dx + (clientY - a.y) * dy) / lengthSquared))
           : 0;
         const distance = Math.hypot(clientX - (a.x + t * dx), clientY - (a.y + t * dy));
-        if (distance < bestDistance) bestDistance = distance;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          closestWorldPoint = worldA.lerp(worldB, t);
+        }
       }
-      edgeDistances.push({ edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance });
-      if (bestDistance <= 14 && (!nearest || bestDistance < nearest.distance)) {
-        nearest = { edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance };
-      }
+      const viewDepth = closestWorldPoint ? -closestWorldPoint.clone().applyMatrix4(camera.matrixWorldInverse).z : Infinity;
+      edgeDistances.push({ edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance, viewDepth });
+      if (bestDistance <= 14 && (!nearest || bestDistance < nearest.distance))
+        nearest = { edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance, viewDepth };
     }
-    return nearest ? { ...nearest, edgeDistances } : null;
+    if (!nearest || !overlay.sourceMesh) return null;
+    overlay.sourceMesh.updateMatrixWorld(true);
+    pointerNDC.set(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    raycaster.setFromCamera(pointerNDC, camera);
+    const surfaceHit = raycaster.intersectObject(overlay.sourceMesh, true)[0] || null;
+    if (surfaceHit) {
+      const surfaceDepth = -surfaceHit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      const visibleHeight = camera.isPerspectiveCamera
+        ? 2 * Math.max(surfaceDepth, 0) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
+        : Math.abs(camera.top - camera.bottom);
+      const depthTolerance = 14 * visibleHeight / rect.height + 1e-5;
+      if (nearest.viewDepth > surfaceDepth + depthTolerance) return null;
+    }
+    return { ...nearest, edgeDistances };
   }
   window.__silmoOcctFindEdgeAtScreenPoint = findOcctEdgeAtScreenPoint;
+  window.__silmoOcctEdgeScreenPoint = edgeIndex => {
+    const overlay = window.__silmoOcctEdgeOverlay;
+    const line = overlay?.group?.children.find(item => item.userData.occtEdgeIndex === edgeIndex);
+    const attribute = line?.geometry.getAttribute('position');
+    if (!line || !attribute || attribute.count < 2) return null;
+    camera.updateMatrixWorld(true); camera.updateProjectionMatrix(); line.updateMatrixWorld(true);
+    const point = new THREE.Vector3().fromBufferAttribute(attribute, Math.floor((attribute.count - 1) / 2))
+      .lerp(new THREE.Vector3().fromBufferAttribute(attribute, Math.ceil((attribute.count - 1) / 2)), 0.5)
+      .applyMatrix4(line.matrixWorld).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
+  };
   window.__silmoOcctEdgePickReady = () => ({
     enabled: occtEdgePickMode,
     overlayExists: Boolean(window.__silmoOcctEdgeOverlay),
