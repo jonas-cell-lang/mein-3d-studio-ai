@@ -26,16 +26,11 @@
         !Array.from(position.array).every(Number.isFinite)) {
       throw new Error('Die STL-Topologieprüfung benötigt ausschliesslich endliche XYZ-Koordinaten.');
     }
-    // Die importierte Geometrie liegt bereits in Three.js-Welteinheiten vor.
-    // Für den räumlichen Vergleich deshalb die Welteinheiten-Toleranz verwenden;
-    // nur der Diagnosewert wird anschliessend in Millimeter ausgegeben.
-    const weldToleranceWorldUnits = tolerances.STL_VERTEX_WELD_WORLD_UNITS;
-    const weldToleranceMM = units.worldUnitsToMm(weldToleranceWorldUnits);
-    if (!Number.isFinite(weldToleranceWorldUnits) || weldToleranceWorldUnits <= 0 ||
-        !Number.isFinite(weldToleranceMM) || weldToleranceMM <= 0) {
+    const weldToleranceMM = units.worldUnitsToMm(tolerances.STL_VERTEX_WELD_WORLD_UNITS);
+    if (!Number.isFinite(weldToleranceMM) || weldToleranceMM <= 0) {
       throw new Error('Die STL-Verschweisstoleranz ist ungültig.');
     }
-    const toleranceSquared = weldToleranceWorldUnits * weldToleranceWorldUnits;
+    const toleranceSquared = weldToleranceMM * weldToleranceMM;
     const cells = new Map();
     const vertexCoordinates = [];
     const edges = new Map();
@@ -199,9 +194,7 @@
         ay * (bz * cx - bx * cz) +
         az * (bx * cy - by * cx)
       ) / 6;
-      // Das Spatprodukt verwendet Weltkoordinaten; die öffentliche Diagnose
-      // benennt und liefert Volumen dagegen ausdrücklich in mm³.
-      componentVolumes.set(root, componentVolumes.get(root) + units.worldUnits3ToMm3(volume));
+      componentVolumes.set(root, componentVolumes.get(root) + volume);
     }
     let invertedComponentCount = 0;
     const componentRecords = [];
@@ -317,6 +310,16 @@
             throw new Error('Die STL-Datei enthält keine gültige Geometrie.');
           }
 
+          // Die Topologiediagnose arbeitet direkt mit STL-Koordinaten in mm.
+          // Vor der Umrechnung bleiben Verschweisstoleranz und Volumen korrekt skaliert.
+          let stlDiagnostics;
+          try {
+            stlDiagnostics = analyzeSTLGeometry(geometry);
+          } catch (diagnosticError) {
+            stlDiagnostics = { analyzed: false, reason: 'error' };
+            console.warn('STL-Topologieprüfung übersprungen:', diagnosticError);
+          }
+
           // STL-Koordinaten sind Millimeter; SILMO verwendet 10 mm pro Welteinheit.
           const mmToWorld = units.mmToWorldUnits(1);
           geometry.scale(mmToWorld, mmToWorld, mmToWorld);
@@ -337,13 +340,6 @@
           mesh.userData.baseDimensions = { x: size.x, y: size.y, z: size.z };
           mesh.userData.percent = { x: 100, y: 100, z: 100 };
           mesh.userData.label = (file.name || '').replace(/\.stl$/i, '') || 'STL-Modell';
-          let stlDiagnostics;
-          try {
-            stlDiagnostics = analyzeSTLGeometry(geometry);
-          } catch (diagnosticError) {
-            stlDiagnostics = { analyzed: false, reason: 'error' };
-            console.warn('STL-Topologieprüfung übersprungen:', diagnosticError);
-          }
           mesh.userData.stlDiagnostics = stlDiagnostics;
 
           // Das importierte Modell wird auf der Arbeitsplatte zentriert.
