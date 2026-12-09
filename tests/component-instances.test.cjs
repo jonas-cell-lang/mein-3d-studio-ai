@@ -79,9 +79,10 @@ test('make unique lehnt unvollständige Instanzen ohne Änderungen ab', () => {
   components.createDefinition(source, { definitionId: 'cmp-complete', instanceId: 'ins-complete' });
   const instance = components.createInstance(source, { Mesh }, { instanceId: 'ins-partial' });
   const before = instance.map(object => ({ geometry: object.geometry, ...object.userData }));
-  assert.throws(() => components.makeUnique([instance[0]]), /vollständige Komponenteninstanz/);
+  assert.throws(() => components.makeUnique([instance[1]]), /unvollständig/);
   assert.deepEqual(instance.map(object => object.geometry), before.map(item => item.geometry));
   assert.equal(instance[0].userData.componentDefinitionId, before[0].componentDefinitionId);
+  assert.equal(instance[0].userData.componentMemberCount, 2);
 });
 
 test('Roundtrip-Verknüpfung teilt Geometrie nur innerhalb gleicher Definition und Mitgliedsnummer', () => {

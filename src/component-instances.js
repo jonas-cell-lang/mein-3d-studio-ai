@@ -44,6 +44,7 @@
       object.userData.componentDefinitionId = definitionId;
       object.userData.componentInstanceId = instanceId;
       object.userData.componentMemberIndex = index;
+      object.userData.componentMemberCount = objects.length;
       object.userData.componentName = name;
       if (groupId) object.userData.groupId = groupId;
     });
@@ -112,6 +113,7 @@
     }
     const ordered = objects.slice().sort((a, b) => a.userData.componentMemberIndex - b.userData.componentMemberIndex);
     if (ordered.some((object, index) => object.userData.componentMemberIndex !== index ||
+        (Number.isInteger(object.userData.componentMemberCount) && object.userData.componentMemberCount !== ordered.length) ||
         typeof object.geometry?.clone !== 'function')) {
       throw new Error('Die Komponenteninstanz ist unvollständig oder ihre Geometrie kann nicht kopiert werden.');
     }
@@ -138,6 +140,7 @@
       object.userData.componentDefinitionId = uniqueDefinitionId;
       object.userData.componentInstanceId = uniqueInstanceId;
       object.userData.componentMemberIndex = index;
+      object.userData.componentMemberCount = ordered.length;
       object.userData.componentName = String(options.name || object.userData.componentName || 'Komponente')
         .trim().slice(0, 80) || 'Komponente';
       if (groupId) object.userData.groupId = groupId;
@@ -165,12 +168,20 @@
       if (!present.every(Boolean) || !ID_PATTERN.test(object.componentDefinitionId) ||
           !ID_PATTERN.test(object.componentInstanceId) || !Number.isInteger(object.componentMemberIndex) ||
           object.componentMemberIndex < 0 || object.componentMemberIndex >= 100 ||
+          (object.componentMemberCount != null && (!Number.isInteger(object.componentMemberCount) ||
+            object.componentMemberCount < 1 || object.componentMemberCount > 100)) ||
           (object.componentName != null && (typeof object.componentName !== 'string' || object.componentName.length > 80))) {
         throw new Error('Ungültige Komponenten-Metadaten.');
       }
       const key = object.componentDefinitionId + ':' + object.componentInstanceId;
       const members = instances.get(key) || new Set();
       if (members.has(object.componentMemberIndex)) throw new Error('Doppelte Komponententeile in einer Instanz.');
+      if (object.componentMemberCount != null && [...members].some(index =>
+          objects.some(candidate => candidate?.componentDefinitionId === object.componentDefinitionId &&
+            candidate?.componentInstanceId === object.componentInstanceId &&
+            candidate.componentMemberCount !== object.componentMemberCount))) {
+        throw new Error('Komponenteninstanz besitzt widersprüchliche Teilezahlen.');
+      }
       members.add(object.componentMemberIndex);
       instances.set(key, members);
       const definitionMembersSet = definitionMembers.get(object.componentDefinitionId) || new Set();
@@ -182,7 +193,11 @@
       const definitionId = key.slice(0, key.lastIndexOf(':'));
       const signature = [...members].sort((a, b) => a - b).join(',');
       const expected = [...definitionMembers.get(definitionId)].sort((a, b) => a - b).join(',');
-      if (signature !== expected || members.size !== definitionMembers.get(definitionId).size) {
+      const instanceObjects = objects.filter(object => object?.componentDefinitionId + ':' +
+        object?.componentInstanceId === key);
+      const declaredCount = instanceObjects.find(object => Number.isInteger(object?.componentMemberCount))?.componentMemberCount;
+      if ((declaredCount != null && declaredCount !== members.size) ||
+          signature !== expected || members.size !== definitionMembers.get(definitionId).size) {
         throw new Error('Komponenteninstanz enthält nicht alle Teile ihrer Definition.');
       }
       if (signatures.has(definitionId) && signatures.get(definitionId) !== signature) {
@@ -196,6 +211,21 @@
   function relinkSharedGeometry(objects) {
     const geometryByMember = new Map();
     const dispose = new Set();
+    const membersByInstance = new Map();
+    for (const object of objects || []) {
+      const data = object?.userData;
+      if (!data || !ID_PATTERN.test(data.componentDefinitionId || '') ||
+          !ID_PATTERN.test(data.componentInstanceId || '') || !Number.isInteger(data.componentMemberIndex)) continue;
+      const key = data.componentDefinitionId + ':' + data.componentInstanceId;
+      const members = membersByInstance.get(key) || [];
+      members.push(object);
+      membersByInstance.set(key, members);
+    }
+    membersByInstance.forEach(members => {
+      members.forEach(object => {
+        if (object.userData.componentMemberCount == null) object.userData.componentMemberCount = members.length;
+      });
+    });
     for (const object of objects || []) {
       const data = object?.userData;
       if (!data || !ID_PATTERN.test(data.componentDefinitionId || '') ||
