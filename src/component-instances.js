@@ -101,6 +101,14 @@
     }
   }
 
+  function disposeUninserted(objects) {
+    for (const object of objects || []) {
+      const materials = Array.isArray(object?.material) ? object.material : [object?.material];
+      materials.forEach(material => { try { material?.dispose?.(); } catch {} });
+      // Component instances intentionally share definition geometry; never dispose it here.
+    }
+  }
+
   function validateMetadata(objects) {
     if (!Array.isArray(objects)) throw new Error('Komponentenobjekte sind ungültig.');
     const instances = new Map();
@@ -193,5 +201,5 @@
     else installUI();
   }
 
-  return Object.freeze({ createDefinition, createInstance, validateMetadata, relinkSharedGeometry, installUI });
+  return Object.freeze({ createDefinition, createInstance, disposeUninserted, validateMetadata, relinkSharedGeometry, installUI });
 });
