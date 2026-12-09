@@ -1299,6 +1299,21 @@ try {
   await page.waitForFunction(() => window.__silmoComponentSnapshot?.()[0]?.instanceCount === 1);
   await page.keyboard.press('Control+y');
   await page.waitForFunction(() => window.__silmoComponentSnapshot?.()[0]?.instanceCount === 2);
+  await page.locator('#silmoMakeComponentUnique').click();
+  await page.waitForFunction(() => window.__silmoComponentSnapshot?.().length === 2);
+  const uniqueComponents = await page.evaluate(() => window.__silmoComponentSnapshot?.() || []);
+  assert.ok(uniqueComponents.every(component => component.instanceCount === 1),
+    'Eigenständige Komponente wurde nicht von der ursprünglichen Definition getrennt');
+  const uniqueGeometryIds = uniqueComponents.map(component => component.instances[0].geometryIds[0]);
+  assert.equal(new Set(uniqueGeometryIds).size, 2,
+    'Eigenständige Instanz teilt ihre Geometrie weiterhin mit der Quellkomponente');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => {
+    const state = window.__silmoComponentSnapshot?.() || [];
+    return state.length === 1 && state[0].instanceCount === 2;
+  });
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(() => window.__silmoComponentSnapshot?.().length === 2);
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });

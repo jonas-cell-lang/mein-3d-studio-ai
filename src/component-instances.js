@@ -101,6 +101,51 @@
     }
   }
 
+  function makeUnique(objects, options = {}) {
+    assertMeshObjects(objects);
+    const definitionId = objects[0].userData.componentDefinitionId;
+    const sourceInstanceId = objects[0].userData.componentInstanceId;
+    if (!ID_PATTERN.test(definitionId || '') || !ID_PATTERN.test(sourceInstanceId || '') ||
+        objects.some(object => object.userData.componentDefinitionId !== definitionId ||
+          object.userData.componentInstanceId !== sourceInstanceId)) {
+      throw new Error('Wähle eine vollständige Komponenteninstanz aus.');
+    }
+    const ordered = objects.slice().sort((a, b) => a.userData.componentMemberIndex - b.userData.componentMemberIndex);
+    if (ordered.some((object, index) => object.userData.componentMemberIndex !== index ||
+        typeof object.geometry?.clone !== 'function')) {
+      throw new Error('Die Komponenteninstanz ist unvollständig oder ihre Geometrie kann nicht kopiert werden.');
+    }
+    const uniqueDefinitionId = options.definitionId || makeId('cmp');
+    const uniqueInstanceId = options.instanceId || makeId('ins');
+    if (!ID_PATTERN.test(uniqueDefinitionId) || !ID_PATTERN.test(uniqueInstanceId) ||
+        uniqueDefinitionId === definitionId || uniqueInstanceId === sourceInstanceId) {
+      throw new Error('Ungültige Kennung für die eigenständige Komponente.');
+    }
+    const groupId = ordered.length > 1 ? makeId('grp') : null;
+    const geometries = [];
+    try {
+      for (const object of ordered) {
+        const geometry = object.geometry.clone();
+        if (!geometry || geometry === object.geometry) throw new Error('Geometrie konnte nicht unabhängig kopiert werden.');
+        geometries.push(geometry);
+      }
+    } catch (error) {
+      geometries.forEach(geometry => { try { geometry?.dispose?.(); } catch {} });
+      throw error;
+    }
+    ordered.forEach((object, index) => {
+      object.geometry = geometries[index];
+      object.userData.componentDefinitionId = uniqueDefinitionId;
+      object.userData.componentInstanceId = uniqueInstanceId;
+      object.userData.componentMemberIndex = index;
+      object.userData.componentName = String(options.name || object.userData.componentName || 'Komponente')
+        .trim().slice(0, 80) || 'Komponente';
+      if (groupId) object.userData.groupId = groupId;
+    });
+    return { definitionId: uniqueDefinitionId, instanceId: uniqueInstanceId, memberCount: ordered.length,
+      name: ordered[0].userData.componentName };
+  }
+
   function disposeUninserted(objects) {
     for (const object of objects || []) {
       const materials = Array.isArray(object?.material) ? object.material : [object?.material];
@@ -184,7 +229,14 @@
     instance.className = 'wide';
     instance.textContent = '＋ Komponenteninstanz einsetzen';
     instance.title = 'Eine weitere Instanz der ausgewählten Komponente einsetzen';
+    const unique = document.createElement('button');
+    unique.id = 'silmoMakeComponentUnique';
+    unique.type = 'button';
+    unique.className = 'wide';
+    unique.textContent = '◇ Komponente eigenständig machen';
+    unique.title = 'Diese Instanz von der gemeinsamen Komponenten-Geometrie lösen';
     anchor.insertAdjacentElement('afterend', instance);
+    instance.insertAdjacentElement('afterend', unique);
     anchor.insertAdjacentElement('afterend', create);
     create.addEventListener('click', () => {
       if (typeof window.__silmoComponentActions?.create === 'function') window.__silmoComponentActions.create();
@@ -194,6 +246,10 @@
       if (typeof window.__silmoComponentActions?.instantiate === 'function') window.__silmoComponentActions.instantiate();
       else document.getElementById('status').textContent = 'Komponentenwerkzeuge werden noch initialisiert.';
     });
+    unique.addEventListener('click', () => {
+      if (typeof window.__silmoComponentActions?.makeUnique === 'function') window.__silmoComponentActions.makeUnique();
+      else document.getElementById('status').textContent = 'Komponentenwerkzeuge werden noch initialisiert.';
+    });
   }
 
   if (typeof document !== 'undefined') {
@@ -201,5 +257,5 @@
     else installUI();
   }
 
-  return Object.freeze({ createDefinition, createInstance, disposeUninserted, validateMetadata, relinkSharedGeometry, installUI });
+  return Object.freeze({ createDefinition, createInstance, makeUnique, disposeUninserted, validateMetadata, relinkSharedGeometry, installUI });
 });

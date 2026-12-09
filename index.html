@@ -2935,6 +2935,30 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
   }
 
+  function makeSelectedComponentUnique() {
+    const targets = selectedComponentMembers();
+    if (!targets.length || targets.some(obj => !obj.userData.componentDefinitionId || !obj.userData.componentInstanceId)) {
+      status.textContent = 'Wähle zuerst eine vollständige Komponenteninstanz aus.';
+      return false;
+    }
+    if (targets.some(obj => obj.userData.locked === true || window.__silmoOcctObjectHandles?.has(obj))) {
+      status.textContent = 'Entsperre die Auswahl zuerst. Native OCCT-Körper können hier nicht eigenständig gemacht werden.';
+      return false;
+    }
+    try {
+      recordHistory();
+      const component = window.SILMOComponentInstances.makeUnique(targets);
+      selectedObjects = targets.slice();
+      selected = targets[targets.length - 1];
+      updateObjects(); showProperties(); updateMoveGizmo();
+      status.textContent = 'Komponenteninstanz „' + component.name + '“ ist jetzt eigenständig und unabhängig bearbeitbar.';
+      return true;
+    } catch (error) {
+      status.textContent = 'Komponenteninstanz konnte nicht gelöst werden: ' + (error.message || 'Auswahl prüfen.');
+      return false;
+    }
+  }
+
   function createSelectedComponentInstance() {
     const targets = selectedComponentMembers();
     if (!targets.length || targets.some(obj => !obj.userData.componentDefinitionId)) {
@@ -3007,7 +3031,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   });
   window.__silmoComponentActions = Object.freeze({
     create: createSelectedComponent,
-    instantiate: createSelectedComponentInstance
+    instantiate: createSelectedComponentInstance,
+    makeUnique: makeSelectedComponentUnique
   });
   window.__silmoComponentSnapshot = () => {
     const byDefinition = new Map();
@@ -3025,6 +3050,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       instances: [...instances.values()].map(members => ({
         memberCount: members.length,
         sharedGeometry: members.every(member => member.geometry === members[0].geometry),
+        geometryIds: members.map(member => member.geometry.uuid),
         ids: members.map(member => member.uuid)
       }))
     }));

@@ -54,6 +54,36 @@ test('Komponentenkennung und unvollständige Instanzen werden abgewiesen', () =>
   ]), /nicht alle Teile/);
 });
 
+test('Komponente eigenständig machen trennt Geometrie und Kennungen von der Quellinstanz', () => {
+  const source = [mesh(0, 'A'), mesh(1, 'B')];
+  components.createDefinition(source, { definitionId: 'cmp-source', instanceId: 'ins-source' });
+  const instance = components.createInstance(source, { Mesh }, { instanceId: 'ins-copy' });
+  const originalGeometry = instance.map(object => object.geometry);
+  const unique = components.makeUnique(instance, { definitionId: 'cmp-unique', instanceId: 'ins-unique' });
+  assert.equal(unique.definitionId, 'cmp-unique');
+  assert.equal(unique.instanceId, 'ins-unique');
+  assert.equal(unique.memberCount, 2);
+  assert.deepEqual(instance.map(object => object.userData.componentMemberIndex), [0, 1]);
+  assert.equal(instance[0].userData.componentDefinitionId, 'cmp-unique');
+  assert.equal(instance[0].userData.componentInstanceId, 'ins-unique');
+  assert.notEqual(instance[0].geometry, source[0].geometry);
+  assert.notEqual(instance[1].geometry, source[1].geometry);
+  assert.notEqual(instance[0].geometry, originalGeometry[0]);
+  assert.notEqual(instance[1].geometry, originalGeometry[1]);
+  assert.equal(source[0].geometry.disposed, 0);
+  assert.equal(source[1].geometry.disposed, 0);
+});
+
+test('make unique lehnt unvollständige Instanzen ohne Änderungen ab', () => {
+  const source = [mesh(0, 'A'), mesh(1, 'B')];
+  components.createDefinition(source, { definitionId: 'cmp-complete', instanceId: 'ins-complete' });
+  const instance = components.createInstance(source, { Mesh }, { instanceId: 'ins-partial' });
+  const before = instance.map(object => ({ geometry: object.geometry, ...object.userData }));
+  assert.throws(() => components.makeUnique([instance[0]]), /vollständige Komponenteninstanz/);
+  assert.deepEqual(instance.map(object => object.geometry), before.map(item => item.geometry));
+  assert.equal(instance[0].userData.componentDefinitionId, before[0].componentDefinitionId);
+});
+
 test('Roundtrip-Verknüpfung teilt Geometrie nur innerhalb gleicher Definition und Mitgliedsnummer', () => {
   const a = mesh(0, 'A'), b = mesh(1, 'A copy'), unrelated = mesh(2, 'Unrelated');
   Object.assign(a.userData, { componentDefinitionId: 'cmp-a', componentInstanceId: 'ins-1', componentMemberIndex: 0 });
