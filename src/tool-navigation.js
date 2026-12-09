@@ -274,6 +274,13 @@
   const removeContourButton=document.createElement('button');removeContourButton.type='button';removeContourButton.id='removeSketchHole';removeContourButton.className='wide';removeContourButton.textContent='× Ganzes Innenloch entfernen';proGroup.appendChild(removeContourButton);
   const pointNote=document.createElement('p');pointNote.className='cad-pro-note';pointNote.textContent='Hinweis: Das ist ein direkter Kontur-Editor. Er löst noch keine vollständigen parametrischen Abhängigkeiten zwischen mehreren Linien.';proGroup.appendChild(pointNote);
   const proDivider2=document.createElement('div');proDivider2.className='cad-pro-divider';proGroup.appendChild(proDivider2);
+  const offsetHeading=document.createElement('h3');offsetHeading.textContent='Kontur versetzen';proGroup.appendChild(offsetHeading);
+  const offsetWrap=document.createElement('div');offsetWrap.className='field';
+  const offsetLabel=document.createElement('label');offsetLabel.htmlFor='sketchOffsetMM';offsetLabel.textContent='Versatz (mm)';
+  const offsetInput=document.createElement('input');offsetInput.id='sketchOffsetMM';offsetInput.type='number';offsetInput.min='-2000';offsetInput.max='2000';offsetInput.step='0.1';offsetInput.value='1';offsetWrap.append(offsetLabel,offsetInput);proGroup.appendChild(offsetWrap);
+  const offsetButton=document.createElement('button');offsetButton.type='button';offsetButton.id='applySketchOffset';offsetButton.className='wide';offsetButton.textContent='↔ Kontur versetzen';proGroup.appendChild(offsetButton);
+  const offsetNote=document.createElement('p');offsetNote.className='cad-pro-note';offsetNote.textContent='Positiver Wert vergrössert die Aussenkontur und verkleinert Innenlöcher. Negativer Wert wirkt umgekehrt.';proGroup.appendChild(offsetNote);
+  const proDividerOffset=document.createElement('div');proDividerOffset.className='cad-pro-divider';proGroup.appendChild(proDividerOffset);
   const edgeHeading=document.createElement('h3');edgeHeading.textContent='Kanten abrunden oder abfasen';proGroup.appendChild(edgeHeading);
   const edgeRadiusWrap=document.createElement('div');edgeRadiusWrap.className='field';const edgeRadiusLabel=document.createElement('label');edgeRadiusLabel.htmlFor='edgeTreatmentMM';edgeRadiusLabel.textContent='Radius / Fasenbreite (mm)';const edgeRadius=document.createElement('input');edgeRadius.id='edgeTreatmentMM';edgeRadius.type='number';edgeRadius.min='0.1';edgeRadius.max='20';edgeRadius.step='0.1';edgeRadius.value='1';edgeRadiusWrap.append(edgeRadiusLabel,edgeRadius);proGroup.appendChild(edgeRadiusWrap);
   const edgeActions=document.createElement('div');edgeActions.className='cad-pro-actions';

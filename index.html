@@ -5985,7 +5985,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const dimensionSize=p1.geometry.boundingBox.getSize(new THREE.Vector3());
     const dimensionsMM={x:worldUnitsToMm(dimensionSize.x),y:worldUnitsToMm(dimensionSize.y),z:worldUnitsToMm(dimensionSize.z)};
     const dimensionOK=Math.abs(dimensionsMM.x-30)<0.01&&Math.abs(dimensionsMM.y-25)<0.01&&Math.abs(dimensionsMM.z-4)<0.01;
-    document.getElementById('edgeTreatmentMM').value='0.5';createEdgeTreatment('fillet');
+    document.getElementById('sketchOffsetMM').value='1';offsetSelectedSketchContour();
+    p1.geometry.computeBoundingBox();const expanded=p1.geometry.boundingBox.getSize(new THREE.Vector3());
+    const expandedOK=Math.abs(worldUnitsToMm(expanded.x)-32)<0.02&&Math.abs(worldUnitsToMm(expanded.y)-27)<0.02;
+    document.getElementById('sketchOffsetMM').value='-1';offsetSelectedSketchContour();
+    p1.geometry.computeBoundingBox();const restoredSize=p1.geometry.boundingBox.getSize(new THREE.Vector3());
+    const offsetRoundtripOK=expandedOK&&Math.abs(worldUnitsToMm(restoredSize.x)-30)<0.02&&Math.abs(worldUnitsToMm(restoredSize.y)-25)<0.02;
+    const framed=makeProfile('Testprofil Fläche',3,0,0,1,1,0.2);
+    const frame={u:[1,0,0],v:[0,0,1],normal:[0,-1,0]};
+    framed.geometry.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(...frame.u),new THREE.Vector3(...frame.v),new THREE.Vector3(...frame.normal)));
+    framed.userData.sketch.planeFrame=frame;
+    selectedObjects=[framed];selected=framed;document.getElementById('sketchOffsetMM').value='0.2';offsetSelectedSketchContour();
+    framed.geometry.computeBoundingBox();const framedSize=framed.geometry.boundingBox.getSize(new THREE.Vector3());
+    const frameOffsetOK=Math.abs(worldUnitsToMm(framedSize.y)-2)<0.02&&worldUnitsToMm(framedSize.z)>10.3;
+    document.getElementById('edgeTreatmentMM').value='0.5';selectedObjects=[p1];selected=p1;createEdgeTreatment('fillet');
     const filletOK=p1.userData.edgeTreatment?.type==='fillet'&&p1.geometry.attributes.position.count>0;
     selectedObjects=[p1,p2];selected=p2;createLoftFromSelection();
     const loft=objects[objects.length-1],loftOK=loft.userData.loft?.sections===2&&loft.geometry.attributes.position.count>0;
@@ -6001,7 +6014,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const sweep=objects[objects.length-1],sweepOK=!!sweep.userData.sweep&&sweep.geometry.attributes.position.count>0;
     selectedObjects=[p2];selected=p2;document.getElementById('edgeTreatmentMM').value='0.3';createEdgeTreatment('chamfer');
     const chamferOK=p2.userData.edgeTreatment?.type==='chamfer'&&p2.geometry.attributes.position.count>0;
-    return {dimensionOK,dimensionsMM,filletOK,chamferOK,loftOK,hollowLoftOK,sweepOK,objectDelta:objects.length-before,loftVertices:loft.geometry.attributes.position.count,hollowLoftVertices:hollowLoft.geometry.attributes.position.count,sweepVertices:sweep.geometry.attributes.position.count};
+    return {dimensionOK,dimensionsMM,offsetRoundtripOK,frameOffsetOK,filletOK,chamferOK,loftOK,hollowLoftOK,sweepOK,objectDelta:objects.length-before,loftVertices:loft.geometry.attributes.position.count,hollowLoftVertices:hollowLoft.geometry.attributes.position.count,sweepVertices:sweep.geometry.attributes.position.count};
   };
   window.__silmoTestRemoveSketchHole=()=>{
     const result=window.__silmoImageStudioCreateFromPoints([[0,0],[40,0],[40,30],[0,30]],10,[[[10,10],[10,20],[20,20],[20,10]]]);
@@ -6214,6 +6227,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     vectors.slice(1).forEach(ring=>{const path=new THREE.Path();path.moveTo(ring[0].x,ring[0].y);ring.slice(1).forEach(point=>path.lineTo(point.x,point.y));path.closePath();shape.holes.push(path);});
     const localExtrusionMM=meta.extrusionMM/Math.max(Math.abs(obj.scale.z),window.SILMOTolerances.SKETCH_EXTRUSION_SCALE_DENOMINATOR_MIN);
     const geometry=window.SILMOSketchGeometry.createExtrusionGeometry(shape,{depth:mmToWorldUnits(localExtrusionMM),bevelEnabled:false,curveSegments:32});
+    if(meta.planeFrame){
+      const frame=meta.planeFrame;
+      const u=new THREE.Vector3(...frame.u).normalize(),v=new THREE.Vector3(...frame.v).normalize(),normal=new THREE.Vector3(...frame.normal).normalize();
+      if(u.lengthSq()<0.99||v.lengthSq()<0.99||normal.lengthSq()<0.99||
+          Math.abs(u.dot(v))>1e-5||Math.abs(u.dot(normal))>1e-5||Math.abs(v.dot(normal))>1e-5||
+          new THREE.Vector3().crossVectors(u,v).dot(normal)<0.999) {
+        geometry.dispose();throw new Error('Die gespeicherte lokale Zeichenebene ist nicht orthonormal.');
+      }
+      geometry.applyMatrix4(new THREE.Matrix4().makeBasis(u,v,normal));
+    }
     geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
     const size=new THREE.Vector3();geometry.boundingBox.getSize(size);
     if(![size.x,size.y,size.z].every(value=>Number.isFinite(value)&&value>CSG_EPSILON)){geometry.dispose();throw new Error('Die geänderten Konturen erzeugen keine gültige 3D-Geometrie.');}
@@ -6274,6 +6297,23 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     rings[ringIndex].splice(index,1);
     rebuildSelectedSketchContours(obj,rings,ringIndex,Math.min(index,rings[ringIndex].length-1),'Konturpunkt entfernt');
   }
+  function offsetSelectedSketchContour(){
+    const obj=selectedCadObject(),meta=obj.userData.sketch;
+    if(!meta||!Number.isFinite(meta.extrusionMM)||obj.userData.edgeTreatment)throw new Error('Konturversatz benötigt eine unveränderte extrudierte 2D-Skizze mit gespeicherter Kontur.');
+    if(obj.userData.componentDefinitionId)throw new Error('Mache die Komponenteninstanz zuerst eigenständig, damit andere Instanzen unverändert bleiben.');
+    if(meta.planeFrame&&!['u','v','normal'].every(axis=>Array.isArray(meta.planeFrame[axis])&&meta.planeFrame[axis].length===3&&meta.planeFrame[axis].every(Number.isFinite)))throw new Error('Die lokale Zeichenebene ist ungültig.');
+    const distanceMM=Number(document.getElementById('sketchOffsetMM').value);
+    if(!Number.isFinite(distanceMM)||Math.abs(distanceMM)<0.01||Math.abs(distanceMM)>2000)throw new Error('Der Konturversatz muss mindestens 0,01 mm und höchstens 2000 mm betragen.');
+    const rings=selectedSketchContourRings(obj);
+    const distance=mmToWorldUnits(distanceMM);
+    const updatedRings=rings.map((ring,index)=>window.SILMOSketchGeometry.offsetClosedContour(
+      ring, index===0?distance:-distance
+    ));
+    const pointIndex=Number(document.getElementById('sketchPointIndex')?.value)||0;
+    rebuildSelectedSketchContours(obj,updatedRings,0,pointIndex,
+      'Skizzenkontur um '+Math.abs(distanceMM).toFixed(2)+' mm nach '+(distanceMM>0?'aussen':'innen')+' versetzt');
+  }
+
   function createEdgeTreatment(mode){
     const obj=selectedCadObject(),outline=obj.userData.sketchOutline,meta=obj.userData.sketch;
     if(!Array.isArray(outline)||outline.length<3||!meta||!Number.isFinite(meta.extrusionMM))throw new Error('Kantenbearbeitung benötigt eine extrudierte Skizze mit gespeicherter Kontur.');
@@ -6623,6 +6663,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   document.getElementById('createSketchSolid').addEventListener('click', createSketchSolid);
   document.getElementById('loadSketchDimensions').addEventListener('click',()=>{try{loadSelectedSketchDimensions();}catch(e){status.textContent=e.message;}});
   document.getElementById('applySketchDimensions').addEventListener('click',()=>{try{applySelectedSketchDimensions();}catch(e){status.textContent='Masse konnten nicht übernommen werden: '+e.message;}});
+  document.getElementById('applySketchOffset').addEventListener('click',()=>{try{offsetSelectedSketchContour();}catch(e){status.textContent='Konturversatz nicht möglich: '+e.message;}});
   document.getElementById('loadSketchPoints').addEventListener('click',()=>{try{loadSelectedSketchPoints();}catch(e){status.textContent=e.message;}});
   document.getElementById('sketchContourIndex').addEventListener('change',()=>{try{loadSelectedSketchPoints();}catch(e){status.textContent=e.message;}});
   document.getElementById('sketchPointIndex').addEventListener('change',()=>{try{loadSelectedSketchPoint();}catch(e){status.textContent=e.message;}});

@@ -422,6 +422,99 @@
   }
 
 
+  function offsetClosedContour(outline, distance) {
+    const epsilon = TOLERANCES.SKETCH_GEOMETRY_ORIENTATION_EPSILON_WORLD_UNITS2 || 1e-10;
+    const minimumEdge = TOLERANCES.SKETCH_OUTLINE_MIN_EDGE_WORLD_UNITS || 1e-6;
+    const minimumArea2 = TOLERANCES.SKETCH_OUTLINE_MIN_AREA2_WORLD_UNITS2 || 1e-10;
+    if (!Array.isArray(outline) || outline.length < 3 || outline.length > 1000 ||
+        !outline.every(point => Array.isArray(point) && point.length >= 2 &&
+          Number.isFinite(point[0]) && Number.isFinite(point[1])) ||
+        !Number.isFinite(distance) || distance === 0 || Math.abs(distance) > 2000) {
+      throw new TypeError('Konturversatz benötigt 3 bis 1000 endliche Punkte und einen Versatz zwischen 0 und 2000 Einheiten.');
+    }
+    const points = outline.map(point => [point[0], point[1]]);
+    const samePoint = (a, b) => a[0] === b[0] && a[1] === b[1];
+    if (points.length > 3 && samePoint(points[0], points.at(-1))) points.pop();
+    if (points.length < 3 || points.some((point, index) =>
+        Math.hypot(point[0] - points[(index + 1) % points.length][0],
+          point[1] - points[(index + 1) % points.length][1]) < minimumEdge)) {
+      throw new Error('Konturversatz unterstützt keine Nullkanten oder zu kurzen Konturkanten.');
+    }
+    const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const onSegment = (p, a, b) => Math.abs(cross(a, b, p)) <= epsilon &&
+      p[0] >= Math.min(a[0], b[0]) - minimumEdge && p[0] <= Math.max(a[0], b[0]) + minimumEdge &&
+      p[1] >= Math.min(a[1], b[1]) - minimumEdge && p[1] <= Math.max(a[1], b[1]) + minimumEdge;
+    const intersects = (a, b, c, d) => {
+      const o1 = cross(a, b, c), o2 = cross(a, b, d), o3 = cross(c, d, a), o4 = cross(c, d, b);
+      if (((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon)) &&
+          ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon))) return true;
+      return onSegment(c, a, b) || onSegment(d, a, b) || onSegment(a, c, d) || onSegment(b, c, d);
+    };
+    const assertSimple = ring => {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        for (let j = i + 1; j < ring.length; j++) {
+          if (j === i || j === (i + 1) % ring.length || i === (j + 1) % ring.length) continue;
+          if (intersects(a, b, ring[j], ring[(j + 1) % ring.length])) {
+            throw new Error('Konturversatz ist für sich selbst schneidende Konturen nicht definiert.');
+          }
+        }
+      }
+    };
+    assertSimple(points);
+    const area2 = ring => ring.reduce((sum, point, index) => {
+      const next = ring[(index + 1) % ring.length];
+      return sum + point[0] * next[1] - next[0] * point[1];
+    }, 0);
+    const originalArea2 = area2(points);
+    if (Math.abs(originalArea2) < minimumArea2) throw new Error('Die Ausgangskontur ist entartet.');
+    const orientation = originalArea2 > 0 ? 1 : -1;
+    const edges = points.map((point, index) => {
+      const next = points[(index + 1) % points.length];
+      const dx = next[0] - point[0], dy = next[1] - point[1], length = Math.hypot(dx, dy);
+      const tangent = [dx / length, dy / length];
+      const normal = orientation > 0 ? [tangent[1], -tangent[0]] : [-tangent[1], tangent[0]];
+      return { tangent, normal };
+    });
+    const result = points.map((point, index) => {
+      const previous = edges[(index + edges.length - 1) % edges.length], next = edges[index];
+      const a = [point[0] + previous.normal[0] * distance, point[1] + previous.normal[1] * distance];
+      const b = [point[0] + next.normal[0] * distance, point[1] + next.normal[1] * distance];
+      const denominator = previous.tangent[0] * next.tangent[1] - previous.tangent[1] * next.tangent[0];
+      let candidate;
+      if (Math.abs(denominator) <= epsilon) {
+        const alignment = previous.tangent[0] * next.tangent[0] + previous.tangent[1] * next.tangent[1];
+        if (alignment < 0.999999) throw new Error('Konturversatz trifft auf eine nicht auflösbare Spitze.');
+        const nx = previous.normal[0] + next.normal[0], ny = previous.normal[1] + next.normal[1];
+        const normalLength = Math.hypot(nx, ny);
+        if (normalLength <= epsilon) throw new Error('Konturversatz trifft auf eine nicht auflösbare Spitze.');
+        candidate = [point[0] + nx / normalLength * distance, point[1] + ny / normalLength * distance];
+      } else {
+        const t = ((b[0] - a[0]) * next.tangent[1] - (b[1] - a[1]) * next.tangent[0]) / denominator;
+        candidate = [a[0] + previous.tangent[0] * t, a[1] + previous.tangent[1] * t];
+      }
+      const miter = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
+      if (!Number.isFinite(miter) || miter > Math.max(minimumEdge, Math.abs(distance) * 8)) {
+        throw new Error('Konturversatz erzeugt eine zu lange Spitze. Verwende einen kleineren Wert.');
+      }
+      return candidate;
+    });
+    for (let i = 0; i < result.length; i++) {
+      const delta = [result[(i + 1) % result.length][0] - result[i][0],
+        result[(i + 1) % result.length][1] - result[i][1]];
+      if (delta[0] * edges[i].tangent[0] + delta[1] * edges[i].tangent[1] <= minimumEdge) {
+        throw new Error('Kontur würde bei diesem Versatz zusammenfallen. Verwende einen kleineren Wert.');
+      }
+    }
+    const resultArea2 = area2(result);
+    if (!Number.isFinite(resultArea2) || Math.abs(resultArea2) < minimumArea2 ||
+        Math.sign(resultArea2) !== Math.sign(originalArea2)) {
+      throw new Error('Kontur würde bei diesem Versatz zusammenfallen oder ihre Richtung umkehren.');
+    }
+    assertSimple(result);
+    return result;
+  }
+
   function createEdgeTreatmentGeometry(outline, depth, bevel, mode) {
     if (!Array.isArray(outline) || outline.length < 3 ||
         !outline.every(point => Array.isArray(point) && point.length >= 2 &&
@@ -511,5 +604,5 @@
     }
   }
 
-  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createThreePointArcCurve, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry });
+  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createThreePointArcCurve, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry, offsetClosedContour });
 });

@@ -492,3 +492,27 @@ test('Kantenbearbeitung ist unabhängig von der Umlaufrichtung der Kontur', () =
     }
   }
 });
+
+
+test('Konturversatz vergrössert und verkleinert Rechtecke mit Sollabmessungen', () => {
+  const square = [[0,0],[4,0],[4,2],[0,2]];
+  const expanded = sketchGeometry.offsetClosedContour(square, 1);
+  const inset = sketchGeometry.offsetClosedContour(square, -0.5);
+  const bounds = ring => ({
+    minX: Math.min(...ring.map(point => point[0])), maxX: Math.max(...ring.map(point => point[0])),
+    minY: Math.min(...ring.map(point => point[1])), maxY: Math.max(...ring.map(point => point[1]))
+  });
+  assert.deepEqual(bounds(expanded), { minX: -1, maxX: 5, minY: -1, maxY: 3 });
+  assert.deepEqual(bounds(inset), { minX: 0.5, maxX: 3.5, minY: 0.5, maxY: 1.5 });
+  const reversed = sketchGeometry.offsetClosedContour(square.slice().reverse(), 1);
+  assert.deepEqual(bounds(reversed), bounds(expanded));
+});
+
+test('Konturversatz erhält konkave Profile und verhindert kollabierte oder selbstschneidende Resultate', () => {
+  const concave = [[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+  const expanded = sketchGeometry.offsetClosedContour(concave, 0.25);
+  assert.equal(expanded.length, concave.length);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[2,0],[2,2],[0,2]], -1.1), /zusammenfallen|umkehren/);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[3,3],[0,3],[3,0]], 0.2), /schneidende/);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[4,0],[4,2]], 0), /Versatz zwischen/);
+});
