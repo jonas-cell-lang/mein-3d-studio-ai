@@ -1604,6 +1604,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!attribute || attribute.count < 2) continue;
       line.updateMatrixWorld(true);
       let bestDistance = Infinity;
+      let closestScreenPoint = null;
       let closestWorldPoint = null;
       for (let i = 0; i < attribute.count - 1; i++) {
         const worldA = new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(line.matrixWorld);
@@ -1615,28 +1616,33 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const t = lengthSquared > 1e-9
           ? Math.max(0, Math.min(1, ((clientX - a.x) * dx + (clientY - a.y) * dy) / lengthSquared))
           : 0;
-        const distance = Math.hypot(clientX - (a.x + t * dx), clientY - (a.y + t * dy));
+        const screenPoint = { x: a.x + t * dx, y: a.y + t * dy };
+        const distance = Math.hypot(clientX - screenPoint.x, clientY - screenPoint.y);
         if (distance < bestDistance) {
           bestDistance = distance;
+          closestScreenPoint = screenPoint;
           closestWorldPoint = worldA.lerp(worldB, t);
         }
       }
       const viewDepth = closestWorldPoint ? -closestWorldPoint.clone().applyMatrix4(camera.matrixWorldInverse).z : Infinity;
       edgeDistances.push({ edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance, viewDepth });
       if (bestDistance <= 14 && (!nearest || bestDistance < nearest.distance))
-        nearest = { edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance, viewDepth };
+        nearest = { edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance, viewDepth, screenPoint: closestScreenPoint };
     }
     if (!nearest || !overlay.sourceMesh) return null;
     overlay.sourceMesh.updateMatrixWorld(true);
-    pointerNDC.set(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    // Prüfe die Sichtbarkeit exakt unter der projizierten Kante. Der Klick darf
+    // weiterhin 14 px daneben liegen; Tiefenunterschiede durch schräge Flächen
+    // innerhalb dieses Fangradius verfälschen die Verdeckungsentscheidung nicht.
+    pointerNDC.set(
+      ((nearest.screenPoint.x - rect.left) / rect.width) * 2 - 1,
+      -(((nearest.screenPoint.y - rect.top) / rect.height) * 2 - 1)
+    );
     raycaster.setFromCamera(pointerNDC, camera);
     const surfaceHit = raycaster.intersectObject(overlay.sourceMesh, true)[0] || null;
     if (surfaceHit) {
       const surfaceDepth = -surfaceHit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
-      const visibleHeight = camera.isPerspectiveCamera
-        ? 2 * Math.max(surfaceDepth, 0) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
-        : Math.abs(camera.top - camera.bottom);
-      const depthTolerance = 14 * visibleHeight / rect.height + 1e-5;
+      const depthTolerance = Math.max(1e-5, Math.abs(surfaceDepth) * 1e-5);
       if (nearest.viewDepth > surfaceDepth + depthTolerance) return null;
     }
     return { ...nearest, edgeDistances };
