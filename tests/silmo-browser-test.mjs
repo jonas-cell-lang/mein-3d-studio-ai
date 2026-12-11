@@ -1173,7 +1173,26 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
-  await page.locator('#occtEdgeList').selectOption('1');
+  // Die Fase muss wie die Rundung direkt an einer nativen 3D-Kante
+  // auswählbar sein; eine reine Listen-Auswahl reicht für diesen Workflow nicht.
+  await page.locator('#toggleOcctEdgePick').click();
+  const chamferEdgePoint = await page.evaluate(() => window.__silmoOcctEdgePickPoint(1));
+  assert.ok(chamferEdgePoint && Number.isFinite(chamferEdgePoint.x) &&
+    Number.isFinite(chamferEdgePoint.y),
+    'Für die native Kante 2 wurde kein sichtbarer 3D-Auswahlpunkt berechnet');
+  await page.mouse.click(chamferEdgePoint.x, chamferEdgePoint.y);
+  await page.waitForFunction(() =>
+    document.querySelector('#occtEdgeList option[value="1"]')?.selected === true,
+    null, { timeout: 5000 });
+  const chamferViewportSelection = await page.evaluate(() => ({
+    selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
+    highlight: window.__silmoOcctEdgeOverlay?.group.children
+      .find(line => line.userData.occtEdgeIndex === 1)?.material.color.getHex()
+  }));
+  assert.deepEqual(chamferViewportSelection.selected, [1],
+    'Der direkte 3D-Klick hat die native Fasen-Kante nicht ausgewählt');
+  assert.equal(chamferViewportSelection.highlight, 0xffbd4a,
+    'Die für die Fase ausgewählte 3D-Kante wurde nicht orange markiert');
   await page.locator('#occtChamferDistance').fill('1');
   await page.locator('#applyOcctChamfer').click();
   await page.waitForFunction(() => /^Echte OCCT-Kantenfase erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
