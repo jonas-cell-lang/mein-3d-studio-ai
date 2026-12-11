@@ -22,7 +22,9 @@ export function createRetainedShape(kernel, shapes, createShape, inspectShape, n
       throw new Error("OCCT-Körperkennung ist ungültig oder bereits vergeben.");
     }
 
-    const result = { shapeId, ...details };
+    // Die vom Kernel zurückgegebene Kennung darf die tatsächlich gespeicherte
+    // Handle-ID nicht überschreiben.
+    const result = { ...details, shapeId };
     shapes.set(shapeId, shape);
     shape = null;
     return result;

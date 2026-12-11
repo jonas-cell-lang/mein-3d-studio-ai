@@ -71,3 +71,22 @@ test('fehlgeschlagene Shape-Erzeugung erzeugt keinen falschen Release-Aufruf', a
 
   assert.deepEqual(released, []);
 });
+
+test('tatsächliche Handle-ID kann nicht durch Ergebnisdetails überschrieben werden', async () => {
+  const { createRetainedShape } = await import('../research/geometry-kernel-prototype/shape-ownership.mjs');
+  const released = [];
+  const shape = { id: 'owned-shape' };
+  const shapes = new Map();
+  const result = createRetainedShape(
+    { release: value => released.push(value) },
+    shapes,
+    () => shape,
+    () => ({ shapeId: 999, volumeMM3: 12 }),
+    () => 17
+  );
+
+  assert.equal(result.shapeId, 17);
+  assert.equal(shapes.get(result.shapeId), shape);
+  assert.equal(shapes.has(999), false);
+  assert.deepEqual(released, []);
+});
