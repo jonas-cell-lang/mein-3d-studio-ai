@@ -1634,7 +1634,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           const cameraB = worldB.clone().applyMatrix4(camera.matrixWorldInverse);
           const wA = Math.max(1e-9, -cameraA.z);
           const wB = Math.max(1e-9, -cameraB.z);
-          const worldT = screenT * wA / ((1 - screenT) * wB + screenT * wA);
+          const worldT = camera.isOrthographicCamera
+            ? screenT
+            : screenT * wA / ((1 - screenT) * wB + screenT * wA);
           bestWorldPoint = worldA.lerp(worldB, worldT);
         }
       }
@@ -1651,6 +1653,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     return nearest ? { ...nearest, edgeDistances } : null;
   }
+  window.__silmoOcctCamera = camera;
   window.__silmoOcctFindEdgeAtScreenPoint = findOcctEdgeAtScreenPoint;
   window.__silmoOcctEdgePickReady = () => ({
     enabled: occtEdgePickMode,
