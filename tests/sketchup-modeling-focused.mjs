@@ -538,6 +538,7 @@ try {
   const nativeOcctObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
   assert.ok(nativeOcctObjectId, 'Der native OCCT-Testkörper ist nach der Flächenauswahl nicht mehr ausgewählt');
   await page.locator('[data-tab="create"]').click();
+  await page.locator('#pane-create-left .inner-tab-nav button').filter({ hasText: 'Objektliste' }).click();
   await page.locator('#delete').click();
   await page.waitForFunction(id =>
     !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id),
