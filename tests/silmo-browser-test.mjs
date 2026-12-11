@@ -1074,6 +1074,20 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Die bildschirmbasierte Kantenerkennung verfehlt einen Klick innerhalb der 14-Pixel-Toleranz: ' + JSON.stringify(edgePickTolerance));
   assert.notEqual(edgePickTolerance.far?.edgeIndex, pickedEdgeIndex,
     'Die bildschirmbasierte Kantenerkennung akzeptiert einen weit entfernten Klick weiterhin als dieselbe Zielkante');
+  // Ein Klick ausserhalb der 14-Pixel-Toleranz darf nicht über einen räumlichen
+  // Raycaster-Fallback doch noch eine andere, nur in Weltkoordinaten nahe Kante wählen.
+  const farClickPoint = { x: edgeScreenPoint.x + 40, y: edgeScreenPoint.y + 40 };
+  await page.mouse.click(farClickPoint.x, farClickPoint.y);
+  await page.waitForTimeout(100);
+  const farClickSelection = await page.evaluate(() =>
+    Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []));
+  assert.deepEqual(farClickSelection,
+    edgePickTolerance.far?.edgeIndex == null ? [] : [edgePickTolerance.far.edgeIndex],
+    'Weit entfernter Klick stimmt nicht mit dem reinen Bildschirmtreffer überein; möglicher Raycaster-Fehlgriff');
+  if (edgePickTolerance.far?.edgeIndex != null) {
+    await page.mouse.click(farClickPoint.x, farClickPoint.y);
+    await page.waitForTimeout(100);
+  }
   await page.mouse.click(edgeScreenPoint.x + 8, edgeScreenPoint.y + 6);
   await page.waitForTimeout(300);
   const edgePickEventDebug = await page.evaluate(index => ({
