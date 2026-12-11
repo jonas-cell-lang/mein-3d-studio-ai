@@ -526,6 +526,12 @@ try {
   assert.equal(await page.evaluate(() => window.__silmoOcctFaceOverlay.selectedIndex), hoveredFaceIndex,
     'Die dauerhafte Flächenauswahl ging beim Verlassen des Viewports verloren');
   await page.locator('#toggleOcctFacePick').click();
+  const nativeOcctObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.ok(nativeOcctObjectId, 'Der native OCCT-Testkörper ist nach der Flächenauswahl nicht mehr ausgewählt');
+  await page.locator('#delete').click();
+  await page.waitForFunction(id =>
+    !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id),
+    nativeOcctObjectId, { timeout: 5000 });
 
   await page.locator('[data-tab="draw"]').click();
   await page.locator('#pane-draw-right .inner-tab-nav button').filter({ hasText: 'Kontur' }).click();
