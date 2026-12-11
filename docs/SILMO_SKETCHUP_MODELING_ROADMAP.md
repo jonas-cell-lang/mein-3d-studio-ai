@@ -641,3 +641,13 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 
 **Fortschrittsstand: 15 von 100 Punkten = 15 %.** Die Erhöhung von 14 % auf 15 % beruht auf der implementierten, sichtbarkeitsgeprüften nativen 3D-Kantenauswahl und ihrer vollständigen automatisierten Abnahme. Weitere native Flächen-, Kanten- und Punktbearbeitung sowie die persönliche UI-Abnahme bleiben offen.
 
+
+
+## Native OCCT-Flächen: Hover-Vorschau und Auswahlzustand – 11. Dezember 2026
+
+- Die direkte native B-Rep-Flächenauswahl erhält eine eigene Hover-Vorschau: Die Fläche unter dem Mauszeiger wird cyan hervorgehoben, die dauerhaft ausgewählte Fläche bleibt orange.
+- Der Hover-Zustand ist vom ausgewählten Flächenindex getrennt. Das Verlassen des Viewports oder das Deaktivieren des Auswahlmodus entfernt nur die Vorschau und lässt die bestehende Auswahl bestehen.
+- Ein Klick übernimmt exakt die Fläche, die unter dem Zeiger getroffen wurde, setzt den Hover-Zustand zurück und synchronisiert die Flächenliste.
+- Touch-Eingaben erzeugen keine Maus-Hover-Vorschau; die bestehende direkte Touch-/Klickauswahl bleibt davon unberührt.
+- Der vollständige Browser-Test erzeugt einen echten OCCT-B-Rep-Quader, lädt dessen native Flächen und prüft Hover, 3D-Klick, Listen-Synchronisierung und Erhalt der Auswahl nach dem Verlassen des Viewports.
+- Dieses Bedienungs- und Testpaket zählt noch nicht als zusätzlicher Fortschrittspunkt. Die Erhöhung erfolgt erst nach erfolgreichem Code-, OCCT- und vollständigem Browser-CI-Lauf.

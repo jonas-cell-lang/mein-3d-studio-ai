@@ -486,6 +486,43 @@ try {
   console.log('OCCT-SCHALTER-DIAGNOSE', JSON.stringify(occtState));
   assert.equal(await page.locator('#addOcctBox').isVisible(), true, 'OCCT-Spezialwerkzeug wird beim Einschalten im Modellieren-Reiter nicht eingeblendet: ' + JSON.stringify(occtState));
   assert.equal(await page.locator('#occtFilletPanel').isVisible(), true, 'OCCT-Flächen- und Kantenbearbeitung wird beim Einschalten nicht eingeblendet');
+
+  // Native OCCT-Flächenauswahl: Hover-Vorschau, direkter 3D-Klick und
+  // dauerhafte Auswahl müssen dieselbe echte B-Rep-Fläche verwenden.
+  await page.locator('#addOcctBox').click();
+  await page.waitForFunction(() => window.__silmoOcctObjectHandles?.size > 0, null, { timeout: 20000 });
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => {
+    const overlay = window.__silmoOcctFaceOverlay;
+    return overlay?.group?.children?.length > 0 &&
+      overlay.faces?.length === overlay.group.children.length;
+  }, null, { timeout: 20000 });
+  await page.locator('#toggleOcctFacePick').click();
+  const nativeFacePoint = await page.evaluate(() => window.__silmoOcctFacePickPoint?.());
+  assert.ok(nativeFacePoint, 'Kein 3D-Testpunkt für die native OCCT-Flächenauswahl gefunden');
+  await page.mouse.move(nativeFacePoint.x, nativeFacePoint.y);
+  await page.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctFaceOverlay?.hoveredIndex), null, { timeout: 5000 });
+  const hoveredFaceIndex = await page.evaluate(() => window.__silmoOcctFaceOverlay.hoveredIndex);
+  assert.ok(hoveredFaceIndex >= 0, 'Hover-Vorschau hat keine native B-Rep-Fläche erkannt');
+  await page.mouse.click(nativeFacePoint.x, nativeFacePoint.y);
+  const selectedFaceState = await page.evaluate(() => ({
+    selectedIndex: window.__silmoOcctFaceOverlay?.selectedIndex,
+    hoveredIndex: window.__silmoOcctFaceOverlay?.hoveredIndex,
+    listValue: document.querySelector('#occtFaceList')?.value
+  }));
+  assert.equal(selectedFaceState.selectedIndex, hoveredFaceIndex,
+    '3D-Klick hat nicht dieselbe native Fläche ausgewählt wie die Hover-Vorschau');
+  assert.equal(selectedFaceState.hoveredIndex, null, 'Hover-Zustand wurde nach der Auswahl nicht zurückgesetzt');
+  assert.equal(selectedFaceState.listValue, String(hoveredFaceIndex),
+    'Native Flächenliste wurde nach dem 3D-Klick nicht synchronisiert');
+  await page.mouse.move(2, 2);
+  await page.waitForFunction(() =>
+    window.__silmoOcctFaceOverlay?.hoveredIndex === null, null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => window.__silmoOcctFaceOverlay.selectedIndex), hoveredFaceIndex,
+    'Die dauerhafte Flächenauswahl ging beim Verlassen des Viewports verloren');
+  await page.locator('#toggleOcctFacePick').click();
+
   await page.locator('[data-tab="draw"]').click();
   await page.locator('#pane-draw-right .inner-tab-nav button').filter({ hasText: 'Kontur' }).click();
   const wallGroup = page.locator('#pane-draw-right details.cad-group').filter({ hasText: 'Wand und Kontur bearbeiten' });

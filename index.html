@@ -1026,9 +1026,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const overlay = window.__silmoOcctFaceOverlay;
     if (!overlay) return;
     for (const mesh of overlay.group.children) {
-      const active = mesh.userData.occtFaceIndex === overlay.selectedIndex;
-      mesh.material.color.set(active ? 0xffbd4a : 0x48a9e8);
-      mesh.material.opacity = active ? 0.58 : 0.16;
+      const faceIndex = mesh.userData.occtFaceIndex;
+      const selected = faceIndex === overlay.selectedIndex;
+      const hovered = !selected && faceIndex === overlay.hoveredIndex;
+      mesh.material.color.set(selected ? 0xffbd4a : hovered ? 0x63d8ff : 0x48a9e8);
+      mesh.material.opacity = selected ? 0.58 : hovered ? 0.38 : 0.16;
     }
     $('occtFaceList').value = overlay.selectedIndex === null ? '' : String(overlay.selectedIndex);
     const face = overlay.faces[overlay.selectedIndex];
@@ -1067,7 +1069,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       group.add(mesh);
     }
     sourceMesh.add(group);
-    window.__silmoOcctFaceOverlay = { sourceMesh, group, faces: faceInfo.map(face => ({...face})), selectedIndex: null };
+    window.__silmoOcctFaceOverlay = {
+      sourceMesh, group, faces: faceInfo.map(face => ({...face})),
+      selectedIndex: null, hoveredIndex: null
+    };
     const list = $('occtFaceList');
     list.replaceChildren();
     faceInfo.forEach(face => {
@@ -1199,6 +1204,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!overlay) return;
     const value = $('occtFaceList').value;
     overlay.selectedIndex = value === '' ? null : Number(value);
+    overlay.hoveredIndex = null;
     updateOcctFaceHighlight();
   }
   function toggleOcctPushPullDragMode() {
@@ -1219,6 +1225,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   function toggleOcctFacePickMode() {
     if (!window.__silmoOcctFaceOverlay) return;
     occtFacePickMode = !occtFacePickMode;
+    window.__silmoOcctFaceOverlay.hoveredIndex = null;
+    updateOcctFaceHighlight();
     if (occtFacePickMode) {
       occtPushPullDragMode = false;
       $('toggleOcctPushPullDrag').textContent = '↕ Push/Pull-Ziehen aktivieren';
@@ -4267,8 +4275,43 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       hoverOutline.update();
     }
   }
+  function updateOcctFaceHover(event) {
+    const overlay = window.__silmoOcctFaceOverlay;
+    if (!overlay) return;
+    const canHover = occtFacePickMode && overlay.sourceMesh === selected &&
+      event.pointerType !== 'touch';
+    let nextIndex = null;
+    if (canHover) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        pointerNDC.set(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hit = raycaster.intersectObjects(overlay.group.children, false)[0];
+        const candidate = hit?.object?.userData?.occtFaceIndex;
+        if (Number.isInteger(candidate) && candidate >= 0 && candidate < overlay.faces.length) {
+          nextIndex = candidate;
+        }
+      }
+    }
+    if (overlay.hoveredIndex !== nextIndex) {
+      overlay.hoveredIndex = nextIndex;
+      updateOcctFaceHighlight();
+    }
+  }
+  function clearOcctFaceHover() {
+    const overlay = window.__silmoOcctFaceOverlay;
+    if (overlay && overlay.hoveredIndex !== null) {
+      overlay.hoveredIndex = null;
+      updateOcctFaceHighlight();
+    }
+  }
   canvas.addEventListener('pointermove', updateHoverOutline);
+  canvas.addEventListener('pointermove', updateOcctFaceHover);
   canvas.addEventListener('pointerleave', clearHoverOutline);
+  canvas.addEventListener('pointerleave', clearOcctFaceHover);
   let hoverDebug = { reason: 'Noch keine Mausbewegung', pointerType: null, hitObjectId: null };
   window.__silmoHoverSnapshot = () => ({
     objectId: hoverObject?.uuid || null,
@@ -7129,6 +7172,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         const faceIndex = faceHits[0]?.object.userData.occtFaceIndex;
         if (Number.isInteger(faceIndex)) {
           window.__silmoOcctFaceOverlay.selectedIndex = faceIndex;
+          window.__silmoOcctFaceOverlay.hoveredIndex = null;
           updateOcctFaceHighlight();
           status.textContent = 'Native Fläche ' + (faceIndex + 1) + ' ausgewählt.';
         } else {

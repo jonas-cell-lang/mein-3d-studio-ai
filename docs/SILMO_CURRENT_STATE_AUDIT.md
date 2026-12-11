@@ -164,3 +164,12 @@ Diese Punkte sind keine Behauptung, dass die Anwendung gar nichts davon kann; si
 - Die Rotation prüft jetzt vor der Invertierung die Determinante jeder Elternmatrix. Weil sämtliche Zieltransformationen weiterhin vor dem Anwenden vorbereitet werden, bleibt eine Mehrfachauswahl bei einem Fehler vollständig unverändert.
 - Ein Regressionstest prüft den singulären Elternfall mit zwei ausgewählten Objekten und vergleicht Position, Quaternion und Skalierung vor und nach dem abgewiesenen Vorgang.
 - Der Fix erhöht den Produktfortschritt nicht; er schliesst eine Robustheitslücke in einer bereits vorhandenen Funktion.
+
+
+## Ergänzende Codeprüfung und UI-Verbesserung – native OCCT-Flächen-Hoverauswahl – 11. Dezember 2026
+
+- Die native OCCT-Flächenauswahl stellte bisher alle Flächen als blaue Overlays dar und markierte eine Fläche erst nach dem Klick orange. Es gab keine eigenständige Vorschau der Fläche unter dem Mauszeiger.
+- Der Hover-Zustand wurde deshalb getrennt vom dauerhaft ausgewählten Flächenindex eingeführt. Eine Fläche unter dem Zeiger wird cyan hervorgehoben; eine bereits ausgewählte Fläche bleibt orange.
+- Beim Klick wird der Hover-Zustand zurückgesetzt und die ausgewählte native Fläche mit der Liste synchronisiert. Beim Verlassen des Viewports wird nur die Vorschau entfernt, nicht die Auswahl.
+- Der Browser-Regressionstest nutzt einen tatsächlich erzeugten OCCT-B-Rep-Quader und prüft den vollständigen Ablauf über Mausbewegung und Klick.
+- Die Änderung ist noch nicht als abgeschlossen oder als Fortschrittspunkt gewertet, bis sämtliche CI-Prüfungen auf dem neuen Commit erfolgreich abgeschlossen sind.
