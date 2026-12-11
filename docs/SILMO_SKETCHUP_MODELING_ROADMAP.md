@@ -560,3 +560,44 @@ Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem
 - Die UI verlangt genau ein Wertepaar je ausgewählter Kante und prüft beide Radien auf den erlaubten Bereich von 0,01 bis 2000 mm, bevor der Worker aufgerufen wird. Ungültige Eingaben verändern den Ausgangskörper nicht.
 - Der Browser-Regressionstest prüft die Zurückweisung einer falschen Anzahl an Wertepaaren, die unveränderte Quellgeometrie und eine echte Rundung mit unterschiedlichen Start-/Endradien. Die vollständige CI-Abnahme läuft für den aktuellen Branch-Commit.
 - Kein Fortschrittspunkt wird allein für diese Funktion vergeben; die konservative Gesamtbewertung bleibt bis zur gewichteten Roadmap-Abnahme bei **12 %**.
+
+
+## Gewichtete Fortschrittsmessung und Abnahme – 11. Dezember 2026
+
+Damit Prozentwerte nicht mehr nach einzelnen Commits oder Codezeilen geschätzt werden, gilt ab jetzt ein transparentes 100-Punkte-Modell. Die Punkte messen abgeschlossene, nutzbare Produktfähigkeiten; eine Funktion zählt erst nach Implementierung und passender automatisierter Abnahme.
+
+| Produktbereich | Gewicht |
+|---|---:|
+| Benutzeroberfläche und Arbeitsabläufe | 10 Punkte |
+| Auswahl, Inferenz und Fangsystem | 10 Punkte |
+| 2D-Skizzen und Zeichnen | 15 Punkte |
+| Volumenkörper, OCCT und Flächen-/Kantenbearbeitung | 20 Punkte |
+| Objektbearbeitung und Transformationen | 10 Punkte |
+| Gruppen und Komponenten | 10 Punkte |
+| Projektformat, Speichern und Undo/Redo | 10 Punkte |
+| Import, Export und Offline-Betrieb | 5 Punkte |
+| Qualität, Robustheit und Performance | 5 Punkte |
+| Durchgängige Arbeitsabläufe und persönliche UI-Abnahme | 5 Punkte |
+| **Gesamt** | **100 Punkte** |
+
+Der zuvor geführte konservative Stand von **12 %** wird als historischer Ausgangswert übernommen und nicht rückwirkend schöngerechnet. Neue Prozentpunkte werden ab diesem Ausgangswert nur für klar abgegrenzte, noch nicht gezählte Abnahmepakete vergeben. Ein Paket darf nicht gleichzeitig in mehreren Bereichen zählen.
+
+### Abnahmepaket: native OCCT-Kantenauswahl und Kantenrundung – 1,0 Punkt
+
+Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkörper und native B-Rep-Bearbeitung. Es umfasst gemeinsam die nutzbare Interaktion und deren Fehlerabsicherung:
+
+- Native OCCT-Kanten werden aus der B-Rep-Topologie angezeigt und können direkt im 3D-Viewport ausgewählt werden.
+- Der Klicktreffer wird anhand der projizierten Bildschirmdistanz mit einer Toleranz von 14 CSS-Pixeln bestimmt. Ein räumlicher Raycaster-Fallback ist entfernt, damit weit entfernte Klicks bei ungünstiger Zoomstufe keine Kante auswählen.
+- Die Auswahl wird orange hervorgehoben und mit der Kantenliste synchronisiert.
+- Für jede ausgewählte Kante können eigene Start- und Endradien eingegeben werden. Anzahl, Zahlenformat und Bereich von 0,01 bis 2000 mm werden vor dem Worker-Aufruf geprüft.
+- Der OCCT-Kern erzeugt die echte Rundung. Regressionen prüfen unter anderem falsche Wertepaar-Anzahl, unveränderte Quellgeometrie bei ungültiger Eingabe und unterschiedliche Start-/Endradien.
+- Ein zusätzlicher Browser-Regressionstest klickt ausdrücklich ausserhalb der Auswahl-Toleranz und kontrolliert, dass kein räumlicher Fallback eine Kante auswählt.
+
+**Abnahmebelege für Commit `c8f9d7a0f078b835cd4a42ee89cf9a9fde255b6b`:**
+
+- Code-Checks: Workflows `48796469546` und `48796481983` erfolgreich.
+- Isolierter OCCT-Kernel: Workflow `48796482105` erfolgreich.
+- Vollständige Browser- und Paketabnahme: Workflow `48796469496` erfolgreich. Enthalten sind der isolierte Modellier-Test, Chromium, Safari-kompatibles WebKit, Offline-Paketbau, Entpacken, lokaler Paketstart und Chromium-Smoke-Test des entpackten Pakets.
+- Es gab in diesem Abnahmelauf keine fehlgeschlagenen Schritte.
+
+**Fortschrittsstand: 13 von 100 Punkten = 13 %.** Die Erhöhung von 12 % auf 13 % beruht ausschliesslich auf diesem vollständig abgenommenen Paket. Sie bedeutet ausdrücklich nicht, dass die gesamte native Flächen-, Kanten- und Punktbearbeitung oder die persönliche UI-Abnahme bereits abgeschlossen ist.
