@@ -1098,6 +1098,20 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.ok(Number.isFinite(volumeBeforeFillet) && volumeBeforeFillet > 0,
     'Der Ausgangskörper vor der Rundung besitzt kein messbares OCCT-Volumen');
+  const filletSourceBeforeValidation = await page.evaluate(() => {
+    const source = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    return { shapeId: source && window.__silmoOcctObjectHandles?.get(source), objectCount: window.__silmoObjects?.length ?? null };
+  });
+  await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5; 2/2');
+  await page.locator('#applyOcctFillet').click();
+  assert.match(await page.locator('#status').innerText(), /genau ein Start\/Ende-Radiuspaar je ausgewählter Kante/,
+    'Die UI hat eine falsche Anzahl individueller Radien nicht abgewiesen');
+  const filletSourceAfterValidation = await page.evaluate(() => {
+    const source = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    return source && window.__silmoOcctObjectHandles?.get(source);
+  });
+  assert.equal(filletSourceAfterValidation, filletSourceBeforeValidation.shapeId,
+    'Eine ungültige Radiusliste hat den ursprünglichen OCCT-Körper verändert');
   await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
