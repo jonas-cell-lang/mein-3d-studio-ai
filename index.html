@@ -4330,8 +4330,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   window.__silmoOcctFaceOcclusionTest = () => {
     const overlay = window.__silmoOcctFaceOverlay;
     if (!overlay || overlay.sourceMesh !== selected) return null;
-    const point = window.__silmoOcctFacePickPoint?.();
-    if (!point) return null;
+    // Die Körpermitte liegt innerhalb des Solids und ist kein gültiger
+    // Oberflächen-Treffer. Verwende denselben echten, sichtbaren Dreieckspunkt
+    // wie der Push/Pull-Browserablauf.
+    const testPoints = window.__silmoOcctPushPullDragTestPoints?.();
+    const point = testPoints?.start;
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return { visibleBeforeOcclusion: false, blockedAfterOcclusion: false, testPoints };
+    }
     const rect = canvas.getBoundingClientRect();
     pointerNDC.set(
       ((point.x - rect.left) / rect.width) * 2 - 1,
