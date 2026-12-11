@@ -7083,19 +7083,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         return;
       }
       if (occtEdgePickMode && window.__silmoOcctEdgeOverlay?.sourceMesh === selected) {
-        const previousThreshold = raycaster.params.Line.threshold;
-        raycaster.params.Line.threshold = window.SILMOUnits.mmToWorldUnits(1.8);
-        const edgeHits = raycaster.intersectObjects(window.__silmoOcctEdgeOverlay.group.children, false);
-        raycaster.params.Line.threshold = previousThreshold;
-        // Der Three.js-Line-Raycaster ist je nach Zoomstufe und Gerätedichte
-        // empfindlich. Ergänzend prüfen wir den tatsächlichen Bildschirmabstand
-        // zur projizierten nativen Kanten-Polylinie (max. 14 CSS-Pixel).
+        // Die bildschirmbasierte Prüfung ist die alleinige Quelle für den Treffer.
+        // Ein räumlicher Raycaster-Fallback kann bei Zoomstufen mit grosser
+        // Welt-/Pixel-Skalierung weit entfernte Klicks fälschlich einer Kante zuordnen.
         const screenHit = findOcctEdgeAtScreenPoint(e.clientX, e.clientY);
-        // Der Bildschirmabstand unterscheidet nahe parallele Kanten zuverlässiger
-        // als der räumliche Linien-Raycaster, der mehrere Kanten treffen kann.
-        const edgeIndex = screenHit
-          ? screenHit.edgeIndex
-          : edgeHits[0]?.object.userData.occtEdgeIndex;
+        const edgeIndex = screenHit?.edgeIndex ?? null;
         if (Number.isInteger(edgeIndex)) {
           const picked = window.__silmoOcctEdgeOverlay.selectedIndices;
           if (picked.has(edgeIndex)) picked.delete(edgeIndex); else picked.add(edgeIndex);
