@@ -660,3 +660,21 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 - Der Browser-Regressionstest prüft einen echten OCCT-Flächentreffer zunächst ohne Verdeckung und anschliessend mit einem temporären, davor platzierten Testkörper. Die temporäre Geometrie wird danach vollständig entfernt.
 - Diese Änderung verbessert die Trefferzuverlässigkeit, zählt aber nicht als zusätzlicher Produktfortschrittspunkt. Die vollständige Abnahme erfolgt erst nach Code-, OCCT- und Browser-CI.
 
+## Abnahmepaket: native OCCT-Flächenauswahl und interaktives Push/Pull – 11. Dezember 2026
+
+- Native OCCT-B-Rep-Flächen können im 3D-Viewport direkt per Hover erkannt und per Klick ausgewählt werden. Die Vorschau und die dauerhafte Auswahl besitzen getrennte Zustände; die Flächenliste bleibt synchron.
+- Die Trefferprüfung berücksichtigt die tatsächliche Sichtbarkeit. Eine Fläche hinter einem anderen Modellobjekt wird nicht durch transparente Overlays hindurch ausgewählt.
+- Push/Pull ist sowohl als numerisch definierte Operation als auch als direkter Ziehvorgang im Viewport verfügbar. Der Browser-Test führt den Ziehvorgang auf einer tatsächlich sichtbaren nativen Fläche aus.
+- Die OCCT-Prüfung kontrolliert echte B-Rep-Ergebnisse und Volumenwerte. Der Browserablauf prüft Material hinzufügen und abtragen, erneutes Modellieren auf aktualisierter Topologie sowie Undo/Redo.
+- Die neue Geometrie wird nach dem Vorgang automatisch als native Topologie geladen, damit weitere Bearbeitungsschritte ohne manuelles Neuladen möglich sind.
+- **Abnahmebelege für Commit `32bf15587657f14d2adf0fa164346a8942dfeb33`:**
+  - Code-Prüfungen: Workflow `48831349319` erfolgreich (311 Tests bestanden, 0 fehlgeschlagen).
+  - Isolierter OCCT-Kern: Workflow `48831349336` erfolgreich.
+  - Vollständiger Browser- und Offline-Paketlauf: Workflow `48831336485` erfolgreich. Isolierter Modelliertest, Chromium, Safari-kompatibles WebKit, Offline-Paketbau, Entpacken, lokaler Start und Chromium-Smoke-Test bestanden.
+  - Alle drei erfolgreichen Workflows beziehen sich auf denselben Commit wie der aktuelle Branch-Head. Der parallele Browserlauf `48831349223` war zum Zeitpunkt der Dokumentation noch aktiv; er ist für die Abnahme nicht erforderlich, da der vollständige Lauf `48831336485` bereits erfolgreich abgeschlossen wurde.
+- Dieses Paket zählt als eigener, bisher nicht gezählter Produktfortschritt innerhalb des 20-Punkte-Bereichs für Volumenkörper und native B-Rep-Bearbeitung. Es umfasst die direkte native Flächenauswahl und den interaktiven Push/Pull-Modellierablauf; es wird nicht als allgemeine Mesh-Bearbeitung gewertet.
+- Kein Merge, keine Veröffentlichung und kein Deployment.
+
+**Abnahmepaket: native OCCT-Flächenauswahl und interaktives Push/Pull – 1,0 Punkt.**
+
+**Fortschrittsstand: 16 von 100 Punkten = 16 %.** Die Erhöhung von 15 % auf 16 % beruht auf der implementierten und vollständig automatisiert abgenommenen nativen Flächenauswahl mit sichtbarkeitsgeprüftem interaktivem Push/Pull. Die persönliche UI-Abnahme sowie allgemeine Mesh-Flächenbearbeitung und weitere SketchUp-Kernwerkzeuge bleiben offen.
