@@ -1654,6 +1654,36 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     return nearest ? { ...nearest, edgeDistances } : null;
   }
   window.__silmoOcctCamera = camera;
+  window.__silmoOcctProjectWorldPoint = (x, y, z) => {
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const rect = canvas.getBoundingClientRect();
+    const projected = new THREE.Vector3(x, y, z).project(camera);
+    return {
+      x: rect.left + (projected.x + 1) * rect.width / 2,
+      y: rect.top + (1 - projected.y) * rect.height / 2,
+      z: projected.z
+    };
+  };
+  window.__silmoOcctCompareEdgeDepthAtScreenPoint = (clientX, clientY, x, y, z) => {
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObject(window.__silmoOcctEdgeOverlay?.sourceMesh, false)[0];
+    if (!hit) return null;
+    const candidateDepth = new THREE.Vector3(x, y, z).sub(raycaster.ray.origin).dot(raycaster.ray.direction);
+    return {
+      hiddenMM: (candidateDepth - hit.distance) / window.SILMOUnits.mmToWorldUnits(1),
+      hitDistance: hit.distance,
+      candidateDepth
+    };
+  };
   window.__silmoOcctFindEdgeAtScreenPoint = findOcctEdgeAtScreenPoint;
   window.__silmoOcctEdgePickReady = () => ({
     enabled: occtEdgePickMode,
