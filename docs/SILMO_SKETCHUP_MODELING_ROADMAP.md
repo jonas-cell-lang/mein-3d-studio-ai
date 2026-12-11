@@ -625,3 +625,19 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 - Die Tiefenprüfung verwendet den tatsächlichen Klickstrahl, den nächstgelegenen Punkt auf dem 3D-Kantensegment und eine kleine numerische Toleranz von 0,05 mm. Die perspektivische Rückrechnung des Bildschirmparameters verhindert, dass der Tiefentest bei schräg zur Kamera verlaufenden Kanten auf einem falschen Punkt stattfindet.
 - Der Browser-Regressionstest sucht eine isolierte, tatsächlich verdeckte Rückkante und prüft, dass sie nicht durch den Körper hindurch ausgewählt werden kann. Der bestehende Test für eine sichtbare Kante innerhalb der 14-Pixel-Toleranz bleibt bestehen.
 - Dieses Paket zählt erst nach erfolgreichem Code-, OCCT- und vollständigem Browser-CI-Lauf. Die Gesamtfortschrittszahl wird bis dahin nicht erhöht.
+
+## Abnahmepaket: sichtbarkeitsgeprüfte native OCCT-Kantenauswahl – 1,0 Punkt
+
+- Die Trefferprüfung kontrolliert nicht nur die projizierte Bildschirmdistanz, sondern auch, ob die angeklickte native OCCT-Kante tatsächlich vor der zuerst getroffenen Körperoberfläche liegt.
+- Eine verdeckte Rückkante darf nicht durch einen Volumenkörper hindurch ausgewählt werden. Der Tiefentest verwendet den tatsächlichen Klickstrahl, den nächstgelegenen Punkt des 3D-Kantensegments und eine numerische Toleranz von 0,05 mm.
+- Die perspektivische Interpolation berücksichtigt die Kameratiefe. Der Regressionstest untersucht mehrere Punkte je Kantenabschnitt, damit kurze sichtbare Teilstücke nicht fälschlich eine vollständig sichtbare Kante vortäuschen.
+- Die Browserprüfung weist nach, dass eine verdeckte Kante nicht als Treffer zurückgegeben wird und die Auswahl einer sichtbaren Kante innerhalb der 14-CSS-Pixel-Toleranz weiterhin funktioniert.
+- **Abnahmebelege für Commit `0b4d333bc62733bc9600c1fe55b7334d357002a4`:**
+  - Code-Prüfungen: Workflow `48810381020` erfolgreich.
+  - Isolierter OCCT-Kernel einschliesslich Chromium-Installation und echtem Browser-Web-Worker-Smoke-Test: Workflow `48810381054` erfolgreich.
+  - Vollständige Browserinteraktionen: Workflow `48810380931` erfolgreich; Chromium, Safari-kompatibles WebKit sowie Bau und Smoke-Test des Offline-Pakets bestanden.
+  - Alle drei Workflows liefen auf demselben Commit wie der aktuelle PR-Branch-Head. Alle Jobs und Einzelschritte wurden als erfolgreich abgeschlossen gemeldet.
+- Dieses Paket zählt als eigener, noch nicht gezählter Abnahmeschritt innerhalb des 20-Punkte-Bereichs für native OCCT-B-Rep-Bearbeitung. Es wird nicht als allgemeine Mesh-Kantenbearbeitung gewertet.
+
+**Fortschrittsstand: 15 von 100 Punkten = 15 %.** Die Erhöhung von 14 % auf 15 % beruht auf der implementierten, sichtbarkeitsgeprüften nativen 3D-Kantenauswahl und ihrer vollständigen automatisierten Abnahme. Weitere native Flächen-, Kanten- und Punktbearbeitung sowie die persönliche UI-Abnahme bleiben offen.
+
