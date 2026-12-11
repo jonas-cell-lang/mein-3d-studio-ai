@@ -601,3 +601,19 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 - Es gab in diesem Abnahmelauf keine fehlgeschlagenen Schritte.
 
 **Fortschrittsstand: 13 von 100 Punkten = 13 %.** Die Erhöhung von 12 % auf 13 % beruht ausschliesslich auf diesem vollständig abgenommenen Paket. Sie bedeutet ausdrücklich nicht, dass die gesamte native Flächen-, Kanten- und Punktbearbeitung oder die persönliche UI-Abnahme bereits abgeschlossen ist.
+
+
+## Native 3D-Kantenauswahl für Kantenfase und Projekt-Roundtrip – 11. Dezember 2026
+
+- Die native OCCT-Kantenfase wird jetzt zusätzlich über einen direkten Klick auf die hervorgehobene 3D-Kante geprüft; die Auswahl wird mit der Kantenliste synchronisiert.
+- Der Browser-Test verwendet denselben Bildschirm-Trefferpfad wie die Laufzeit und klickt innerhalb der definierten 14-Pixel-Toleranz. Eine künstliche Listen-Auswahl ersetzt den 3D-Klick nicht.
+- Die ausgewählte native Kante wird orange markiert. Danach erzeugt OCCT eine echte B-Rep-Fase; das resultierende Volumen wird direkt mit dem Worker-Volumen verglichen.
+- Undo rekonstruiert den ursprünglichen Quader, Redo rekonstruiert die Fase aus ihrer Konstruktionsquelle.
+- Zusätzlich wird der gefaste Körper als echte Projektdatei gespeichert und in einem frischen Browserkontext wieder geöffnet. Der Test prüft die gespeicherte Kanten-ID, den Fasenabstand, die rekonstruierte OCCT-Quelle, das identische Volumen und Browserfehlerfreiheit.
+- **Vollständig verifiziert für Commit `58d5822fbb187d670b4ce00cef67eecdfcaa3e1a`:** Code-Prüfungen (Workflow `48798889230`), isolierter OCCT-Kern (Workflow `48798894851`) sowie vollständiger Browser-Workflow (Workflow `48798889195`) erfolgreich. Der Browserlauf umfasst Chromium, Safari-kompatibles WebKit und das Offline-Paket mit entpacktem Start- und Chromium-Smoke-Test. Es gab keine fehlgeschlagenen Schritte.
+- Dieses Paket ergänzt die zuvor abgenommene Kantenrundung um die direkt im Viewport auswählbare native Kantenfase und deren vollständigen Projekt-Roundtrip. Es wird nicht als allgemeine Mesh-Kantenbearbeitung gewertet.
+- Kein Merge, keine Veröffentlichung und kein Deployment.
+
+**Abnahmepaket: native 3D-Kantenfase mit Undo/Redo und Projekt-Roundtrip – 1,0 Punkt.**
+
+**Fortschrittsstand: 14 von 100 Punkten = 14 %.** Die Erhöhung von 13 % auf 14 % beruht ausschliesslich auf diesem implementierten und vollständig automatisiert abgenommenen Paket. Die persönliche UI-Abnahme sowie weitere native Flächen-, Kanten- und Punktbearbeitung bleiben offen.
