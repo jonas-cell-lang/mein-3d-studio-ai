@@ -7079,6 +7079,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     clearHoverOutline();
     if (measurementMode) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); addMeasurementPoint(e); return; }
     if (faceSketchPlanePickMode) {
+      window.__silmoLastFaceSketchNativePick = null;
       setPointerRay(e);
       const sceneHit = raycaster.intersectObjects(objects, true)[0] || null;
       const overlay = window.__silmoOcctFaceOverlay;

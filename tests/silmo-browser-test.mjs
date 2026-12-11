@@ -853,6 +853,44 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#startSketch').click();
   await page.locator('#cancelSketch').click();
 
+  // Eine echte native OCCT-Kugelfläche muss wegen ihrer B-Rep-Flächenart
+  // abgewiesen werden – auch wenn ihr Darstellungsnetz lokal planar wirkt.
+  await page.locator('[data-tab="create"]').click();
+  await page.locator('#addOcctSphere').click();
+  await page.waitForFunction(() =>
+    /^OCCT-B-Rep-Kugel erstellt/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 45000 });
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() =>
+    document.querySelectorAll('#occtFaceList option').length > 0,
+    null, { timeout: 45000 });
+  const nativeSpherePoint = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(nativeSpherePoint?.start && Number.isFinite(nativeSpherePoint.start.x) &&
+    Number.isFinite(nativeSpherePoint.start.y),
+    'Für die native OCCT-Kugel wurde kein sichtbarer Flächenpunkt gefunden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(nativeSpherePoint.start.x, nativeSpherePoint.start.y);
+  await page.waitForFunction(() =>
+    /native OCCT-Fläche ist gekrümmt/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 5000 });
+  const nativeSphereRejection = await page.evaluate(() => ({
+    status: document.querySelector('#status')?.textContent || '',
+    pick: window.__silmoLastFaceSketchNativePick,
+    frame: window.__silmoFaceSketchFrameSnapshot(),
+    pickerText: document.querySelector('#pickFaceSketchPlane')?.textContent || ''
+  }));
+  assert.equal(nativeSphereRejection.pick, null,
+    'Abgelehnte native Kugelfläche hinterliess veraltete Auswahlinformationen');
+  assert.equal(nativeSphereRejection.frame.active, false,
+    'Abgelehnte native Kugelfläche aktivierte unerwartet eine Zeichenebene');
+  assert.match(nativeSphereRejection.pickerText, /Jetzt Modellfläche anklicken/,
+    'Native Kugelfläche beendete den Auswahlmodus unerwartet');
+  await page.locator('#pickFaceSketchPlane').click();
+
+  // Zurück zur Objektleiste für den anschliessenden nativen Push/Pull-Test.
+  await page.locator('[data-tab="create"]').click();
+
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
