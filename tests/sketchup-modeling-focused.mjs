@@ -502,8 +502,17 @@ try {
       overlay.faces?.length === overlay.group.children.length;
   }, null, { timeout: 20000 });
   await page.locator('#toggleOcctFacePick').click();
-  const nativeFacePoint = await page.evaluate(() => window.__silmoOcctFacePickPoint?.());
-  assert.ok(nativeFacePoint, 'Kein 3D-Testpunkt für die native OCCT-Flächenauswahl gefunden');
+  const nativeFacePoint = await page.evaluate(() => {
+    const points = window.__silmoOcctPushPullDragTestPoints?.();
+    if (!points?.start) return points;
+    const overlay = window.__silmoOcctFaceOverlay;
+    if (overlay) {
+      overlay.selectedIndex = null;
+      overlay.hoveredIndex = null;
+    }
+    return points.start;
+  });
+  assert.ok(nativeFacePoint, 'Keine tatsächlich sichtbare OCCT-Fläche für den 3D-Hover-Test gefunden');
   await page.mouse.move(nativeFacePoint.x, nativeFacePoint.y);
   await page.waitForFunction(() =>
     Number.isInteger(window.__silmoOcctFaceOverlay?.hoveredIndex), null, { timeout: 5000 });
