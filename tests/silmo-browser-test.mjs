@@ -901,6 +901,18 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.equal(restoredSelectionLabel, 'OCCT-B-Rep-Quader',
     'Nach der Kugelflächenprüfung wurde nicht wieder der ursprüngliche OCCT-Quader ausgewählt');
+  // Der vorherige Kugel-Overlay darf nicht als Topologie des Quaders weiterleben.
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() =>
+    window.__silmoOcctFaceOverlay?.faces.length === 6 &&
+    document.querySelectorAll('#occtFaceList option').length === 6,
+    null, { timeout: 45000 });
+  const reloadedBoxOverlay = await page.evaluate(() => ({
+    sourceLabel: window.__silmoOcctFaceOverlay?.sourceMesh?.userData?.label || null,
+    faceCount: window.__silmoOcctFaceOverlay?.faces.length || 0
+  }));
+  assert.deepEqual(reloadedBoxOverlay, { sourceLabel: 'OCCT-B-Rep-Quader', faceCount: 6 },
+    'Die native Flächentopologie wurde nach dem Objektwechsel nicht auf den Quader umgestellt');
 
   // Zurück zur Objektleiste für den anschliessenden nativen Push/Pull-Test.
   await page.locator('[data-tab="create"]').click();
