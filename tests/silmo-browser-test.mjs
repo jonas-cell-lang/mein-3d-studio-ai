@@ -860,6 +860,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.waitForFunction(() =>
     /^OCCT-B-Rep-Kugel erstellt/.test(document.querySelector('#status')?.textContent || ''),
     null, { timeout: 45000 });
+  const nativeSphereId = await page.evaluate(() =>
+    window.__silmoModelingTestSnapshot().objects.find(object => object.label === 'OCCT-B-Rep-Kugel')?.id || null);
+  assert.ok(nativeSphereId, 'Die neu erstellte native OCCT-Kugel fehlt in der Objektliste');
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), nativeSphereId), true,
+    'Die native OCCT-Kugel konnte für die unabhängige Flächenprüfung nicht isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() =>
     document.querySelectorAll('#occtFaceList option').length > 0,
@@ -887,6 +892,15 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.match(nativeSphereRejection.pickerText, /Jetzt Modellfläche anklicken/,
     'Native Kugelfläche beendete den Auswahlmodus unerwartet');
   await page.locator('#pickFaceSketchPlane').click();
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die übrigen Modellobjekte wurden nach der nativen Kugelflächenprüfung nicht wiederhergestellt');
+  await page.locator('#objects .object-select').filter({ hasText: 'OCCT-B-Rep-Quader' }).click();
+  const restoredSelectionLabel = await page.evaluate(() => {
+    const snapshot = window.__silmoModelingTestSnapshot();
+    return snapshot.objects.find(object => object.id === snapshot.selectedId)?.label || null;
+  });
+  assert.equal(restoredSelectionLabel, 'OCCT-B-Rep-Quader',
+    'Nach der Kugelflächenprüfung wurde nicht wieder der ursprüngliche OCCT-Quader ausgewählt');
 
   // Zurück zur Objektleiste für den anschliessenden nativen Push/Pull-Test.
   await page.locator('[data-tab="create"]').click();
