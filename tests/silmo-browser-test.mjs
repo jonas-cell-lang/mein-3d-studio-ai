@@ -830,6 +830,29 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(faceOcclusion?.objectCountRestored, true,
     'Der temporäre Verdeckungstest hat die Szenenobjekte nicht sauber aufgeräumt');
 
+  // Native OCCT-Topologie muss auch die Auswahl einer Zeichenebene steuern.
+  // Der Testpunkt stammt aus einer tatsächlich sichtbaren B-Rep-Fläche.
+  const nativeSketchPoint = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(nativeSketchPoint?.start && Number.isFinite(nativeSketchPoint.start.x) &&
+    Number.isFinite(nativeSketchPoint.start.y),
+    'Für die native Flächenskizze wurde kein sichtbarer OCCT-Flächenpunkt gefunden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(nativeSketchPoint.start.x, nativeSketchPoint.start.y);
+  await page.waitForFunction(() =>
+    document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.',
+    null, { timeout: 5000 });
+  const nativeSketchPick = await page.evaluate(() => ({
+    pick: window.__silmoLastFaceSketchNativePick,
+    frame: window.__silmoFaceSketchFrameSnapshot()
+  }));
+  assert.equal(nativeSketchPick.pick?.geometryType, 'plane',
+    'Die Zeichenebene wurde nicht anhand der nativen OCCT-Flächenart ausgewählt: ' + JSON.stringify(nativeSketchPick));
+  assert.equal(nativeSketchPick.frame.active, true,
+    'Die native OCCT-Flächenauswahl hat keinen aktiven Zeichenebenen-Frame erzeugt');
+  await page.locator('#startSketch').click();
+  await page.locator('#cancelSketch').click();
+
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());

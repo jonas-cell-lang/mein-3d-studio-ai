@@ -7080,12 +7080,40 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (measurementMode) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); addMeasurementPoint(e); return; }
     if (faceSketchPlanePickMode) {
       setPointerRay(e);
-      const hits = raycaster.intersectObjects(objects, true);
-      const hit = hits[0];
+      const sceneHit = raycaster.intersectObjects(objects, true)[0] || null;
+      const overlay = window.__silmoOcctFaceOverlay;
+      let hit = sceneHit;
+      let nativeFaceInfo = null;
+      if (sceneHit && overlay?.sourceMesh) {
+        let hitRoot = sceneHit.object;
+        while (hitRoot && !objects.includes(hitRoot)) hitRoot = hitRoot.parent;
+        if (hitRoot === overlay.sourceMesh) {
+          // Wenn der angeklickte Körper eine native OCCT-Topologie besitzt,
+          // entscheidet die echte B-Rep-Flächenart – nicht nur das Dreiecksnetz.
+          const nativeHit = getVisibleOcctFaceHit(overlay);
+          const nativeIndex = nativeHit?.object?.userData?.occtFaceIndex;
+          nativeFaceInfo = Number.isInteger(nativeIndex) ? overlay.faces[nativeIndex] : null;
+          if (!nativeHit || !nativeFaceInfo) {
+            status.textContent = 'Die native Modellfläche konnte an dieser Stelle nicht eindeutig getroffen werden.';
+            return;
+          }
+          if (nativeFaceInfo.geometryType !== 'plane') {
+            status.textContent = 'Diese native OCCT-Fläche ist gekrümmt oder nicht eindeutig eben. Bitte eine ebene Modellfläche wählen.';
+            return;
+          }
+          hit = nativeHit;
+          window.__silmoLastFaceSketchNativePick = {
+            faceIndex: nativeIndex,
+            geometryType: nativeFaceInfo.geometryType,
+            areaMM2: nativeFaceInfo.areaMM2
+          };
+        }
+      }
       if (!hit || !hit.face || !hit.object?.isMesh) {
         status.textContent = 'Keine Modellfläche getroffen. Bitte direkt auf eine ebene Modellfläche klicken.';
         return;
       }
+      if (!nativeFaceInfo) window.__silmoLastFaceSketchNativePick = null;
       const vertexNormals = hit.object.geometry?.getAttribute('normal');
       if (!vertexNormals || [hit.face.a, hit.face.b, hit.face.c].some(index =>
         new THREE.Vector3().fromBufferAttribute(vertexNormals, index).normalize().dot(hit.face.normal.clone().normalize()) < 0.995
