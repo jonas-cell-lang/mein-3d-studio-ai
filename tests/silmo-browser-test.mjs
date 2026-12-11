@@ -1220,6 +1220,65 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
   assert.ok(Math.abs(restoredAfterChamfer - visibleChamfer.volumeMM3) < 1e-7,
     'Redo hat den gefasten OCCT-Körper nicht aus seiner Konstruktionsquelle rekonstruiert');
+
+  // Der gefaste Körper muss auch eine echte Projektdatei überstehen und im
+  // frischen Browser wieder als nativer OCCT-B-Rep mit gleichem Volumen laden.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const chamferProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const chamferProjectDownload = await chamferProjectDownloadPromise;
+  const chamferProjectPath = await chamferProjectDownload.path();
+  assert.ok(chamferProjectPath && statSync(chamferProjectPath).size > 1000,
+    'Projektdatei mit nativer Kantenfase wurde nicht gespeichert');
+  const savedChamferProject = JSON.parse(readFileSync(chamferProjectPath, 'utf8'));
+  const savedChamferObject = savedChamferProject.objects
+    .filter(item => item.occtSource?.kind === 'chamfer').at(-1);
+  assert.ok(savedChamferObject, 'Kantenfase-Konstruktionsquelle fehlt in der Projektdatei');
+  assert.deepEqual(savedChamferObject.occtSource.edgeIndices, [1]);
+  assert.equal(savedChamferObject.occtSource.distanceMM, 1);
+
+  const chamferRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const chamferRoundTripErrors = [];
+  chamferRoundTripPage.on('pageerror', error => chamferRoundTripErrors.push(error.message));
+  await chamferRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await chamferRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await chamferRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'chamfer-roundtrip.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(chamferProjectPath)
+  });
+  await chamferRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 10000 });
+  await chamferRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await chamferRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedChamfer = await chamferRoundTripPage.evaluate(async () => {
+    const restored = window.__silmoOcctProjectRestoreSummary
+      ?.filter(item => item.occtSource?.kind === 'chamfer').at(-1);
+    return {
+      source: restored?.occtSource,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(reopenedChamfer.source?.kind, 'chamfer',
+    'Projektimport hat die Kantenfase nicht als nativen OCCT-B-Rep rekonstruiert');
+  assert.deepEqual(reopenedChamfer.source.edgeIndices, [1]);
+  assert.equal(reopenedChamfer.source.distanceMM, 1);
+  assert.ok(Number.isFinite(reopenedChamfer.volumeMM3) &&
+    Math.abs(reopenedChamfer.volumeMM3 - visibleChamfer.volumeMM3) < 1e-7,
+    'Projekt-Roundtrip hat das native Volumen der Kantenfase verändert');
+  assert.deepEqual(chamferRoundTripErrors, [],
+    'Projektimport der nativen Kantenfase erzeugte Browserfehler');
+  await chamferRoundTripPage.close();
+
+  await page.locator('[data-tab="create"]').click();
+  await showCreateSubtab(0);
   const finalChamferUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalChamferUndoGeneration);
