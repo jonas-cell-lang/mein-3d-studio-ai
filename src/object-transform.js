@@ -169,9 +169,15 @@
     const prepared = objects.map(object => {
       object.updateMatrixWorld(true);
       const world = toPivot.clone().multiply(rotation).multiply(fromPivot).multiply(object.matrixWorld.clone());
-      const local = object.parent
-        ? object.parent.matrixWorld.clone().invert().multiply(world)
-        : world;
+      let local = world;
+      if (object.parent) {
+        const parentMatrix = object.parent.matrixWorld;
+        const determinant = parentMatrix?.determinant?.();
+        if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+          throw new Error('Die Gruppenrotation ist wegen einer nicht invertierbaren Elterntransformation nicht möglich.');
+        }
+        local = parentMatrix.clone().invert().multiply(world);
+      }
       const position = new THREE.Vector3();
       const quaternion = new THREE.Quaternion();
       const scale = new THREE.Vector3();

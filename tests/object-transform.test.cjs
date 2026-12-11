@@ -294,3 +294,35 @@ test('Mehrfachverschiebung verändert kein Objekt, wenn ein Gruppenmitglied sing
   assert.ok(constrained.position.distanceTo(beforeConstrained) < 1e-12,
     'singuläres Gruppenmitglied wurde trotz fehlgeschlagener Gesamtoperation verändert');
 });
+
+test('Gruppenrotation weist singuläre Elternmatrix atomar zurück', () => {
+  const safe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  safe.position.set(-4, 2, 1);
+  const parent = new THREE.Group();
+  parent.position.set(3, 4, 5);
+  parent.scale.set(0, 2, 3);
+  const constrained = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  constrained.position.set(2, 3, 4);
+  parent.add(constrained);
+  safe.updateMatrixWorld(true);
+  parent.updateMatrixWorld(true);
+
+  const snapshot = object => ({
+    position: object.position.clone(),
+    quaternion: object.quaternion.clone(),
+    scale: object.scale.clone()
+  });
+  const beforeSafe = snapshot(safe);
+  const beforeConstrained = snapshot(constrained);
+
+  assert.throws(
+    () => rotateAroundWorldCenter([safe, constrained], 'z', Math.PI / 4, THREE),
+    /nicht invertierbaren Elterntransformation/
+  );
+
+  for (const [object, before] of [[safe, beforeSafe], [constrained, beforeConstrained]]) {
+    assert.ok(object.position.distanceTo(before.position) < 1e-12);
+    assert.ok(object.quaternion.angleTo(before.quaternion) < 1e-12);
+    assert.ok(object.scale.distanceTo(before.scale) < 1e-12);
+  }
+});

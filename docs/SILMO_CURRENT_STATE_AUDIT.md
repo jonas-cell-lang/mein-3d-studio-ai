@@ -156,3 +156,11 @@ Diese Punkte sind keine Behauptung, dass die Anwendung gar nichts davon kann; si
 - Die Shape-Übernahme wurde in eine separat getestete Ownership-Funktion verschoben. Ein Shape wird erst nach erfolgreicher Ergebnisprüfung in die dauerhafte Handle-Map übernommen; bei jedem vorherigen Fehler wird es freigegeben.
 - Der Quaderpfad prüft nun zusätzlich positives endliches Volumen und die OCCT-Kernel-Validität. Bestehende erfolgreiche Rückgabedaten bleiben kompatibel.
 - Dieser Robustheitsfix zählt nicht als zusätzlicher Produktfortschrittspunkt.
+
+## Ergänzende Codeprüfung – atomare Gruppenrotation – 11. Dezember 2026
+
+- Bei der Prüfung der gemeinsamen Welttransformationen wurde eine fehlende Determinantenprüfung in `rotateAroundWorldCenter` gefunden. Anders als Weltverschiebung und Skalierung wies die Rotation eine singuläre Elternmatrix nicht ausdrücklich zurück.
+- Eine nicht invertierbare Matrix kann beim Invertieren in Three.js zu einer Nullmatrix führen. Die bisherige Zerlegung konnte dadurch ungültige lokale Transformationswerte weiterverarbeiten.
+- Die Rotation prüft jetzt vor der Invertierung die Determinante jeder Elternmatrix. Weil sämtliche Zieltransformationen weiterhin vor dem Anwenden vorbereitet werden, bleibt eine Mehrfachauswahl bei einem Fehler vollständig unverändert.
+- Ein Regressionstest prüft den singulären Elternfall mit zwei ausgewählten Objekten und vergleicht Position, Quaternion und Skalierung vor und nach dem abgewiesenen Vorgang.
+- Der Fix erhöht den Produktfortschritt nicht; er schliesst eine Robustheitslücke in einer bereits vorhandenen Funktion.
