@@ -1597,6 +1597,15 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         z: projected.z
       };
     };
+    const rectNdc = {
+      x: ((clientX - rect.left) / rect.width) * 2 - 1,
+      y: -((clientY - rect.top) / rect.height) * 2 + 1
+    };
+    const visibilityRaycaster = new THREE.Raycaster();
+    visibilityRaycaster.setFromCamera(new THREE.Vector2(rectNdc.x, rectNdc.y), camera);
+    const surfaceHits = visibilityRaycaster.intersectObject(overlay.sourceMesh, false);
+    const firstSurfaceDistance = surfaceHits[0]?.distance ?? Infinity;
+    const visibilityTolerance = window.SILMOUnits.mmToWorldUnits(0.05);
     let nearest = null;
     const edgeDistances = [];
     for (const line of overlay.group.children) {
@@ -1604,21 +1613,40 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (!attribute || attribute.count < 2) continue;
       line.updateMatrixWorld(true);
       let bestDistance = Infinity;
+      let bestWorldPoint = null;
       for (let i = 0; i < attribute.count - 1; i++) {
-        const a = project(new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(line.matrixWorld));
-        const b = project(new THREE.Vector3().fromBufferAttribute(attribute, i + 1).applyMatrix4(line.matrixWorld));
+        const worldA = new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(line.matrixWorld);
+        const worldB = new THREE.Vector3().fromBufferAttribute(attribute, i + 1).applyMatrix4(line.matrixWorld);
+        const a = project(worldA);
+        const b = project(worldB);
         if (a.z < -1 || a.z > 1 || b.z < -1 || b.z > 1) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const lengthSquared = dx * dx + dy * dy;
-        const t = lengthSquared > 1e-9
+        const screenT = lengthSquared > 1e-9
           ? Math.max(0, Math.min(1, ((clientX - a.x) * dx + (clientY - a.y) * dy) / lengthSquared))
           : 0;
-        const distance = Math.hypot(clientX - (a.x + t * dx), clientY - (a.y + t * dy));
-        if (distance < bestDistance) bestDistance = distance;
+        const distance = Math.hypot(clientX - (a.x + screenT * dx), clientY - (a.y + screenT * dy));
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          // Convert the closest screen-space parameter back to a perspective-correct
+          // point on the original 3D edge before checking whether the body hides it.
+          const cameraA = worldA.clone().applyMatrix4(camera.matrixWorldInverse);
+          const cameraB = worldB.clone().applyMatrix4(camera.matrixWorldInverse);
+          const wA = Math.max(1e-9, -cameraA.z);
+          const wB = Math.max(1e-9, -cameraB.z);
+          const worldT = screenT * wA / ((1 - screenT) * wB + screenT * wA);
+          bestWorldPoint = worldA.lerp(worldB, worldT);
+        }
       }
-      edgeDistances.push({ edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance });
-      if (bestDistance <= 14 && (!nearest || bestDistance < nearest.distance)) {
-        nearest = { edgeIndex: line.userData.occtEdgeIndex, distance: bestDistance };
+      const edgeIndex = line.userData.occtEdgeIndex;
+      const candidateDepth = bestWorldPoint
+        ? bestWorldPoint.clone().sub(visibilityRaycaster.ray.origin).dot(visibilityRaycaster.ray.direction)
+        : Infinity;
+      const visible = Number.isFinite(candidateDepth) &&
+        (firstSurfaceDistance === Infinity || candidateDepth <= firstSurfaceDistance + visibilityTolerance);
+      edgeDistances.push({ edgeIndex, distance: bestDistance, visible });
+      if (visible && bestDistance <= 14 && (!nearest || bestDistance < nearest.distance)) {
+        nearest = { edgeIndex, distance: bestDistance };
       }
     }
     return nearest ? { ...nearest, edgeDistances } : null;
