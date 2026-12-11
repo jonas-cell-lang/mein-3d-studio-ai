@@ -8,14 +8,15 @@
     let bestDistanceSquared = maxDistanceSquared;
     for (const candidate of candidates) {
       if (!candidate || !Number.isFinite(candidate.screenX) || !Number.isFinite(candidate.screenY)) continue;
-      if (typeof acceptCandidate === 'function' && !acceptCandidate(candidate)) continue;
       const dx = candidate.screenX - pointer.x;
       const dy = candidate.screenY - pointer.y;
       const distanceSquared = dx * dx + dy * dy;
-      if (distanceSquared < bestDistanceSquared) {
-        best = candidate;
-        bestDistanceSquared = distanceSquared;
-      }
+      // Teure Sichtbarkeitsprüfungen erst für Kandidaten ausführen, die den
+      // bisherigen Treffer tatsächlich verbessern können.
+      if (distanceSquared >= bestDistanceSquared) continue;
+      if (typeof acceptCandidate === 'function' && !acceptCandidate(candidate)) continue;
+      best = candidate;
+      bestDistanceSquared = distanceSquared;
     }
     return best ? { ...best, distancePx: Math.sqrt(bestDistanceSquared) } : null;
   }

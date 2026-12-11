@@ -37,6 +37,22 @@ test('skips candidates rejected by the visibility predicate', () => {
   assert.equal(result.id, 'visible');
 });
 
+test('runs expensive candidate predicates only when a point can improve the current nearest hit', () => {
+  const candidates = [
+    { id: 'outside', screenX: 100, screenY: 100 },
+    { id: 'hidden-nearest', screenX: 1, screenY: 0 },
+    { id: 'visible-next', screenX: 2, screenY: 0 },
+    { id: 'farther-visible', screenX: 3, screenY: 0 }
+  ];
+  const checked = [];
+  const result = findNearestPoint(candidates, { x: 0, y: 0 }, 12, candidate => {
+    checked.push(candidate.id);
+    return candidate.id !== 'hidden-nearest';
+  });
+  assert.equal(result.id, 'visible-next');
+  assert.deepEqual(checked, ['hidden-nearest', 'visible-next']);
+});
+
 
 
 test('prefers a more precise snap kind when candidates are effectively tied', () => {
