@@ -651,3 +651,12 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 - Touch-Eingaben erzeugen keine Maus-Hover-Vorschau; die bestehende direkte Touch-/Klickauswahl bleibt davon unberührt.
 - Der vollständige Browser-Test erzeugt einen echten OCCT-B-Rep-Quader, lädt dessen native Flächen und prüft Hover, 3D-Klick, Listen-Synchronisierung und Erhalt der Auswahl nach dem Verlassen des Viewports.
 - Dieses Bedienungs- und Testpaket zählt noch nicht als zusätzlicher Fortschrittspunkt. Die Erhöhung erfolgt erst nach erfolgreichem Code-, OCCT- und vollständigem Browser-CI-Lauf.
+
+### Sichtbarkeitsgeprüfte native OCCT-Flächenauswahl – 11. Dezember 2026
+
+- Native Flächen-Hovervorschau, 3D-Klickauswahl und Push/Pull verwenden jetzt denselben Sichtbarkeitstest.
+- Ein Raycast auf transparente Flächen-Overlays allein reicht nicht aus, weil er den visuellen Tiefentest ignoriert. Deshalb wird zusätzlich der erste echte Szenentreffer geprüft.
+- Liegt ein anderes Modellobjekt vor dem ausgewählten OCCT-Körper, wird der Flächentreffer verworfen. Die Auswahl kann nicht mehr durch einen davorliegenden Körper hindurch erfolgen.
+- Der Browser-Regressionstest prüft einen echten OCCT-Flächentreffer zunächst ohne Verdeckung und anschliessend mit einem temporären, davor platzierten Testkörper. Die temporäre Geometrie wird danach vollständig entfernt.
+- Diese Änderung verbessert die Trefferzuverlässigkeit, zählt aber nicht als zusätzlicher Produktfortschrittspunkt. Die vollständige Abnahme erfolgt erst nach Code-, OCCT- und Browser-CI.
+

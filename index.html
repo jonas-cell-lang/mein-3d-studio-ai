@@ -4275,6 +4275,24 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       hoverOutline.update();
     }
   }
+  function getVisibleOcctFaceHit(overlay) {
+    if (!overlay?.group || !overlay.sourceMesh) return null;
+    const faceHit = raycaster.intersectObjects(overlay.group.children, false)[0];
+    if (!faceHit) return null;
+
+    // Overlay-Meshes liegen absichtlich auf den nativen Flächen und sind
+    // transparent. Raycasting allein ignoriert jedoch den sichtbaren Tiefentest
+    // und könnte eine Fläche durch ein davorliegendes Objekt hindurch treffen.
+    const overlayMeshes = new Set(overlay.group.children);
+    const visibleSceneHit = raycaster.intersectObjects(objects, true)
+      .find(hit => !overlayMeshes.has(hit.object));
+    if (!visibleSceneHit) return null;
+
+    let visibleRoot = visibleSceneHit.object;
+    while (visibleRoot && !objects.includes(visibleRoot)) visibleRoot = visibleRoot.parent;
+    return visibleRoot === overlay.sourceMesh ? faceHit : null;
+  }
+
   function updateOcctFaceHover(event) {
     const overlay = window.__silmoOcctFaceOverlay;
     if (!overlay) return;
@@ -4289,7 +4307,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           -((event.clientY - rect.top) / rect.height) * 2 + 1
         );
         raycaster.setFromCamera(pointerNDC, camera);
-        const hit = raycaster.intersectObjects(overlay.group.children, false)[0];
+        const hit = getVisibleOcctFaceHit(overlay);
         const candidate = hit?.object?.userData?.occtFaceIndex;
         if (Number.isInteger(candidate) && candidate >= 0 && candidate < overlay.faces.length) {
           nextIndex = candidate;
@@ -4301,6 +4319,48 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       updateOcctFaceHighlight();
     }
   }
+  window.__silmoOcctFaceOcclusionTest = () => {
+    const overlay = window.__silmoOcctFaceOverlay;
+    if (!overlay || overlay.sourceMesh !== selected) return null;
+    const point = window.__silmoOcctFacePickPoint?.();
+    if (!point) return null;
+    const rect = canvas.getBoundingClientRect();
+    pointerNDC.set(
+      ((point.x - rect.left) / rect.width) * 2 - 1,
+      -((point.y - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(pointerNDC, camera);
+    const unobstructed = getVisibleOcctFaceHit(overlay);
+    if (!unobstructed) return { visibleBeforeOcclusion: false, blockedAfterOcclusion: false };
+
+    const beforeCount = objects.length;
+    const direction = raycaster.ray.direction.clone().normalize();
+    const size = window.SILMOUnits.mmToWorldUnits(12);
+    const blocker = new THREE.Mesh(
+      new THREE.BoxGeometry(size, size, size),
+      new THREE.MeshBasicMaterial({ color: 0x777777, side: THREE.DoubleSide })
+    );
+    blocker.name = 'SILMO temporary face-pick occlusion test';
+    blocker.position.copy(unobstructed.point).addScaledVector(
+      direction, -window.SILMOUnits.mmToWorldUnits(10)
+    );
+    scene.add(blocker);
+    objects.push(blocker);
+    blocker.updateMatrixWorld(true);
+    try {
+      const blocked = getVisibleOcctFaceHit(overlay);
+      return {
+        visibleBeforeOcclusion: true,
+        blockedAfterOcclusion: blocked === null,
+        objectCountRestored: objects.length === beforeCount + 1
+      };
+    } finally {
+      objects.splice(objects.indexOf(blocker), 1);
+      scene.remove(blocker);
+      blocker.geometry.dispose();
+      blocker.material.dispose();
+    }
+  };
   function clearOcctFaceHover() {
     const overlay = window.__silmoOcctFaceOverlay;
     if (overlay && overlay.hoveredIndex !== null) {
@@ -7111,8 +7171,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const axisHit = gizmoHits.find(hit => hit.object.userData.axis || (hit.object.parent && hit.object.parent.userData.axis));
       if (occtPushPullDragMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
         const overlay = window.__silmoOcctFaceOverlay;
-        const faceHits = raycaster.intersectObjects(overlay.group.children, false);
-        const hit = faceHits[0];
+        const hit = getVisibleOcctFaceHit(overlay);
         const faceIndex = hit?.object?.userData?.occtFaceIndex;
         const shapeId = window.__silmoOcctObjectHandles?.get(selected);
         if (hit && Number.isInteger(faceIndex) && Number.isInteger(shapeId) && shapeId > 0 &&
@@ -7168,8 +7227,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         return;
       }
       if (occtFacePickMode && window.__silmoOcctFaceOverlay?.sourceMesh === selected) {
-        const faceHits = raycaster.intersectObjects(window.__silmoOcctFaceOverlay.group.children, false);
-        const faceIndex = faceHits[0]?.object.userData.occtFaceIndex;
+        const visibleFaceHit = getVisibleOcctFaceHit(window.__silmoOcctFaceOverlay);
+        const faceIndex = visibleFaceHit?.object?.userData?.occtFaceIndex;
         if (Number.isInteger(faceIndex)) {
           window.__silmoOcctFaceOverlay.selectedIndex = faceIndex;
           window.__silmoOcctFaceOverlay.hoveredIndex = null;

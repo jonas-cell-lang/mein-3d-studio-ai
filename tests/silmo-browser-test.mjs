@@ -821,6 +821,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(await page.locator('#occtFaceList').inputValue(), String(pickedFaceIndex),
     '3D-Klick hat die getroffene native Fläche nicht in der Liste ausgewählt');
 
+  const faceOcclusion = await page.evaluate(() => window.__silmoOcctFaceOcclusionTest());
+  assert.equal(faceOcclusion?.visibleBeforeOcclusion, true,
+    'Der ungehinderte native Flächentreffer wurde von der Sichtbarkeitsprüfung abgewiesen');
+  assert.equal(faceOcclusion?.blockedAfterOcclusion, true,
+    'Eine native OCCT-Fläche konnte trotz eines davorliegenden Körpers ausgewählt werden');
+  assert.equal(faceOcclusion?.objectCountRestored, true,
+    'Der temporäre Verdeckungstest hat die Szenenobjekte nicht sauber aufgeräumt');
+
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
