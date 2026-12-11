@@ -4288,17 +4288,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const faceHit = raycaster.intersectObjects(overlay.group.children, false)[0];
     if (!faceHit) return null;
 
-    // Overlay-Meshes liegen absichtlich auf den nativen Flächen und sind
-    // transparent. Raycasting allein ignoriert jedoch den sichtbaren Tiefentest
-    // und könnte eine Fläche durch ein davorliegendes Objekt hindurch treffen.
-    const overlayMeshes = new Set(overlay.group.children);
-    const visibleSceneHit = raycaster.intersectObjects(objects, true)
-      .find(hit => !overlayMeshes.has(hit.object));
-    if (!visibleSceneHit) return null;
-
-    let visibleRoot = visibleSceneHit.object;
-    while (visibleRoot && !objects.includes(visibleRoot)) visibleRoot = visibleRoot.parent;
-    return visibleRoot === overlay.sourceMesh ? faceHit : null;
+    // Die ausgewählte Quellgeometrie wird aus der Occluder-Prüfung
+    // ausgeschlossen: Ihre triangulierte Mesh-Oberfläche muss nicht exakt
+    // dieselbe Treffertiefe wie das native B-Rep-Overlay besitzen.
+    // Entscheidend ist nur, ob ein anderes Modellobjekt vor der Zielfläche liegt.
+    const otherObjects = objects.filter(object => object !== overlay.sourceMesh);
+    const occluderHit = otherObjects.length
+      ? raycaster.intersectObjects(otherObjects, true)[0]
+      : null;
+    const tolerance = window.SILMOUnits.mmToWorldUnits(0.01);
+    if (occluderHit && occluderHit.distance < faceHit.distance - tolerance) return null;
+    return faceHit;
   }
 
   function updateOcctFaceHover(event) {
