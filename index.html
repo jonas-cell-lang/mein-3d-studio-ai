@@ -4347,19 +4347,20 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     scene.add(blocker);
     objects.push(blocker);
     blocker.updateMatrixWorld(true);
+    let blockedAfterOcclusion = false;
     try {
-      const blocked = getVisibleOcctFaceHit(overlay);
-      return {
-        visibleBeforeOcclusion: true,
-        blockedAfterOcclusion: blocked === null,
-        objectCountRestored: objects.length === beforeCount + 1
-      };
+      blockedAfterOcclusion = getVisibleOcctFaceHit(overlay) === null;
     } finally {
       objects.splice(objects.indexOf(blocker), 1);
       scene.remove(blocker);
       blocker.geometry.dispose();
       blocker.material.dispose();
     }
+    return {
+      visibleBeforeOcclusion: true,
+      blockedAfterOcclusion,
+      objectCountRestored: objects.length === beforeCount
+    };
   };
   function clearOcctFaceHover() {
     const overlay = window.__silmoOcctFaceOverlay;
