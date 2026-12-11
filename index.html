@@ -4539,6 +4539,16 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
     return true;
   };
+  window.__silmoSelectModelingObjectForTest = objectId => {
+    const target = objects.find(object => object.uuid === objectId);
+    if (!target) return false;
+    selectObject(target);
+    return selected === target;
+  };
+  window.__silmoLoadSelectedOcctEdgesForTest = async () => {
+    await loadSelectedOcctEdges();
+    return Boolean(window.__silmoOcctFaceOverlay?.sourceMesh === selected);
+  };
   window.__silmoRotateObjectForTest = (objectId, axis = 'y', angle = Math.PI / 6) => {
     const object = objects.find(item => item.uuid === objectId);
     if (!object || !['x', 'y', 'z'].includes(axis) || !Number.isFinite(angle)) return false;

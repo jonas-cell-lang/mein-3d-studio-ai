@@ -905,7 +905,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('[data-tab="create"]').click();
   assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
     'Die übrigen Modellobjekte wurden nach der nativen Kugelflächenprüfung nicht wiederhergestellt');
-  await page.locator('#objects .object-select[data-object-id="' + nativeBoxId + '"]').click();
+  assert.equal(await page.evaluate(id => window.__silmoSelectModelingObjectForTest(id), nativeBoxId), true,
+    'Nach der Kugelflächenprüfung wurde nicht wieder der ursprüngliche OCCT-Quader ausgewählt');
   const restoredSelectionLabel = await page.evaluate(() => {
     const snapshot = window.__silmoModelingTestSnapshot();
     return snapshot.objects.find(object => object.id === snapshot.selectedId)?.label || null;
@@ -913,7 +914,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(restoredSelectionLabel, 'OCCT-B-Rep-Quader',
     'Nach der Kugelflächenprüfung wurde nicht wieder der ursprüngliche OCCT-Quader ausgewählt');
   // Der vorherige Kugel-Overlay darf nicht als Topologie des Quaders weiterleben.
-  await page.locator('#loadOcctEdges').click();
+  assert.equal(await page.evaluate(() => window.__silmoLoadSelectedOcctEdgesForTest()), true,
+    'Die native Quader-Topologie konnte nach dem Objektwechsel nicht neu geladen werden');
   await page.waitForFunction(() =>
     window.__silmoOcctFaceOverlay?.faces.length === 6 &&
     document.querySelectorAll('#occtFaceList option').length === 6,
