@@ -892,6 +892,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.match(nativeSphereRejection.pickerText, /Jetzt Modellfläche anklicken/,
     'Native Kugelfläche beendete den Auswahlmodus unerwartet');
   await page.locator('#pickFaceSketchPlane').click();
+  await page.locator('[data-tab="create"]').click();
   assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
     'Die übrigen Modellobjekte wurden nach der nativen Kugelflächenprüfung nicht wiederhergestellt');
   await page.locator('#objects .object-select').filter({ hasText: 'OCCT-B-Rep-Quader' }).click();
