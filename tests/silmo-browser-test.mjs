@@ -1090,11 +1090,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
         const a = new THREE.Vector3().fromBufferAttribute(attr, i).applyMatrix4(line.matrixWorld);
         const b = new THREE.Vector3().fromBufferAttribute(attr, i + 1).applyMatrix4(line.matrixWorld);
         const world = a.clone().add(b).multiplyScalar(0.5);
-        const projected = world.clone().project(window.__silmoCamera || window.camera);
+        const projected = world.clone().project(window.__silmoOcctCamera);
         const x = rect.left + (projected.x + 1) * rect.width / 2;
         const y = rect.top + (1 - projected.y) * rect.height / 2;
         if (projected.z < -1 || projected.z > 1 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
-        raycaster.setFromCamera(new THREE.Vector2(projected.x, projected.y), window.__silmoCamera || window.camera);
+        raycaster.setFromCamera(new THREE.Vector2(projected.x, projected.y), window.__silmoOcctCamera);
         const hit = raycaster.intersectObject(source, false)[0];
         if (!hit) continue;
         const hiddenMM = (world.distanceTo(raycaster.ray.origin) - hit.distance) / window.SILMOUnits.mmToWorldUnits(1);
@@ -1106,8 +1106,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
             let best = Infinity;
             other.updateMatrixWorld(true);
             for (let j = 0; j < positions.count - 1; j++) {
-              const p = new THREE.Vector3().fromBufferAttribute(positions, j).applyMatrix4(other.matrixWorld).project(window.__silmoCamera || window.camera);
-              const q = new THREE.Vector3().fromBufferAttribute(positions, j + 1).applyMatrix4(other.matrixWorld).project(window.__silmoCamera || window.camera);
+              const p = new THREE.Vector3().fromBufferAttribute(positions, j).applyMatrix4(other.matrixWorld).project(window.__silmoOcctCamera);
+              const q = new THREE.Vector3().fromBufferAttribute(positions, j + 1).applyMatrix4(other.matrixWorld).project(window.__silmoOcctCamera);
               const px = rect.left + (p.x + 1) * rect.width / 2, py = rect.top + (1 - p.y) * rect.height / 2;
               const qx = rect.left + (q.x + 1) * rect.width / 2, qy = rect.top + (1 - q.y) * rect.height / 2;
               const dx = qx - px, dy = qy - py, length2 = dx * dx + dy * dy;
