@@ -501,6 +501,15 @@ try {
     return overlay?.group?.children?.length > 0 &&
       overlay.faces?.length === overlay.group.children.length;
   }, null, { timeout: 20000 });
+  // Frühere Testkörper dürfen die native Zielfläche nicht zufällig verdecken.
+  // Die Verdeckung wird separat mit einem absichtlichen Testkörper geprüft.
+  const nativeOcctObjectId = await page.evaluate(() =>
+    window.__silmoOcctFaceOverlay?.sourceMesh?.uuid || null);
+  assert.ok(nativeOcctObjectId, 'Native OCCT-Testkörper besitzt keine Szenen-ID');
+  const nativeOcctObjectIsolated = await page.evaluate(id =>
+    window.__silmoIsolateModelingObjectForTest(id), nativeOcctObjectId);
+  assert.equal(nativeOcctObjectIsolated, true,
+    'Native OCCT-Testkörper konnte nicht von früheren Testobjekten isoliert werden');
   await page.locator('#toggleOcctFacePick').click();
   const nativeFacePoint = await page.evaluate(() => {
     const points = window.__silmoOcctPushPullDragTestPoints?.();
@@ -512,7 +521,9 @@ try {
     }
     return points.start;
   });
-  assert.ok(nativeFacePoint, 'Keine tatsächlich sichtbare OCCT-Fläche für den 3D-Hover-Test gefunden');
+  assert.ok(nativeFacePoint && Number.isFinite(nativeFacePoint.x) &&
+    Number.isFinite(nativeFacePoint.y),
+    'Keine tatsächlich sichtbare OCCT-Fläche für den 3D-Hover-Test gefunden: ' + JSON.stringify(nativeFacePoint));
   await page.mouse.move(nativeFacePoint.x, nativeFacePoint.y);
   await page.waitForFunction(() =>
     Number.isInteger(window.__silmoOcctFaceOverlay?.hoveredIndex), null, { timeout: 5000 });
@@ -535,14 +546,18 @@ try {
   assert.equal(await page.evaluate(() => window.__silmoOcctFaceOverlay.selectedIndex), hoveredFaceIndex,
     'Die dauerhafte Flächenauswahl ging beim Verlassen des Viewports verloren');
   await page.locator('#toggleOcctFacePick').click();
-  const nativeOcctObjectId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
-  assert.ok(nativeOcctObjectId, 'Der native OCCT-Testkörper ist nach der Flächenauswahl nicht mehr ausgewählt');
+  assert.equal(await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId), nativeOcctObjectId,
+    'Der native OCCT-Testkörper ist nach der Flächenauswahl nicht mehr ausgewählt');
   // Löschen liegt im Bearbeiten-Reiter; die Navigation verschiebt die Schaltfläche dorthin.
   await page.locator('[data-tab="edit"]').click();
   await page.locator('#delete').click();
   await page.waitForFunction(id =>
     !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id),
     nativeOcctObjectId, { timeout: 5000 });
+  const nativeOcctObjectsRestored = await page.evaluate(() =>
+    window.__silmoRestoreModelingObjectsForTest());
+  assert.equal(nativeOcctObjectsRestored, true,
+    'Vorhandene Modellobjekte wurden nach dem isolierten OCCT-Test nicht wiederhergestellt');
 
   await page.locator('[data-tab="draw"]').click();
   await page.locator('#pane-draw-right .inner-tab-nav button').filter({ hasText: 'Kontur' }).click();
