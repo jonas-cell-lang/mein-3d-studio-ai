@@ -1098,7 +1098,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.ok(Number.isFinite(volumeBeforeFillet) && volumeBeforeFillet > 0,
     'Der Ausgangskörper vor der Rundung besitzt kein messbares OCCT-Volumen');
-  await page.locator('#occtFilletRadius').fill('1');
+  await page.locator('#occtFilletPerEdgeRadii').fill('1/1.5');
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
@@ -1112,7 +1112,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     Math.abs(visibleFillet.workerVolumeMM3 - visibleFillet.volumeMM3) < 1e-7,
     'Sichtbare Kantenrundung hat keinen gültigen nativen OCCT-Solid erzeugt');
   assert.deepEqual(visibleFillet.edgeIndices, [pickedEdgeIndex]);
-  assert.equal(visibleFillet.radiusMM, 1);
+  assert.deepEqual(visibleFillet.radiusMM, [{ start: 1, end: 1.5 }],
+    'Die UI hat den individuellen Start-/Endradius nicht an OCCT übergeben');
   const filletUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(filletUndoGeneration);
