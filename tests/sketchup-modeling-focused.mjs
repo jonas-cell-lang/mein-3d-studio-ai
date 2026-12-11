@@ -489,8 +489,12 @@ try {
 
   // Native OCCT-Flächenauswahl: Hover-Vorschau, direkter 3D-Klick und
   // dauerhafte Auswahl müssen dieselbe echte B-Rep-Fläche verwenden.
+  const previousOcctShapeId = await page.evaluate(() => window.__silmoOcctLastCreated?.shapeId ?? null);
   await page.locator('#addOcctBox').click();
-  await page.waitForFunction(() => window.__silmoOcctObjectHandles?.size > 0, null, { timeout: 20000 });
+  await page.waitForFunction(previousId => {
+    const currentId = window.__silmoOcctLastCreated?.shapeId;
+    return Number.isInteger(currentId) && currentId > 0 && currentId !== previousId;
+  }, previousOcctShapeId, { timeout: 20000 });
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => {
     const overlay = window.__silmoOcctFaceOverlay;
