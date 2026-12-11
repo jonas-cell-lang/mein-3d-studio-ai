@@ -539,6 +539,27 @@ try {
   assert.ok(nativeOcctObjectId, 'Der native OCCT-Testkörper ist nach der Flächenauswahl nicht mehr ausgewählt');
   await page.locator('[data-tab="create"]').click();
   await page.locator('#pane-create-left .inner-tab-nav button').filter({ hasText: 'Objektliste' }).click();
+  const deleteDiagnostics = await page.evaluate(() => {
+    const element = document.querySelector('#delete');
+    const chain = [];
+    for (let node = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      chain.push({
+        tag: node.tagName, id: node.id, className: typeof node.className === 'string' ? node.className : '',
+        hidden: node.hidden, display: style.display, visibility: style.visibility,
+        ariaSelected: node.getAttribute('aria-selected')
+      });
+    }
+    return {
+      bodyClass: document.body.className,
+      selectedTopTabs: [...document.querySelectorAll('.tool-tab[aria-selected="true"]')].map(node => node.dataset.tab),
+      innerTabs: [...document.querySelectorAll('#pane-create-left .inner-tab-nav button')].map(node => ({
+        text: node.textContent, selected: node.getAttribute('aria-selected')
+      })),
+      chain
+    };
+  });
+  console.log('SILMO-DELETE-VISIBILITY-DIAGNOSTIC', JSON.stringify(deleteDiagnostics));
   await page.locator('#delete').click();
   await page.waitForFunction(id =>
     !window.__silmoModelingTestSnapshot().objects.some(object => object.id === id),
