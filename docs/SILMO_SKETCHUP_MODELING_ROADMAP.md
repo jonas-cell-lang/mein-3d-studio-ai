@@ -550,3 +550,13 @@ Als Nächstes wird die lokale Installation des geprüften Offline-Pakets auf dem
 - Der Projektroundtrip prüft eine mehrteilige Definition, eine weiterhin verbundene Instanz und eine eigenständige Kopie. Nach dem erneuten Öffnen darf eine Geometrieänderung an der Kopie weder das Original noch die verbundene Instanz verändern.
 - Unit- und Schema-Tests, isolierter Modellier-Test, Chromium, Safari-kompatibles WebKit und das Offline-Paket waren für Commit `5b5c78c` erfolgreich.
 - Noch offen bleiben weitergehende Komponentenbearbeitung und die persönliche UI-Abnahme. Der konservative Gesamtfortschritt bleibt bei **12 %**; es wird kein Prozentpunkt allein für diesen Einzelmeilenstein ergänzt.
+
+
+
+## Individuelle OCCT-Kantenrundungen – 11. Dezember 2026
+
+- Die Kantenrundung kann neben einem gemeinsamen Radius jetzt pro ausgewählter Kante einen eigenen Start- und Endradius an den OCCT-Kern übergeben.
+- Eingabeformat: ein Wertepaar je ausgewählter Kante, getrennt durch Semikolons; Start und Ende werden mit einem Schrägstrich getrennt. Beispiel: `1/1; 1,5/2`. Dezimalkommas werden unterstützt. Ein leeres Feld verwendet weiterhin den gemeinsamen Rundungsradius.
+- Die UI verlangt genau ein Wertepaar je ausgewählter Kante und prüft beide Radien auf den erlaubten Bereich von 0,01 bis 2000 mm, bevor der Worker aufgerufen wird. Ungültige Eingaben verändern den Ausgangskörper nicht.
+- Der Browser-Regressionstest prüft die Zurückweisung einer falschen Anzahl an Wertepaaren, die unveränderte Quellgeometrie und eine echte Rundung mit unterschiedlichen Start-/Endradien. Die vollständige CI-Abnahme läuft für den aktuellen Branch-Commit.
+- Kein Fortschrittspunkt wird allein für diese Funktion vergeben; die konservative Gesamtbewertung bleibt bis zur gewichteten Roadmap-Abnahme bei **12 %**.
