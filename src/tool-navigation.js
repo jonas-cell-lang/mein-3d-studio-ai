@@ -58,8 +58,6 @@
   const booleanSeparateButton=document.createElement('button'); booleanSeparateButton.type='button'; booleanSeparateButton.id='booleanSeparate'; booleanSeparateButton.className='wide'; booleanSeparateButton.textContent='↗ Verbindung lösen'; paneMap.create.left.appendChild(booleanSeparateButton);
   const booleanSeparateNote=document.createElement('p'); booleanSeparateNote.className='note'; booleanSeparateNote.textContent='Stellt die ursprünglichen Einzelobjekte einer verbundenen Form wieder her – auch nach dem Speichern und Öffnen.'; paneMap.create.left.appendChild(booleanSeparateNote);
   heading(paneMap.create.left,'Objektliste'); put(paneMap.create.left,'objects');
-  // Löschaktion direkt bei der Objektliste anzeigen, nicht in einem versteckten Alt-Panel belassen.
-  put(paneMap.create.left,'delete');
 
   heading(paneMap.draw.left,'2D-Skizze');
   const sketchIntro=document.createElement('p'); sketchIntro.className='note'; sketchIntro.textContent='Zeichne Rechtecke, Kreise, exakte Drei-Punkt-Bögen und freie geschlossene Konturen auf XY oder räumliche Linien auf XY, XZ oder YZ – mit Maus, Touch oder Apple Pencil. Extrudiere deine 2D-Skizze zu einem echten 3D-Körper.'; paneMap.draw.left.appendChild(sketchIntro);
