@@ -1098,7 +1098,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.ok(Number.isFinite(volumeBeforeFillet) && volumeBeforeFillet > 0,
     'Der Ausgangskörper vor der Rundung besitzt kein messbares OCCT-Volumen');
-  await page.locator('#occtFilletPerEdgeRadii').fill('1/1.5');
+  await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
