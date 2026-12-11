@@ -617,3 +617,11 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 **Abnahmepaket: native 3D-Kantenfase mit Undo/Redo und Projekt-Roundtrip – 1,0 Punkt.**
 
 **Fortschrittsstand: 14 von 100 Punkten = 14 %.** Die Erhöhung von 13 % auf 14 % beruht ausschliesslich auf diesem implementierten und vollständig automatisiert abgenommenen Paket. Die persönliche UI-Abnahme sowie weitere native Flächen-, Kanten- und Punktbearbeitung bleiben offen.
+
+
+## Sichtbarkeitsgeprüfte native 3D-Kantenauswahl – 11. Dezember 2026
+
+- Die Bildschirm-Trefferprüfung berücksichtigt jetzt zusätzlich die tatsächliche Vorderseite des ausgewählten OCCT-Körpers. Eine projizierte Rückkante wird verworfen, wenn sie hinter der zuerst getroffenen Körperoberfläche liegt.
+- Die Tiefenprüfung verwendet den tatsächlichen Klickstrahl, den nächstgelegenen Punkt auf dem 3D-Kantensegment und eine kleine numerische Toleranz von 0,05 mm. Die perspektivische Rückrechnung des Bildschirmparameters verhindert, dass der Tiefentest bei schräg zur Kamera verlaufenden Kanten auf einem falschen Punkt stattfindet.
+- Der Browser-Regressionstest sucht eine isolierte, tatsächlich verdeckte Rückkante und prüft, dass sie nicht durch den Körper hindurch ausgewählt werden kann. Der bestehende Test für eine sichtbare Kante innerhalb der 14-Pixel-Toleranz bleibt bestehen.
+- Dieses Paket zählt erst nach erfolgreichem Code-, OCCT- und vollständigem Browser-CI-Lauf. Die Gesamtfortschrittszahl wird bis dahin nicht erhöht.
