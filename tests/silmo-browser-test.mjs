@@ -1180,7 +1180,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(chamferEdgePoint && Number.isFinite(chamferEdgePoint.x) &&
     Number.isFinite(chamferEdgePoint.y),
     'Für die native Kante 2 wurde kein sichtbarer 3D-Auswahlpunkt berechnet');
-  await page.mouse.click(chamferEdgePoint.x, chamferEdgePoint.y);
+  await page.mouse.click(chamferEdgePoint.x + 8, chamferEdgePoint.y + 6);
   await page.waitForFunction(() =>
     document.querySelector('#occtEdgeList option[value="1"]')?.selected === true,
     null, { timeout: 5000 });
