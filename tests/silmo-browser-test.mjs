@@ -860,6 +860,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
       JSON.stringify({ nativeSketchPick, nativeSketchPoint }));
   await page.locator('#startSketch').click();
   await page.locator('#cancelSketch').click();
+  await page.locator('[data-tab="create"]').click();
 
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
