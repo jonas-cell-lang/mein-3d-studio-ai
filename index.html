@@ -1203,6 +1203,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const targetScreenPoint = project(targetWorldPoint);
       const end = { x: targetScreenPoint.x, y: targetScreenPoint.y };
       return { start: candidate.screen, end, faceIndex: overlay.selectedIndex,
+        normal: candidate.worldNormal.toArray(),
         normalViewDot: candidate.normalViewDot, visibleCandidateCount: candidates.length,
         targetDistanceMM: 5 };
     };

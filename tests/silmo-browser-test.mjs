@@ -850,8 +850,16 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   }));
   assert.equal(nativeSketchPick.pick?.geometryType, 'plane',
     'Die Zeichenebene wurde nicht anhand der nativen OCCT-Flächenart ausgewählt: ' + JSON.stringify(nativeSketchPick));
+  assert.ok(Number.isInteger(nativeSketchPick.pick?.faceIndex) &&
+    Number.isFinite(nativeSketchPick.pick?.areaMM2) && nativeSketchPick.pick.areaMM2 > 0,
+    'Die native Flächenauswahl enthält keine gültige B-Rep-Flächenkennung oder Fläche');
   assert.equal(nativeSketchPick.frame.active, true,
     'Die native OCCT-Flächenauswahl hat keinen aktiven Zeichenebenen-Frame erzeugt');
+  const nativeSketchNormalAlignment = nativeSketchPick.frame.normal.reduce(
+    (sum, value, axis) => sum + value * nativeSketchPoint.normal[axis], 0);
+  assert.ok(nativeSketchNormalAlignment > 0.99999,
+    'Die native B-Rep-Flächennormale wurde nicht korrekt in den Zeichenebenen-Frame übernommen: ' +
+      JSON.stringify({ nativeSketchPick, nativeSketchPoint }));
   await page.locator('#startSketch').click();
   await page.locator('#cancelSketch').click();
 
