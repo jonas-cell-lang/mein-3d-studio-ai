@@ -825,7 +825,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(faceOcclusion?.visibleBeforeOcclusion, true,
     'Der ungehinderte native Flächentreffer wurde von der Sichtbarkeitsprüfung abgewiesen');
   assert.equal(faceOcclusion?.blockedAfterOcclusion, true,
-    'Eine native OCCT-Fläche konnte trotz eines davorliegenden Körpers ausgewählt werden');
+    'Eine native OCCT-Fläche konnte trotz eines davorliegenden Körpers ausgewählt werden: ' +
+      JSON.stringify(faceOcclusion));
   assert.equal(faceOcclusion?.objectCountRestored, true,
     'Der temporäre Verdeckungstest hat die Szenenobjekte nicht sauber aufgeräumt');
 

@@ -4355,6 +4355,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     scene.add(blocker);
     objects.push(blocker);
     blocker.updateMatrixWorld(true);
+    const faceDistance = unobstructed.distance;
+    const blockerHit = raycaster.intersectObject(blocker, false)[0] || null;
+    const blockerDistance = blockerHit?.distance ?? null;
+    const blockerIncluded = objects.includes(blocker);
     let blockedAfterOcclusion = false;
     try {
       blockedAfterOcclusion = getVisibleOcctFaceHit(overlay) === null;
@@ -4367,7 +4371,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     return {
       visibleBeforeOcclusion: true,
       blockedAfterOcclusion,
-      objectCountRestored: objects.length === beforeCount
+      objectCountRestored: objects.length === beforeCount,
+      faceDistance,
+      blockerDistance,
+      blockerIncluded,
+      blockerCloserThanFace: Number.isFinite(blockerDistance) && blockerDistance < faceDistance
     };
   };
   function clearOcctFaceHover() {
