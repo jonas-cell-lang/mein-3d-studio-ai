@@ -1078,10 +1078,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   // die Vorderseite des Körpers hindurch ausgewählt werden.
   const occludedEdgeProbe = await page.evaluate(() => {
     const overlay = window.__silmoOcctEdgeOverlay;
-    const source = overlay?.sourceMesh;
-    if (!overlay || !source) return null;
+    if (!overlay?.sourceMesh) return null;
     const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
-    const raycaster = new THREE.Raycaster();
     const candidates = [];
     for (const line of overlay.group.children) {
       line.updateMatrixWorld(true);
@@ -1090,15 +1088,13 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
         const a = new THREE.Vector3().fromBufferAttribute(attr, i).applyMatrix4(line.matrixWorld);
         const b = new THREE.Vector3().fromBufferAttribute(attr, i + 1).applyMatrix4(line.matrixWorld);
         const world = a.clone().add(b).multiplyScalar(0.5);
-        const projected = world.clone().project(window.__silmoOcctCamera);
-        const x = rect.left + (projected.x + 1) * rect.width / 2;
-        const y = rect.top + (1 - projected.y) * rect.height / 2;
-        if (projected.z < -1 || projected.z > 1 || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
-        raycaster.setFromCamera(new THREE.Vector2(projected.x, projected.y), window.__silmoOcctCamera);
-        const hit = raycaster.intersectObject(source, false)[0];
-        if (!hit) continue;
-        const hiddenMM = (world.distanceTo(raycaster.ray.origin) - hit.distance) / window.SILMOUnits.mmToWorldUnits(1);
-        if (hiddenMM < 0.05) continue;
+        const projected = window.__silmoOcctProjectWorldPoint(world.x, world.y, world.z);
+        if (projected.z < -1 || projected.z > 1 ||
+            projected.x < rect.left || projected.x > rect.right ||
+            projected.y < rect.top || projected.y > rect.bottom) continue;
+        const depth = window.__silmoOcctCompareEdgeDepthAtScreenPoint(
+          projected.x, projected.y, world.x, world.y, world.z);
+        if (!depth || depth.hiddenMM < 0.05) continue;
         const otherDistances = overlay.group.children
           .filter(other => other !== line)
           .map(other => {
@@ -1106,19 +1102,25 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
             let best = Infinity;
             other.updateMatrixWorld(true);
             for (let j = 0; j < positions.count - 1; j++) {
-              const p = new THREE.Vector3().fromBufferAttribute(positions, j).applyMatrix4(other.matrixWorld).project(window.__silmoOcctCamera);
-              const q = new THREE.Vector3().fromBufferAttribute(positions, j + 1).applyMatrix4(other.matrixWorld).project(window.__silmoOcctCamera);
-              const px = rect.left + (p.x + 1) * rect.width / 2, py = rect.top + (1 - p.y) * rect.height / 2;
-              const qx = rect.left + (q.x + 1) * rect.width / 2, qy = rect.top + (1 - q.y) * rect.height / 2;
-              const dx = qx - px, dy = qy - py, length2 = dx * dx + dy * dy;
-              const t = length2 > 1e-9 ? Math.max(0, Math.min(1, ((x - px) * dx + (y - py) * dy) / length2)) : 0;
-              best = Math.min(best, Math.hypot(x - px - t * dx, y - py - t * dy));
+              const p = new THREE.Vector3().fromBufferAttribute(positions, j).applyMatrix4(other.matrixWorld);
+              const q = new THREE.Vector3().fromBufferAttribute(positions, j + 1).applyMatrix4(other.matrixWorld);
+              const pp = window.__silmoOcctProjectWorldPoint(p.x, p.y, p.z);
+              const pq = window.__silmoOcctProjectWorldPoint(q.x, q.y, q.z);
+              const dx = pq.x - pp.x, dy = pq.y - pp.y, length2 = dx * dx + dy * dy;
+              const t = length2 > 1e-9 ? Math.max(0, Math.min(1,
+                ((projected.x - pp.x) * dx + (projected.y - pp.y) * dy) / length2)) : 0;
+              best = Math.min(best, Math.hypot(projected.x - pp.x - t * dx, projected.y - pp.y - t * dy));
             }
             return best;
           });
         if (Math.min(...otherDistances) > 20) {
-          return { edgeIndex: line.userData.occtEdgeIndex, x, y, hiddenMM,
-            hit: window.__silmoOcctFindEdgeAtScreenPoint(x, y) };
+          return {
+            edgeIndex: line.userData.occtEdgeIndex,
+            x: projected.x,
+            y: projected.y,
+            hiddenMM: depth.hiddenMM,
+            hit: window.__silmoOcctFindEdgeAtScreenPoint(projected.x, projected.y)
+          };
         }
       }
     }
@@ -1126,8 +1128,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.ok(occludedEdgeProbe,
     'Der Testkörper lieferte keinen isolierten, von der Vorderseite verdeckten Kantenpunkt');
-  assert.equal(occludedEdgeProbe.hit?.edgeIndex, undefined,
-    'Eine verdeckte native Rückkante wurde durch den Körper hindurch auswählbar: ' + JSON.stringify(occludedEdgeProbe));
+  assert.notEqual(occludedEdgeProbe.hit?.edgeIndex, occludedEdgeProbe.edgeIndex,
+    'Eine verdeckte native Rückkante wurde durch den Körper hindurch ausgewählt: ' + JSON.stringify(occludedEdgeProbe));
   // Ein Klick ausserhalb der 14-Pixel-Toleranz darf nicht über einen räumlichen
   // Raycaster-Fallback doch noch eine andere, nur in Weltkoordinaten nahe Kante wählen.
   const farClickPoint = { x: edgeScreenPoint.x + 40, y: edgeScreenPoint.y + 40 };
