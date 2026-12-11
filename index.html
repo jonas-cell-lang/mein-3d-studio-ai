@@ -1141,7 +1141,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           vertexCount: positions?.count || 0, indexCount: indices?.count || 0,
           triangleCount: indices ? Math.floor(indices.count / 3) : 0,
           degenerateTriangles: 0, behindCamera: 0, outsideViewport: 0,
-          backFacing: 0, raycastMisses: 0, raycastHits: 0, firstNormalViewDot: null };
+          backFacing: 0, raycastMisses: 0, raycastHits: 0, occlusionRejected: 0, firstNormalViewDot: null };
         diagnostics.push(faceDiagnostic);
         if (!positions || !indices) continue;
         // Derive a point from the interior of an actual triangle. The center of
@@ -1175,6 +1175,14 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           const faceHits = raycaster.intersectObject(faceMesh, false);
           if (!faceHits.length) { faceDiagnostic.raycastMisses++; continue; }
           faceDiagnostic.raycastHits++;
+          // Der Testpunkt muss auch im vollständigen Modell sichtbar sein.
+          // Sonst würde die Testhilfe absichtlich eine verdeckte Fläche wählen
+          // und damit die neue, korrekte Laufzeit-Sichtbarkeitsprüfung umgehen.
+          const visibleFaceHit = getVisibleOcctFaceHit(overlay);
+          if (visibleFaceHit?.object !== faceMesh) {
+            faceDiagnostic.occlusionRejected++;
+            continue;
+          }
           candidates.push({ faceMesh, worldPoint, worldNormal, normalViewDot, screen });
         }
       }
