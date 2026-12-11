@@ -1,4 +1,5 @@
 import { OcctKernel } from "occt-wasm";
+import { createRetainedShape } from "./shape-ownership.mjs";
 
 let kernel = null;
 let initialization = null;
@@ -181,15 +182,20 @@ async function execute(method, args) {
         throw new Error(name + " muss zwischen 0.01 und 2000 mm liegen.");
       }
     }
-    const shape = kernel.makeBox(widthMM, depthMM, heightMM);
-    const mesh = serializeMesh(kernel.tessellate(shape));
-    const shapeId = nextShapeId++;
-    shapes.set(shapeId, shape);
-    return {
-      shapeId,
-      volumeMM3: kernel.getVolume(shape),
-      mesh
-    };
+    return createRetainedShape(
+      kernel,
+      shapes,
+      () => kernel.makeBox(widthMM, depthMM, heightMM),
+      shape => {
+        const volumeMM3 = kernel.getVolume(shape);
+        const mesh = serializeMesh(kernel.tessellate(shape));
+        if (!Number.isFinite(volumeMM3) || volumeMM3 <= 0 || !kernel.isValid(shape)) {
+          throw new Error("OCCT-Quader besitzt kein gültiges positives Volumen oder keinen gültigen Solid.");
+        }
+        return { volumeMM3, mesh };
+      },
+      () => nextShapeId++
+    );
   }
 
   if (method === "createExtrusion") {

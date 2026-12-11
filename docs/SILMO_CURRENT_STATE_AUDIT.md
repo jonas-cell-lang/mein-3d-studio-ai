@@ -148,3 +148,11 @@ Diese Punkte sind keine Behauptung, dass die Anwendung gar nichts davon kann; si
 - Keine Behauptung „CAD-genau“, solange nur eine Mesh-Näherung getestet wurde.
 - Keine automatische Veröffentlichung bei fehlgeschlagenen Tests.
 - Reale Druck- und Fotoergebnisse werden separat von synthetischen Tests beurteilt.
+
+## Ergänzende Codeprüfung – OCCT-Shape-Lebenszyklus – 11. Dezember 2026
+
+- Die Repository-Inventur und gezielte Quellcodeprüfung umfassten die Anwendungsdateien, Testdateien, Projektformat-, Einheiten-, Undo/Redo-, Objekttransformations-, Ressourcenverwaltungs- und OCCT-Worker-Module.
+- Im Produktions-Worker wurde ein asymmetrischer Fehlerpfad bei `createBox` gefunden: Nach erfolgreicher OCCT-Körpererzeugung konnte eine fehlgeschlagene Tessellierung den temporären Kernel-Handle ohne Freigabe zurücklassen. Zusätzlich wurde das Quader-Volumen nicht auf einen endlichen positiven Wert und die Kernel-Validität geprüft.
+- Die Shape-Übernahme wurde in eine separat getestete Ownership-Funktion verschoben. Ein Shape wird erst nach erfolgreicher Ergebnisprüfung in die dauerhafte Handle-Map übernommen; bei jedem vorherigen Fehler wird es freigegeben.
+- Der Quaderpfad prüft nun zusätzlich positives endliches Volumen und die OCCT-Kernel-Validität. Bestehende erfolgreiche Rückgabedaten bleiben kompatibel.
+- Dieser Robustheitsfix zählt nicht als zusätzlicher Produktfortschrittspunkt.
