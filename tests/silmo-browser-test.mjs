@@ -792,6 +792,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const filletSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const nativeBoxId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.ok(nativeBoxId, 'Der für den nativen Flächenskizzen-Test erzeugte Quader ist nicht ausgewählt');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
@@ -895,7 +897,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('[data-tab="create"]').click();
   assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
     'Die übrigen Modellobjekte wurden nach der nativen Kugelflächenprüfung nicht wiederhergestellt');
-  await page.locator('#objects .object-select').filter({ hasText: 'OCCT-B-Rep-Quader' }).click();
+  await page.locator('#objects .object-select[data-object-id="' + nativeBoxId + '"]').click();
   const restoredSelectionLabel = await page.evaluate(() => {
     const snapshot = window.__silmoModelingTestSnapshot();
     return snapshot.objects.find(object => object.id === snapshot.selectedId)?.label || null;
