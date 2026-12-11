@@ -51,6 +51,8 @@
 
   heading(paneMap.create.left,'Objekte');
   ['addCube','addOcctBox','addOcctCylinder','addOcctSphere','addOcctCone','addOcctTorus','addSphere','addCylinder','addCone','addHexPrism','addTorus','duplicate'].forEach(id=>put(paneMap.create.left,id));
+  // Löschen gehört zur normalen Objektverwaltung und muss im Modellieren-Reiter erreichbar bleiben.
+  put(paneMap.create.left,'delete');
   heading(paneMap.create.left,'Formen kombinieren');
   const booleanHelp=document.createElement('p'); booleanHelp.className='note'; booleanHelp.textContent='Wähle mindestens zwei Objekte in der Objektliste. Mit Strg-Klick kannst du mehrere auswählen. Das erste ausgewählte Objekt ist die Grundform.'; paneMap.create.left.appendChild(booleanHelp);
   ['booleanUnion','booleanSubtract','booleanIntersect'].forEach(id=>put(paneMap.create.left,id));
