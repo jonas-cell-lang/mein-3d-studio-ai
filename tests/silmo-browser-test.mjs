@@ -794,6 +794,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   console.log('SILMO-FILLET-COUNT-AFTER-BOX', JSON.stringify(await page.evaluate(() => window.__silmoModelingTestSnapshot())));
   assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-fillet-fixture')), true);
+  const filletFixtureId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), filletFixtureId), true,
+    'Fillet-Testquader konnte nicht von überlappenden Szenenobjekten isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
@@ -1400,6 +1403,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     status: document.querySelector('#status')?.textContent || '',
     marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
   }));
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die zuvor isolierten Szenenobjekte konnten nach dem Fillet-Test nicht wiederhergestellt werden');
   assert.equal(filletCleanupAfter.count, filletSceneStart,
     'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden: ' +
       JSON.stringify({ filletSceneStart, before: filletCleanupBefore, after: filletCleanupAfter }));
@@ -1409,6 +1414,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-chamfer-fixture')), true);
+  const chamferFixtureId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), chamferFixtureId), true,
+    'Chamfer-Testquader konnte nicht von überlappenden Szenenobjekten isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   // Die Fase muss wie die Rundung direkt an einer nativen 3D-Kante
