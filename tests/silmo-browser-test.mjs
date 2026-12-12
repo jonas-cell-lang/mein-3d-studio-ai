@@ -1340,6 +1340,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(filletSourceAfterValidation, filletSourceBeforeValidation.shapeId,
     'Eine ungültige Radiusliste hat den ursprünglichen OCCT-Körper verändert');
   await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
+  const filletOverlayShapeId = await page.evaluate(() => window.__silmoOcctEdgeOverlay?.sourceShapeId);
+  await page.evaluate(() => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = -1; });
+  await page.locator('#applyOcctFillet').click();
+  assert.match(await page.locator('#status').innerText(), /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
+    'Die Rundung hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen');
+  await page.evaluate(shapeId => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = shapeId; }, filletOverlayShapeId);
   console.log('SILMO-FILLET-BEFORE-APPLY', JSON.stringify(await page.evaluate(() => ({snapshot: window.__silmoModelingTestSnapshot(), selectedLabel: window.__silmoSelectedObject?.userData?.label || null, edgeSourceLabel: window.__silmoOcctEdgeOverlay?.sourceMesh?.userData?.label || null, selectedMatchesEdgeSource: window.__silmoOcctEdgeOverlay?.sourceMesh === window.__silmoSelectedObject, selectedHandle: window.__silmoOcctObjectHandles?.get(window.__silmoSelectedObject) ?? null}))));
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
@@ -1426,6 +1432,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(chamferViewportSelection.highlight, 0xffbd4a,
     'Die für die Fase ausgewählte 3D-Kante wurde nicht orange markiert');
   await page.locator('#occtChamferDistance').fill('1');
+  const chamferOverlayShapeId = await page.evaluate(() => window.__silmoOcctEdgeOverlay?.sourceShapeId);
+  await page.evaluate(() => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = -1; });
+  await page.locator('#applyOcctChamfer').click();
+  assert.match(await page.locator('#status').innerText(), /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
+    'Die Fase hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen');
+  await page.evaluate(shapeId => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = shapeId; }, chamferOverlayShapeId);
   await page.locator('#applyOcctChamfer').click();
   await page.waitForFunction(() => /^Echte OCCT-Kantenfase erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const visibleChamfer = await page.evaluate(async () => ({
@@ -1518,6 +1530,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Chamfer-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die zuvor isolierten Szenenobjekte konnten nach dem Chamfer-Test nicht wiederhergestellt werden');
   assert.equal(await page.locator('#objects .object-row').count(), chamferSceneStart,
     'Der Testkörper für die sichtbare Kantenfase konnte nicht entfernt werden');
 
