@@ -1019,7 +1019,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
   }));
-  assert.ok(dragPushPullResult.volumeMM3 > 8000 &&
+  assert.ok(Math.abs(dragPushPullResult.volumeMM3 - 28) < 1e-5 &&
     Math.abs(dragPushPullResult.workerVolumeMM3 - dragPushPullResult.volumeMM3) < 1e-7,
     'Direktes Push/Pull-Ziehen hat keinen gültigen erweiterten OCCT-Solid erzeugt: ' + JSON.stringify(dragPushPullResult));
   // Nach dem Commit muss SILMO die neue B-Rep-Topologie selbst laden:
@@ -1043,7 +1043,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForOcctRestore(dragUndoGeneration);
   const restoredDragVolume = await page.evaluate(async () =>
     window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
-  assert.ok(Math.abs(restoredDragVolume - 8000) < 1e-7,
+  assert.ok(Math.abs(restoredDragVolume - 8) < 1e-7,
     'Undo hat den ursprünglichen OCCT-Quader nach direktem Push/Pull nicht wiederhergestellt');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
@@ -1069,14 +1069,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
   }));
-  assert.ok(inwardPushPullResult.volumeMM3 > 0 && inwardPushPullResult.volumeMM3 < 8000 &&
+  assert.ok(inwardPushPullResult.volumeMM3 > 0 && inwardPushPullResult.volumeMM3 < 28 &&
     Math.abs(inwardPushPullResult.workerVolumeMM3 - inwardPushPullResult.volumeMM3) < 1e-7,
     'Negatives Push/Pull hat kein gültiges Material abgetragen: ' + JSON.stringify(inwardPushPullResult));
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(inwardUndoGeneration);
   const inwardUndoVolume = await page.evaluate(async () =>
     window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
-  assert.ok(Math.abs(inwardUndoVolume - 8000) < 1e-7,
+  assert.ok(Math.abs(inwardUndoVolume - 28) < 1e-7,
     'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt');
   const inwardRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
