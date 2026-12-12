@@ -4506,6 +4506,11 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     return { extentMM: worldUnitsToMm(max - min), minWorld: min, maxWorld: max };
   };
+  window.__silmoSelectedOcctVolumeForTest = async () => {
+    const shapeId = selected && window.__silmoOcctObjectHandles?.get(selected);
+    if (!Number.isInteger(shapeId) || shapeId <= 0 || !window.__silmoOcctClient) return null;
+    return window.__silmoOcctClient.getVolume(shapeId);
+  };
   window.__silmoModelingTestSnapshot = () => ({
     selectedId: selected?.uuid || null,
     sketchMode: !!sketchMode,
