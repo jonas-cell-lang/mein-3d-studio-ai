@@ -1376,10 +1376,23 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForOcctRestore(finalFilletUndoGeneration);
   assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-fillet-fixture'), true,
     'Fillet-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
+  const filletCleanupBefore = await page.evaluate(() => ({
+    count: window.__silmoModelingTestSnapshot().objects.length,
+    selectedId: window.__silmoModelingTestSnapshot().selectedId,
+    selected: window.__silmoModelingTestSnapshot().objects.filter(object => object.id === window.__silmoModelingTestSnapshot().selectedId),
+    marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
+  }));
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  assert.equal(await page.locator('#objects .object-row').count(), filletSceneStart,
-    'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden');
+  const filletCleanupAfter = await page.evaluate(() => ({
+    count: window.__silmoModelingTestSnapshot().objects.length,
+    selectedId: window.__silmoModelingTestSnapshot().selectedId,
+    status: document.querySelector('#status')?.textContent || '',
+    marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
+  }));
+  assert.equal(filletCleanupAfter.count, filletSceneStart,
+    'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden: ' +
+      JSON.stringify({ filletSceneStart, before: filletCleanupBefore, after: filletCleanupAfter }));
 
   // Sichtbarer Chamfer-Workflow: echte B-Rep-Fase mit Projekt-/Undo-Rezept.
   const chamferSceneStart = await page.locator('#objects .object-row').count();
