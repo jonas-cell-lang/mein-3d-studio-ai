@@ -1,67 +1,33 @@
 # SILMO lokal starten
 
-Diese Anleitung startet die SILMO-Web-App lokal mit den festgelegten, kostenlosen Open-Source-Abhängigkeiten. Three.js und die STL-Erweiterungen werden aus der exakt versionierten npm-Abhängigkeit lokal bereitgestellt; die App braucht dafür keine CDN-Verbindung.
+SILMO wird lokal als CAD-Anwendung gestartet. Der lokale Server verwendet ausschliesslich die Python-Standardbibliothek und benötigt keine zusätzlichen Python-Pakete.
 
-## Voraussetzungen
+## Windows – Start
 
-- macOS, Windows oder Linux
-- Node.js 22 oder neuer (npm ist enthalten)
-- Python 3
+1. Den SILMO-Projektordner entpacken.
+2. `start-silmo-local.cmd` doppelklicken.
+3. Im Browser `http://127.0.0.1:4173/` öffnen.
+4. Das schwarze Startfenster geöffnet lassen. Mit `Ctrl+C` kann SILMO beendet werden.
 
-## Einmalige Einrichtung
+Der Server ist nur an `127.0.0.1` gebunden und stellt keine Bambu- oder Drucker-Verbindung bereit.
 
-1. Das Repository von GitHub herunterladen oder klonen.
-2. Terminal bzw. PowerShell im Projektordner öffnen.
-3. Die festgelegten Abhängigkeiten installieren:
+## Wichtiger Unterschied: Server und 3D-Laufzeit
 
-   ```sh
-   npm ci
-   ```
+Der Python-Server stellt die Dateien bereit. Er installiert oder erstellt nicht automatisch die 3D-Laufzeit.
 
-4. Den gepinnten OCCT-WASM-Worker-Build installieren und erstellen:
+Für die vollständige 3D-Ansicht müssen diese Dateien vorhanden sein:
 
-   ```sh
-   npm install --prefix research/geometry-kernel-prototype --no-audit --no-fund
-   npm run build:worker --prefix research/geometry-kernel-prototype
-   ```
+- `vendor/three/three.min.js`
+- `vendor/three/STLLoader.js`
+- `vendor/three/STLExporter.js`
+- `vendor/occt/silmo-occt-worker.js`
+- `vendor/occt/occt-wasm.wasm`
 
-5. Die lokalen Laufzeitdateien vorbereiten:
+Fehlen Dateien, zeigt das Startfenster eine Warnung. Die Oberfläche kann trotzdem geöffnet werden; 3D-Ansicht und OCCT-Kern sind dann aber nicht vollständig funktionsfähig.
 
-   ```sh
-   npm run prepare:runtime
-   ```
+## Laufzeit einmalig erstellen
 
-Der Vorbereitungsschritt erstellt die ignorierten Ordner `vendor/three/` und `vendor/occt/`. Sie enthalten Three.js r128, die STL-Erweiterungen, den gebündelten OCCT-Worker und `occt-wasm.wasm`. Die generierten Dateien werden nicht von Hand bearbeitet.
-
-## Start unter macOS und Linux
-
-Im Projektordner:
-
-```sh
-python3 -m http.server 4173
-```
-
-Danach im Browser öffnen:
-
-```
-http://localhost:4173/
-```
-
-## Start unter Windows
-
-Im Projektordner PowerShell öffnen:
-
-```powershell
-py -3 -m http.server 4173
-```
-
-Danach im Browser `http://localhost:4173/` öffnen.
-
-Die Terminal-Anwendung muss geöffnet bleiben, solange SILMO läuft. Zum Beenden `Ctrl+C` drücken.
-
-## Nach einem frischen Checkout
-
-Bei jedem neuen Checkout oder wenn `node_modules/` bzw. `vendor/` gelöscht wurden, die Einrichtung erneut ausführen:
+Die Laufzeitdateien werden aus den festgelegten kostenlosen Open-Source-Abhängigkeiten erzeugt. Dafür werden Node.js 22 oder neuer und eine Internetverbindung für die Paketinstallation benötigt:
 
 ```sh
 npm ci
@@ -70,11 +36,11 @@ npm run build:worker --prefix research/geometry-kernel-prototype
 npm run prepare:runtime
 ```
 
-## Wichtige Hinweise
+Danach kann SILMO jederzeit wieder mit `start-silmo-local.cmd` gestartet werden. Für den normalen Start ist Node.js nicht erforderlich.
 
-- `npm ci` installiert exakt die in der Root-`package-lock.json` festgelegte Three.js-Version. Der OCCT-Prototyp verwendet separat direkt gepinnte Paketversionen; `occt-wasm` ist auf 5.17.2 festgelegt.
-- Die Vorbereitung kopiert nur die Three.js-Dateien aus dem installierten Paket in `vendor/three/`; die Quellversion bleibt unverändert.
-- `node_modules/` und `vendor/` sind generierte Ordner und werden nicht eingecheckt.
-- Der lokale Webserver stellt nur Projektdateien bereit. Er verändert weder GitHub noch die öffentliche Live-App.
-- SILMO muss über den lokalen Webserver gestartet werden, nicht durch direktes Öffnen der HTML-Datei (`file://`).
-- Der Browser lädt Three.js aus `./vendor/three/` und den OCCT-Kern bei Bedarf aus `./vendor/occt/`; beide Runtime-Pfade benötigen kein externes CDN. Die lokalen App-Module umfassen `src/developer-diagnostics.js`, `src/tool-navigation.js`, `src/units.js`, `src/tolerances.js`, `src/csg.js`, `src/project-schema.js`, `src/project-geometry.js`, `src/project-io.js`, `src/tutorial.js` und `src/image-studio.js`, `src/primitive-geometry.js`.
+## Sicherheit und Grenzen
+
+- Der lokale Server ist ausschliesslich auf diesem Laptop erreichbar.
+- Versteckte Dateien, Git-Metadaten, Entwicklungsordner und Skripte werden nicht über die Weboberfläche ausgeliefert.
+- Der Server startet keine Druckaufträge und kommuniziert nicht mit Bambu Studio.
+- Die Einrichtung und Nutzung verursacht keine Lizenzkosten; für den Runtime-Build ist lediglich ein einmaliger Download der festgelegten Pakete nötig.
