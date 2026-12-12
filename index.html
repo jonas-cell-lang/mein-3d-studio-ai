@@ -4511,6 +4511,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!Number.isInteger(shapeId) || shapeId <= 0 || !window.__silmoOcctClient) return null;
     return window.__silmoOcctClient.getVolume(shapeId);
   };
+  window.__silmoMarkSelectedObjectForTest = marker => {
+    if (!selected || typeof marker !== 'string' || !marker.trim()) return false;
+    selected.userData.__silmoTestMarker = marker;
+    return true;
+  };
+  window.__silmoSelectObjectByTestMarker = marker => {
+    const target = objects.find(object => object.userData.__silmoTestMarker === marker);
+    if (!target) return false;
+    selectObject(target);
+    return selected === target;
+  };
   window.__silmoModelingTestSnapshot = () => ({
     selectedId: selected?.uuid || null,
     sketchMode: !!sketchMode,
