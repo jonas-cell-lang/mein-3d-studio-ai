@@ -1410,14 +1410,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   }));
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die zuvor isolierten Szenenobjekte konnten nach dem Fillet-Test nicht wiederhergestellt werden');
   const filletCleanupAfter = await page.evaluate(() => ({
     count: window.__silmoModelingTestSnapshot().objects.length,
     selectedId: window.__silmoModelingTestSnapshot().selectedId,
     status: document.querySelector('#status')?.textContent || '',
     marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
   }));
-  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
-    'Die zuvor isolierten Szenenobjekte konnten nach dem Fillet-Test nicht wiederhergestellt werden');
   assert.equal(filletCleanupAfter.count, filletSceneStart,
     'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden: ' +
       JSON.stringify({ filletSceneStart, before: filletCleanupBefore, after: filletCleanupAfter }));
