@@ -94,6 +94,15 @@ async function waitForOcctRestore(previousGeneration) {
     if (window.__silmoOcctRestorePromise) await window.__silmoOcctRestorePromise;
   });
 }
+async function selectLastObjectByLabel(label) {
+  const objectId = await page.evaluate(value =>
+    window.__silmoModelingTestSnapshot().objects
+      .filter(object => object.label === value)
+      .at(-1)?.id || null, label);
+  assert.ok(objectId, 'Kein Testobjekt mit Label "' + label + '" gefunden');
+  assert.equal(await page.evaluate(id => window.__silmoSelectModelingObjectForTest(id), objectId),
+    true, 'Das gezielt ausgewählte Testobjekt konnte nicht aktiviert werden');
+}
 page.on('pageerror', error => pageErrors.push(error.stack || error.message));
 page.on('console', message => {
   if (message.type() === 'error' && !allowExpectedConsoleError) pageErrors.push('console: ' + message.text());
@@ -1373,6 +1382,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalFilletUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalFilletUndoGeneration);
+  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), filletSceneStart,
@@ -1493,6 +1503,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalChamferUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalChamferUndoGeneration);
+  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), chamferSceneStart,
@@ -1608,6 +1619,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalDraftUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalDraftUndoGeneration);
+  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), draftSceneStart,
