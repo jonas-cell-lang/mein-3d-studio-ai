@@ -1822,12 +1822,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (!sourceMesh || !Number.isInteger(shapeId) || shapeId <= 0) {
       status.textContent = 'Der ausgewählte Körper besitzt keinen aktiven OCCT-B-Rep-Handle.'; return;
     }
-    const edgeOverlay = window.__silmoOcctEdgeOverlay;
-    if (!edgeOverlay || edgeOverlay.sourceMesh !== sourceMesh || edgeOverlay.sourceShapeId !== shapeId ||
-        window.__silmoOcctObjectHandles?.get(edgeOverlay.sourceMesh) !== shapeId) {
-      status.textContent = 'Die geladene Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper. Bitte Kanten neu laden.';
-      return;
-    }
     if (!edgeIndices.length || edgeIndices.some(index => !Number.isInteger(index) || index < 0)) {
       status.textContent = 'Bitte mindestens eine native Kante auswählen.'; return;
     }
@@ -1929,12 +1923,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const distanceMM = Number($('occtChamferDistance').value);
     if (!sourceMesh || !Number.isInteger(shapeId) || shapeId <= 0) {
       status.textContent = 'Der ausgewählte Körper besitzt keinen aktiven OCCT-B-Rep-Handle.'; return;
-    }
-    const edgeOverlay = window.__silmoOcctEdgeOverlay;
-    if (!edgeOverlay || edgeOverlay.sourceMesh !== sourceMesh || edgeOverlay.sourceShapeId !== shapeId ||
-        window.__silmoOcctObjectHandles?.get(edgeOverlay.sourceMesh) !== shapeId) {
-      status.textContent = 'Die geladene Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper. Bitte Kanten neu laden.';
-      return;
     }
     if (!edgeIndices.length || edgeIndices.some(index => !Number.isInteger(index) || index < 0)) {
       status.textContent = 'Bitte mindestens eine native Kante auswählen.'; return;
