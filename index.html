@@ -2557,6 +2557,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       mesh.userData.occtVolumeMM3 = result.volumeMM3;
       window.__silmoOcctObjectHandles ||= new WeakMap();
       window.__silmoOcctObjectHandles.set(mesh, result.shapeId);
+      // Auch bei Undo/Redo muss der wiederhergestellte Skizzenkörper für
+      // Diagnose und nachfolgende Prüfungen denselben Handle-/Volumenstatus
+      // bereitstellen wie primitive und boolesche OCCT-Körper.
+      window.__silmoOcctLastRestored = {
+        shapeId: result.shapeId,
+        volumeMM3: result.volumeMM3
+      };
       if (selected === mesh || selectedObjects.includes(mesh)) {
         updateObjects();
         showProperties();
