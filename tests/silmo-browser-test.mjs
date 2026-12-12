@@ -801,6 +801,23 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   }));
   assert.equal(faceOverlayState.count, 6, 'Jede native Quaderfläche muss ein eigenes Auswahlnetz besitzen');
   assert.equal(faceOverlayState.sourceExists, true, 'Flächenauswahl ist nicht mit dem Quader verbunden');
+  const faceOverlayBounds = await page.evaluate(() => {
+    const overlay = window.__silmoOcctFaceOverlay;
+    const source = overlay?.sourceMesh;
+    if (!overlay || !source) return null;
+    const overlayBox = new THREE.Box3().setFromObject(overlay.group);
+    const sourceBox = new THREE.Box3().setFromObject(source);
+    return {
+      overlay: [overlayBox.min.x, overlayBox.min.y, overlayBox.min.z,
+        overlayBox.max.x, overlayBox.max.y, overlayBox.max.z],
+      source: [sourceBox.min.x, sourceBox.min.y, sourceBox.min.z,
+        sourceBox.max.x, sourceBox.max.y, sourceBox.max.z]
+    };
+  });
+  assert.ok(faceOverlayBounds && faceOverlayBounds.overlay.every((value, index) =>
+    Math.abs(value - faceOverlayBounds.source[index]) < 1e-4),
+    'Native OCCT-Flächen-Overlays verwenden nicht dieselben Welteinheiten/Abmessungen wie der Quellkörper: ' +
+      JSON.stringify(faceOverlayBounds));
   await page.locator('#occtFaceList').selectOption('0');
   const faceSelection = await page.evaluate(() => ({
     selected: window.__silmoOcctFaceOverlay?.selectedIndex,

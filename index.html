@@ -1054,9 +1054,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     if (faceMeshes.faces.length !== faceInfo.length) throw new Error('Flächen-Netze stimmen nicht mit der nativen B-Rep-Topologie überein.');
     const group = new THREE.Group();
     group.name = 'SILMO OCCT native face overlay';
+    const mmToWorld = window.SILMOUnits.mmToWorldUnits(1);
     for (const entry of faceMeshes.faces) {
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(entry.mesh.positions, 3));
+      // OCCT liefert die Tessellierung in Millimetern; die Three.js-Szene
+      // verwendet interne Welteinheiten. Ohne diese Umrechnung liegen die
+      // Overlays neben dem Quellkörper und liefern falsche Welt-Treffpunkte.
+      const worldPositions = new Float32Array(entry.mesh.positions.length);
+      for (let i = 0; i < worldPositions.length; i++) {
+        worldPositions[i] = entry.mesh.positions[i] * mmToWorld;
+      }
+      geometry.setAttribute('position', new THREE.BufferAttribute(worldPositions, 3));
       geometry.setIndex(new THREE.BufferAttribute(entry.mesh.indices, 1));
       geometry.computeVertexNormals();
       const material = new THREE.MeshBasicMaterial({
