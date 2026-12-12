@@ -858,7 +858,85 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(nativeSketchNormalAlignment > 0.99999,
     'Die native B-Rep-Flächennormale wurde nicht korrekt in den Zeichenebenen-Frame übernommen: ' +
       JSON.stringify({ nativeSketchPick, nativeSketchPoint }));
+
+  // Vollständiger nativer B-Rep-Flächenworkflow: Auf der tatsächlich
+  // ausgewählten OCCT-Fläche zeichnen und den Körper entlang ihrer Normalen
+  // als neuen OCCT-Solid erzeugen.
+  await showDrawRightSubtab(0);
+  await page.locator('#sketchTool').selectOption('rectangle');
+  for (const id of ['sketchPositionXMM', 'sketchPositionYMM']) {
+    await page.locator('#' + id).evaluate(element => {
+      element.value = '';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
   await page.locator('#startSketch').click();
+  const nativeFaceSketchStart = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(-0.2, -0.2));
+  const nativeFaceSketchEnd = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(0.2, 0.2));
+  assert.ok(nativeFaceSketchStart && nativeFaceSketchEnd,
+    'Skizzenpunkte lassen sich auf der ausgewählten nativen OCCT-Fläche nicht projizieren');
+  await page.mouse.move(nativeFaceSketchStart.x, nativeFaceSketchStart.y);
+  await page.mouse.down();
+  await page.mouse.move(nativeFaceSketchEnd.x, nativeFaceSketchEnd.y, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await page.locator('#createSketchSolid').isEnabled(), true,
+    'Rechteckskizze auf nativer OCCT-Fläche wurde nicht vorbereitet');
+  await showDrawRightSubtab(1);
+  await page.locator('#sketchWidthMM').fill('2');
+  await page.locator('#sketchDepthMM').fill('2');
+  await page.locator('#sketchHeightMM').fill('2');
+  await page.locator('#createSketchSolid').click();
+  await waitForSelectedSketchOcct();
+  const nativeFaceSolid = await page.evaluate(() => {
+    const snapshot = window.__silmoSketchSnapshot();
+    const frame = window.__silmoFaceSketchFrameSnapshot();
+    return { snapshot, frame };
+  });
+  assert.equal(nativeFaceSolid.snapshot?.type, 'rectangle',
+    'Native OCCT-Flächenskizze wurde nicht als Rechteck gespeichert');
+  assert.equal(nativeFaceSolid.snapshot?.geometryKernel, 'occt-wasm',
+    'Native OCCT-Flächenskizze wurde nicht als echter B-Rep-Körper erzeugt');
+  assert.ok(Math.abs(nativeFaceSolid.snapshot?.occtVolumeMM3 - 8) < 1e-5,
+    'Native OCCT-Flächenskizze hat nicht das erwartete Volumen von 8 mm³: ' +
+      JSON.stringify(nativeFaceSolid.snapshot));
+  assert.ok(nativeFaceSolid.frame.active &&
+    nativeFaceSolid.frame.normal.reduce((sum, value, axis) =>
+      sum + value * nativeSketchPoint.normal[axis], 0) > 0.99999,
+    'Die native Flächenorientierung ging beim Erzeugen des Körpers verloren');
+
+  // Undo/Redo muss den nativen Flächenskizzenkörper mit identischem Volumen
+  // und seiner gespeicherten B-Rep-Konstruktionsquelle rekonstruieren.
+  const nativeFaceHistory = await page.evaluate(() => ({
+    objectCount: window.__silmoModelingTestSnapshot().objects.length,
+    generation: window.__silmoOcctRestoreGeneration || 0
+  }));
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(count =>
+    window.__silmoModelingTestSnapshot().objects.length === count - 1,
+    nativeFaceHistory.objectCount, { timeout: 10000 });
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(count =>
+    window.__silmoModelingTestSnapshot().objects.length === count &&
+    window.__silmoModelingTestSnapshot().objects.some(object =>
+      object.hasSketch && object.sketch?.type === 'rectangle'),
+    nativeFaceHistory.objectCount, { timeout: 10000 });
+  await waitForOcctRestore(nativeFaceHistory.generation);
+  const nativeFaceRedo = await page.evaluate(async () => {
+    const snapshot = window.__silmoSketchSnapshot();
+    const restored = window.__silmoOcctLastRestored;
+    return {
+      snapshot,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(nativeFaceRedo.snapshot?.geometryKernel, 'occt-wasm',
+    'Redo rekonstruiert den nativen Flächenskizzenkörper nicht als OCCT-Solid');
+  assert.ok(Math.abs(nativeFaceRedo.volumeMM3 - 8) < 1e-5,
+    'Redo stellt das native Flächenskizzenvolumen nicht korrekt wieder her');
+
   await page.locator('#cancelSketch').click();
   await page.locator('[data-tab="create"]').click();
 
