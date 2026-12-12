@@ -1340,6 +1340,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.equal(filletSourceAfterValidation, filletSourceBeforeValidation.shapeId,
     'Eine ungültige Radiusliste hat den ursprünglichen OCCT-Körper verändert');
   await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
+  console.log('SILMO-FILLET-BEFORE-APPLY', JSON.stringify(await page.evaluate(() => ({snapshot: window.__silmoModelingTestSnapshot(), selectedLabel: window.__silmoSelectedObject?.userData?.label || null, edgeSourceLabel: window.__silmoOcctEdgeOverlay?.sourceMesh?.userData?.label || null, selectedMatchesEdgeSource: window.__silmoOcctEdgeOverlay?.sourceMesh === window.__silmoSelectedObject, selectedHandle: window.__silmoOcctObjectHandles?.get(window.__silmoSelectedObject) ?? null}))));
   await page.locator('#applyOcctFillet').click();
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
@@ -1350,6 +1351,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastFillet.shapeId),
     source: window.__silmoOcctLastFillet && document.querySelector('#objects .object-row')?.textContent
   }));
+  console.log('SILMO-FILLET-RESULT-SOURCE', JSON.stringify(await page.evaluate(() => ({last: window.__silmoOcctLastFillet, snapshot: window.__silmoModelingTestSnapshot(), marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')}))));
   assert.ok(visibleFillet.volumeMM3 > 0 && visibleFillet.volumeMM3 < 8000 &&
     Math.abs(visibleFillet.workerVolumeMM3 - visibleFillet.volumeMM3) < 1e-7,
     'Sichtbare Kantenrundung hat keinen gültigen nativen OCCT-Solid erzeugt');
