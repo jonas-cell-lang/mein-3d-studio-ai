@@ -1145,8 +1145,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     savedPushPullDepth++;
     savedPushPullBase = savedPushPullBase.base;
   }
-  assert.ok(savedPushPullDepth >= 2 && savedPushPullBase?.kind === 'box',
-    'Die verschachtelte Push/Pull-Konstruktionskette wurde beim Speichern nicht vollständig erhalten');
+  assert.ok(savedPushPullDepth >= 2 && savedPushPullBase?.kind === 'sketch' &&
+    savedPushPullBase.sketch?.type === 'rectangle' &&
+    Array.isArray(savedPushPullBase.sketch.outlinePoints) &&
+    savedPushPullBase.sketch.outlinePoints.length === 4,
+    'Die verschachtelte Push/Pull-Kette hat ihre ursprüngliche native Rechteckskizze nicht vollständig erhalten');
 
   const pushPullRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const pushPullRoundTripErrors = [];
