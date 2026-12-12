@@ -975,6 +975,15 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#cancelSketch').click();
   await page.locator('[data-tab="create"]').click();
 
+  // Undo/Redo ersetzt Three.js-Objektinstanzen und damit auch ihre Worker-Handles.
+  // Vor dem nächsten Flächenwerkzeug muss die Topologie des jetzt ausgewählten
+  // wiederhergestellten Körpers neu geladen werden; alte Overlays sind ungültig.
+  const reloadedNativeTopology = await page.evaluate(() =>
+    window.__silmoLoadSelectedOcctEdgesForTest()
+  );
+  assert.equal(reloadedNativeTopology, true,
+    'Native Topologie des nach Redo ausgewählten Körpers konnte nicht neu geladen werden');
+
   // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
   await page.locator('#toggleOcctPushPullDrag').click();
   const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
