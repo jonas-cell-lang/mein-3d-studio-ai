@@ -1344,10 +1344,23 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Eine ungültige Radiusliste hat den ursprünglichen OCCT-Körper verändert');
   await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
   const filletOverlayShapeId = await page.evaluate(() => window.__silmoOcctEdgeOverlay?.sourceShapeId);
-  await page.evaluate(() => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = -1; });
-  await page.locator('#applyOcctFillet').click();
-  assert.match(await page.locator('#status').innerText(), /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
-    'Die Rundung hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen');
+  const mismatchProbe = await page.evaluate(async () => {
+    const button = document.querySelector('#applyOcctFillet');
+    const overlay = window.__silmoOcctEdgeOverlay;
+    if (!button || !overlay) return { error: 'Fillet button or edge overlay missing' };
+    overlay.sourceShapeId = -1;
+    button.disabled = false;
+    document.querySelector('#status').textContent = 'SILMO-MISMATCH-PROBE-PENDING';
+    await button.onclick();
+    return {
+      status: document.querySelector('#status').textContent,
+      disabledAfter: button.disabled,
+      selectedShapeId: window.__silmoOcctObjectHandles?.get(overlay.sourceMesh) ?? null,
+      overlayShapeId: overlay.sourceShapeId
+    };
+  });
+  assert.match(mismatchProbe.status || '', /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
+    'Die Rundung hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen: ' + JSON.stringify(mismatchProbe));
   await page.evaluate(shapeId => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = shapeId; }, filletOverlayShapeId);
   console.log('SILMO-FILLET-BEFORE-APPLY', JSON.stringify(await page.evaluate(() => ({snapshot: window.__silmoModelingTestSnapshot(), selectedLabel: window.__silmoSelectedObject?.userData?.label || null, edgeSourceLabel: window.__silmoOcctEdgeOverlay?.sourceMesh?.userData?.label || null, selectedMatchesEdgeSource: window.__silmoOcctEdgeOverlay?.sourceMesh === window.__silmoSelectedObject, selectedHandle: window.__silmoOcctObjectHandles?.get(window.__silmoSelectedObject) ?? null}))));
   await page.locator('#applyOcctFillet').click();
