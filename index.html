@@ -1112,6 +1112,13 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const worldBounds = new THREE.Box3().setFromObject(source);
       if (worldBounds.isEmpty()) return { diagnostic: 'empty-source-bounds' };
       const bodyCenter = worldBounds.getCenter(new THREE.Vector3());
+      // Face-Mesh-Punkte und ihre Dreiecksnormalen liegen im lokalen
+      // Objektkoordinatensystem. Deshalb muss auch der Referenzmittelpunkt
+      // lokal sein; ein Weltmittelpunkt verfälscht die Normalenprüfung bei
+      // verschobenen Objekten und kann alle sichtbaren Flächen als Rückseiten
+      // klassifizieren.
+      source.geometry.computeBoundingBox();
+      const localBodyCenter = source.geometry.boundingBox.getCenter(new THREE.Vector3());
       const bodyRadius = Math.max(worldBounds.getBoundingSphere(new THREE.Sphere()).radius, 0.05);
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return { diagnostic: 'empty-canvas' };
@@ -1162,7 +1169,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
           const localNormal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
           if (localNormal.lengthSq() < 1e-10) { faceDiagnostic.degenerateTriangles++; continue; }
           const localPoint = a.add(b).add(c).multiplyScalar(1 / 3);
-          if (localNormal.dot(localPoint.clone().sub(bodyCenter)) < 0) localNormal.negate();
+          if (localNormal.dot(localPoint.clone().sub(localBodyCenter)) < 0) localNormal.negate();
           const worldPoint = source.localToWorld(localPoint.clone());
           const worldNormal = localNormal.clone().applyMatrix3(
             new THREE.Matrix3().getNormalMatrix(source.matrixWorld)
