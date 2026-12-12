@@ -805,8 +805,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     const overlay = window.__silmoOcctFaceOverlay;
     const source = overlay?.sourceMesh;
     if (!overlay || !source) return null;
+    source.updateMatrixWorld(true);
+    source.geometry.computeBoundingBox();
     const overlayBox = new THREE.Box3().setFromObject(overlay.group);
-    const sourceBox = new THREE.Box3().setFromObject(source);
+    // Die Bounding-Box des Quell-Meshes ohne Kind-Overlays berechnen;
+    // setFromObject(source) würde die Overlays selbst mit einschliessen.
+    const sourceBox = source.geometry.boundingBox.clone().applyMatrix4(source.matrixWorld);
     return {
       overlay: [overlayBox.min.x, overlayBox.min.y, overlayBox.min.z,
         overlayBox.max.x, overlayBox.max.y, overlayBox.max.z],
