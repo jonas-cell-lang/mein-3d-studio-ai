@@ -1,8 +1,8 @@
 (function (root, factory) {
-  const api = factory(root.SILMOTolerances);
+  const api = factory(root.SILMOTolerances, root.SILMOComponentInstances)
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.SILMOProjectSchema = api;
-})(globalThis, function (tolerances) {
+})(globalThis, function (tolerances, componentInstances) {
   if (!tolerances) throw new Error('SILMO-Projektschema benötigt die zentrale Toleranz-API.');
   const CURRENT_PROJECT_VERSION = 3;
   const SUPPORTED_PROJECT_VERSIONS = Object.freeze([3]);
@@ -101,6 +101,12 @@
         (name === 'scale' && value === 0))) {
         throw new Error('Ungültige Objektposition, Drehung oder Skalierung.');
       }
+    }
+  }
+
+  function validateComponentMetadata(objects) {
+    if (componentInstances && typeof componentInstances.validateMetadata === 'function') {
+      componentInstances.validateMetadata(objects);
     }
   }
 
@@ -228,9 +234,11 @@
     }
   }
 
+  const MAX_OCCT_SOURCE_DEPTH = 32;
+
   function validateOcctSource(source, depth = 0) {
     if (source == null) return;
-    if (!source || typeof source !== 'object' || Array.isArray(source) || depth > 4) {
+    if (!source || typeof source !== 'object' || Array.isArray(source) || depth > MAX_OCCT_SOURCE_DEPTH) {
       throw new Error('Ungültige OCCT-Konstruktionsdaten.');
     }
     if (source.kind === 'torus') {
@@ -330,6 +338,16 @@
       validateOcctSource(source.base, depth + 1);
       return;
     }
+    if (source.kind === 'pushPull') {
+      if (!Number.isInteger(source.faceIndex) || source.faceIndex < 0 || source.faceIndex > 100000 ||
+          !Number.isFinite(source.distanceMM) || Math.abs(source.distanceMM) < 0.01 ||
+          Math.abs(source.distanceMM) > 2000 ||
+          !source.base || typeof source.base !== 'object' || Array.isArray(source.base)) {
+        throw new Error('Ungültige OCCT-Push/Pull-Konstruktionsdaten.');
+      }
+      validateOcctSource(source.base, depth + 1);
+      return;
+    }
     if (source.kind === 'boolean') {
       const validMatrix = matrix => {
         if (!Array.isArray(matrix) || matrix.length !== 12 ||
@@ -399,6 +417,46 @@
     objects.forEach(visit);
   }
 
+  function validateProjectMeasurements(measurements) {
+    if (measurements == null) return;
+    if (!Array.isArray(measurements) || measurements.length > 500) throw new Error('Ungültige Messungsliste (maximal 500 Messungen).');
+    for (const item of measurements) {
+      const validPoint = point => Array.isArray(point) && point.length === 3 && point.every(value => Number.isFinite(value) && Math.abs(value) <= 100000);
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Ungültige Messdaten.');
+      const kind = item.kind || 'distance';
+      if (kind === 'distance') {
+        if (!validPoint(item.start) || !validPoint(item.end) || !Number.isFinite(item.distanceMM) || item.distanceMM < 0 || item.distanceMM > 2000000) throw new Error('Ungültige Abstandsmessung.');
+        const expected = Math.hypot(...item.end.map((v,i)=>v-item.start[i]))*10;
+        if (Math.abs(expected-item.distanceMM)>Math.max(0.01,expected*1e-6)) throw new Error('Messlänge stimmt nicht mit den gespeicherten Punkten überein.');
+      } else if (kind === 'angle') {
+        if (!Array.isArray(item.points) || item.points.length!==3 || !item.points.every(validPoint) || !Number.isFinite(item.angleDeg) || item.angleDeg<0 || item.angleDeg>180) throw new Error('Ungültige Winkelmessung.');
+        const calculated = requireAngle(item.points);
+        if (Math.abs(calculated-item.angleDeg)>0.02) throw new Error('Winkelwert stimmt nicht mit den gespeicherten Punkten überein.');
+      } else if (kind === 'circle') {
+        if (!Array.isArray(item.points) || item.points.length!==3 || !item.points.every(validPoint) || !Number.isFinite(item.radiusMM) || item.radiusMM<=0 || item.radiusMM>2000000 || !Number.isFinite(item.diameterMM) || Math.abs(item.diameterMM-item.radiusMM*2)>0.02) throw new Error('Ungültige Radius-/Durchmessermessung.');
+        const circle = requireCircle(item.points);
+        if (Math.abs(circle.radius*10-item.radiusMM)>Math.max(0.02,item.radiusMM*1e-6)) throw new Error('Kreisradius stimmt nicht mit den gespeicherten Punkten überein.');
+      } else throw new Error('Unbekannter Messungstyp.');
+    }
+  }
+  function requireAngle(points) {
+    const u=points[0].map((v,i)=>v-points[1][i]), w=points[2].map((v,i)=>v-points[1][i]);
+    const lu=Math.hypot(...u), lw=Math.hypot(...w);
+    if(lu<1e-9||lw<1e-9) throw new Error('Ungültige Winkelpunkte.');
+    return Math.acos(Math.max(-1,Math.min(1,u.reduce((s,v,i)=>s+v*w[i],0)/(lu*lw))))*180/Math.PI;
+  }
+  function requireCircle(points) {
+    const p=points[0],u=points[1].map((v,i)=>v-p[i]),v=points[2].map((x,i)=>x-p[i]);
+    const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const n=cross.reduce((s,x)=>s+x*x,0);
+    if(n<1e-16) throw new Error('Kreispunkte liegen auf einer Geraden.');
+    const uxv=[v[1]*cross[2]-v[2]*cross[1],v[2]*cross[0]-v[0]*cross[2],v[0]*cross[1]-v[1]*cross[0]];
+    const cxu=[cross[1]*u[2]-cross[2]*u[1],cross[2]*u[0]-cross[0]*u[2],cross[0]*u[1]-cross[1]*u[0]];
+    const us=u.reduce((s,x)=>s+x*x,0),vs=v.reduce((s,x)=>s+x*x,0);
+    const off=uxv.map((x,i)=>(x*us+cxu[i]*vs)/(2*n));
+    return {radius:Math.hypot(...off)};
+  }
+
   function validateProjectEnvelope(project) {
     if (!project || typeof project !== 'object' || Array.isArray(project)) {
       throw new Error('Projektdatei ist kein gültiges JSON-Objekt.');
@@ -416,6 +474,8 @@
       throw new Error('Die Projektdatei enthält eine ungültige Objektliste (maximal 100 Objekte).');
     }
     validateProjectObjectIdentities(project.objects);
+    validateComponentMetadata(project.objects);
+    validateProjectMeasurements(project.measurements);
     project.objects.forEach(object => { validateObjectTransformMetadata(object); validateContourFrameMetadata(object); validateSketchMetadata(object); validateLoftMetadata(object); validateOcctSource(object.occtSource); });
     validateProjectGeometryBudget(project.objects);
     return project;

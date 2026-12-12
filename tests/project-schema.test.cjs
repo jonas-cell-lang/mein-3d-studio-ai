@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 globalThis.SILMOTolerances = require('../src/tolerances.js');
+globalThis.SILMOComponentInstances = require('../src/component-instances.js');
 const schema = require('../src/project-schema.js');
 
 function validProject() {
@@ -293,6 +294,33 @@ test('OCCT-Konstruktionsrezepte für Quader, Skizzen und Boolesche Körper werde
   } });
   assert.equal(schema.validateProjectEnvelope(validDraft), validDraft);
 
+  const validPushPull = validProject();
+  let pushPullSource = { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 };
+  for (const [faceIndex, distanceMM] of [[0, 2], [1, -1], [2, 0.5], [3, 3], [4, -2]]) {
+    pushPullSource = { kind: 'pushPull', base: pushPullSource, faceIndex, distanceMM };
+  }
+  validPushPull.objects.push({ occtSource: pushPullSource });
+  assert.equal(schema.validateProjectEnvelope(validPushPull), validPushPull,
+    'Mehrere verschachtelte Push/Pull-Schritte müssen als Projektquelle gültig sein');
+
+  for (const invalidPushPullSource of [
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: -1, distanceMM: 1 },
+    { kind: 'pushPull', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, faceIndex: 0, distanceMM: 0 },
+    { kind: 'pushPull', base: { kind: 'unknown' }, faceIndex: 0, distanceMM: 1 }
+  ]) {
+    const invalidPushPull = validProject();
+    invalidPushPull.objects.push({ occtSource: invalidPushPullSource });
+    assert.throws(() => schema.validateProjectEnvelope(invalidPushPull), /Push\/Pull|Konstruktionsart/);
+  }
+
+  let excessivePushPullDepth = { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 };
+  for (let index = 0; index < 33; index++) {
+    excessivePushPullDepth = { kind: 'pushPull', base: excessivePushPullDepth, faceIndex: 0, distanceMM: 1 };
+  }
+  const tooDeepPushPull = validProject();
+  tooDeepPushPull.objects.push({ occtSource: excessivePushPullDepth });
+  assert.throws(() => schema.validateProjectEnvelope(tooDeepPushPull), /Ungültige OCCT-Konstruktionsdaten/);
+
   for (const invalidSource of [
     { kind: 'chamfer', base: { kind: 'box', widthMM: 20, depthMM: 20, heightMM: 20 }, edgeIndices: [0, 0], distanceMM: 1 },
     { kind: 'chamfer', base: { kind: 'unknown' }, edgeIndices: [0], distanceMM: 1 },
@@ -531,4 +559,55 @@ test('STEP-Konstruktionsquellen werden validiert und bleiben projektfähig', () 
   const oversized = validProject();
   oversized.objects.push({ occtSource: { kind: 'step', stepText: 'ISO-10303-21;\\n' + 'x'.repeat(10 * 1024 * 1024) } });
   assert.throws(() => schema.validateProjectEnvelope(oversized), /STEP-Konstruktionsquelle/);
+});
+
+
+test('3D-Messungen sind optional rückwärtskompatibel und werden streng validiert', () => {
+  const legacy = validProject();
+  assert.equal(schema.validateProjectEnvelope(legacy), legacy);
+  const project = validProject();
+  project.measurements = [{ start: [0, 0, 0], end: [3, 4, 12], distanceMM: 130 }];
+  assert.equal(schema.validateProjectEnvelope(project), project);
+  for (const measurements of [
+    'invalid',
+    Array(501).fill({ start: [0,0,0], end: [1,0,0], distanceMM: 10 }),
+    [{ start: [0,0], end: [1,0,0], distanceMM: 10 }],
+    [{ start: [0,0,0], end: [1,0,0], distanceMM: 999 }],
+    [{ start: [0,0,0], end: [Infinity,0,0], distanceMM: 10 }]
+  ]) {
+    assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements }), /mess|Messlänge/i);
+  }
+});
+
+test('Winkel- und Kreismessungen werden validiert und bleiben optional rückwärtskompatibel', () => {
+  const angle = { kind: 'angle', points: [[1,0,0],[0,0,0],[0,1,0]], angleDeg: 90 };
+  const circle = { kind: 'circle', points: [[1,0,0],[0,1,0],[-1,0,0]], radiusMM: 10, diameterMM: 20 };
+  const project = { ...validProject(), measurements: [angle, circle] };
+  assert.equal(schema.validateProjectEnvelope(project), project);
+  assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...angle, angleDeg: 45}] }), /Winkelwert/);
+  assert.throws(() => schema.validateProjectEnvelope({ ...validProject(), measurements: [{...circle, radiusMM: 11, diameterMM: 22}] }), /Kreisradius/);
+});
+
+test('Komponentenmetadaten akzeptieren vollständige Instanzen und weisen beschädigte Struktur ab', () => {
+  const component = (instance, index) => ({
+    componentDefinitionId: 'cmp-fixture',
+    componentInstanceId: instance,
+    componentMemberIndex: index,
+    componentName: 'Test'
+  });
+  const project = validProject();
+  project.objects = [component('ins-a', 0), component('ins-a', 1), component('ins-b', 0), component('ins-b', 1)];
+  assert.equal(schema.validateProjectEnvelope(project), project);
+
+  const incomplete = validProject();
+  incomplete.objects = [component('ins-a', 0), component('ins-a', 1), component('ins-b', 0)];
+  assert.throws(() => schema.validateProjectEnvelope(incomplete), /nicht alle Teile/);
+
+  const duplicate = validProject();
+  duplicate.objects = [component('ins-a', 0), component('ins-a', 0)];
+  assert.throws(() => schema.validateProjectEnvelope(duplicate), /Doppelte Komponententeile/);
+
+  const malformed = validProject();
+  malformed.objects = [{ ...component('ins-a', 0), componentDefinitionId: '../unsafe' }];
+  assert.throws(() => schema.validateProjectEnvelope(malformed), /Ungültige Komponenten-Metadaten/);
 });
