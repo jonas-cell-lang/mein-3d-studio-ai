@@ -1042,7 +1042,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(dragUndoGeneration);
   const restoredDragVolume = await page.evaluate(async () =>
-    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+    window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(restoredDragVolume - 8) < 1e-7,
     'Undo hat den ursprünglichen OCCT-Quader nach direktem Push/Pull nicht wiederhergestellt');
   await page.locator('#loadOcctEdges').click();
@@ -1075,14 +1075,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(inwardUndoGeneration);
   const inwardUndoVolume = await page.evaluate(async () =>
-    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+    window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(inwardUndoVolume - 28) < 1e-7,
     'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt');
   const inwardRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
   await waitForOcctRestore(inwardRedoGeneration);
   const inwardRedoVolume = await page.evaluate(async () =>
-    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+    window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(inwardRedoVolume - inwardPushPullResult.volumeMM3) < 1e-7,
     'Redo hat das Ergebnis des negativen Push/Pull nicht exakt rekonstruiert');
   await page.locator('#loadOcctEdges').click();
@@ -1112,14 +1112,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(sequentialUndoGeneration);
   const sequentialUndoVolume = await page.evaluate(async () =>
-    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+    window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(sequentialUndoVolume - inwardRedoVolume) < 1e-7,
     'Undo hat den Zustand vor dem dritten Push/Pull nicht exakt wiederhergestellt');
   const sequentialRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
   await waitForOcctRestore(sequentialRedoGeneration);
   const sequentialRedoVolume = await page.evaluate(async () =>
-    window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
+    window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(sequentialRedoVolume - sequentialPushPullResult.volumeMM3) < 1e-7,
     'Redo hat den dritten Push/Pull-Schritt nicht exakt rekonstruiert');
 
