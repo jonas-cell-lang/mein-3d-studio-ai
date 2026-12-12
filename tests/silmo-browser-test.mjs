@@ -887,12 +887,26 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#sketchDepthMM').fill('2');
   await page.locator('#sketchHeightMM').fill('2');
   await page.locator('#createSketchSolid').click();
-  await waitForSelectedSketchOcct();
+  await page.waitForFunction(() => {
+    const message = document.querySelector('#status')?.textContent || '';
+    const snapshot = window.__silmoSketchSnapshot();
+    return snapshot?.geometryKernel === 'occt-wasm' ||
+      /OCCT-Extrusion nicht verfügbar|Skizze konnte nicht erstellt/.test(message);
+  }, null, { timeout: 20000 });
   const nativeFaceSolid = await page.evaluate(() => {
     const snapshot = window.__silmoSketchSnapshot();
     const frame = window.__silmoFaceSketchFrameSnapshot();
-    return { snapshot, frame };
+    return {
+      snapshot,
+      frame,
+      status: document.querySelector('#status')?.textContent || '',
+      sketchStatus: document.querySelector('#sketchStatus')?.textContent || ''
+    };
   });
+  assert.equal(nativeFaceSolid.snapshot?.geometryKernel, 'occt-wasm',
+    'Native OCCT-Flächenskizze konnte nicht als B-Rep aufgebaut werden: ' +
+      JSON.stringify({ status: nativeFaceSolid.status, sketchStatus: nativeFaceSolid.sketchStatus,
+        snapshot: nativeFaceSolid.snapshot }));
   assert.equal(nativeFaceSolid.snapshot?.type, 'rectangle',
     'Native OCCT-Flächenskizze wurde nicht als Rechteck gespeichert');
   assert.equal(nativeFaceSolid.snapshot?.geometryKernel, 'occt-wasm',
