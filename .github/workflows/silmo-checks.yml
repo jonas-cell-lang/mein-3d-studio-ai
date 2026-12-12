@@ -45,6 +45,8 @@ jobs:
 
       - name: Test unit and project schema APIs
         run: node --test tests/*.test.cjs
+      - name: Test local Python launcher and server
+        run: python -m unittest discover -s tests -p "test_*.py"
       - name: Measure snapshot history baseline
         run: npm run benchmark:history
       - name: Check inline JavaScript syntax
