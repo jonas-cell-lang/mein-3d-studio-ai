@@ -12,6 +12,7 @@ on:
       - development/v34-individual-group-edit
       - development/v73-image-studio
       - phase1/history-foundation
+      - refactor/pr74-project-roundtrip
   pull_request:
     branches:
       - main
