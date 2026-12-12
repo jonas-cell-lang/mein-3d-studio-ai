@@ -801,6 +801,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const filletSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-fillet-fixture')), true);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
@@ -1382,7 +1383,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalFilletUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalFilletUndoGeneration);
-  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-draft-fixture'), true,
+    'Draft-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), filletSceneStart,
@@ -1392,6 +1394,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const chamferSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-chamfer-fixture')), true);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   // Die Fase muss wie die Rundung direkt an einer nativen 3D-Kante
@@ -1503,7 +1506,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalChamferUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalChamferUndoGeneration);
-  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-fillet-fixture'), true,
+    'Fillet-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), chamferSceneStart,
@@ -1513,6 +1517,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const draftSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-draft-fixture')), true);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
   const draftFaceIndex = await page.evaluate(() => {
@@ -1619,7 +1624,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalDraftUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalDraftUndoGeneration);
-  await selectLastObjectByLabel('OCCT-B-Rep-Quader');
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-fillet-fixture'), true,
+    'Fillet-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), draftSceneStart,
