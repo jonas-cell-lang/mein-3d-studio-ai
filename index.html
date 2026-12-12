@@ -1504,7 +1504,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       overlay.selectedIndices.size + ' Kante(n) ausgewählt. Klicke weitere Kanten im 3D-Modell oder in der Liste an.';
   }
 
-  function buildOcctEdgeOverlay(sourceMesh, wireframe) {
+  function buildOcctEdgeOverlay(sourceMesh, wireframe, sourceShapeId) {
     clearOcctEdgeOverlay();
     const group = new THREE.Group();
     group.name = 'SILMO OCCT native edge overlay';
@@ -1533,7 +1533,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     if (!group.children.length) throw new Error('OCCT lieferte keine darstellbaren Kanten-Polylinien.');
     sourceMesh.add(group);
-    window.__silmoOcctEdgeOverlay = { sourceMesh, group, visibleIndices, selectedIndices: new Set() };
+    window.__silmoOcctEdgeOverlay = { sourceMesh, sourceShapeId, group, visibleIndices, selectedIndices: new Set() };
     window.__silmoOcctEdgePickPoint = edgeIndex => {
       const overlay = window.__silmoOcctEdgeOverlay;
       const line = overlay?.group.children.find(item => item.userData.occtEdgeIndex === edgeIndex);
@@ -1770,7 +1770,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       if (selected !== sourceMesh || window.__silmoOcctObjectHandles?.get(sourceMesh) !== shapeId) {
         throw new Error('Der ausgewählte Körper hat sich während des Ladens geändert.');
       }
-      const visibleIndices = buildOcctEdgeOverlay(sourceMesh, wireframe);
+      const visibleIndices = buildOcctEdgeOverlay(sourceMesh, wireframe, shapeId);
       result.edge.forEach(edge => {
         const option = document.createElement('option');
         option.value = String(edge.index);
@@ -1824,6 +1824,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     if (!edgeIndices.length || edgeIndices.some(index => !Number.isInteger(index) || index < 0)) {
       status.textContent = 'Bitte mindestens eine native Kante auswählen.'; return;
+    }
+    const edgeOverlay = window.__silmoOcctEdgeOverlay;
+    if (!edgeOverlay || edgeOverlay.sourceMesh !== sourceMesh || edgeOverlay.sourceShapeId !== shapeId ||
+        window.__silmoOcctObjectHandles?.get(edgeOverlay.sourceMesh) !== shapeId) {
+      status.textContent = 'Die geladene Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper. Bitte Kanten neu laden.';
+      return;
     }
     const validRadius = value => Number.isFinite(value) && value >= 0.01 && value <= 2000;
     const validRadii = typeof radiusMM === 'number'
@@ -1920,6 +1926,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     if (!edgeIndices.length || edgeIndices.some(index => !Number.isInteger(index) || index < 0)) {
       status.textContent = 'Bitte mindestens eine native Kante auswählen.'; return;
+    }
+    const edgeOverlay = window.__silmoOcctEdgeOverlay;
+    if (!edgeOverlay || edgeOverlay.sourceMesh !== sourceMesh || edgeOverlay.sourceShapeId !== shapeId ||
+        window.__silmoOcctObjectHandles?.get(edgeOverlay.sourceMesh) !== shapeId) {
+      status.textContent = 'Die geladene Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper. Bitte Kanten neu laden.';
+      return;
     }
     if (!Number.isFinite(distanceMM) || distanceMM < 0.01 || distanceMM > 2000) {
       status.textContent = 'Der Fasenabstand muss zwischen 0,01 und 2000 mm liegen.'; return;
