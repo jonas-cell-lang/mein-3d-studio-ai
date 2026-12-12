@@ -792,6 +792,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const filletSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  console.log('SILMO-FILLET-COUNT-AFTER-BOX', JSON.stringify(await page.evaluate(() => window.__silmoModelingTestSnapshot())));
   assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-fillet-fixture')), true);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
@@ -1343,6 +1344,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
   assert.match(filletOutcome.status, /^Echte OCCT-Kantenrundung erfolgreich/, 'Die native Kantenrundung schlug fehl: ' + JSON.stringify(filletOutcome));
+  console.log('SILMO-FILLET-COUNT-AFTER-APPLY', JSON.stringify(await page.evaluate(() => window.__silmoModelingTestSnapshot())));
   const visibleFillet = await page.evaluate(async () => ({
     ...window.__silmoOcctLastFillet,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastFillet.shapeId),
