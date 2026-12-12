@@ -6,6 +6,7 @@ const tolerances = require('../src/tolerances.js');
 
 globalThis.THREE = THREE;
 globalThis.SILMOTolerances = tolerances;
+globalThis.SILMOComponentInstances = require('../src/component-instances.js');
 const schema = require('../src/project-schema.js');
 globalThis.SILMOProjectSchema = schema;
 const projectGeometry = require('../src/project-geometry.js');
@@ -58,14 +59,24 @@ function withBrowserGlobals(run) {
   };
   URL.revokeObjectURL = () => {};
   globalThis.setTimeout = () => 0;
-  try {
-    return run(downloads);
-  } finally {
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
     globalThis.FileReader = previous.FileReader;
     globalThis.document = previous.document;
     URL.createObjectURL = previous.createObjectURL;
     URL.revokeObjectURL = previous.revokeObjectURL;
     globalThis.setTimeout = previous.setTimeout;
+  };
+  try {
+    const result = run(downloads);
+    if (result && typeof result.then === 'function') return result.finally(restore);
+    restore();
+    return result;
+  } catch (error) {
+    restore();
+    throw error;
   }
 }
 
@@ -122,7 +133,7 @@ const cubeTriangles = [
 ];
 
 test('Projektdatei-Export validiert den Inhalt vor dem Download', () => {
-  withBrowserGlobals(downloads => {
+  return withBrowserGlobals(downloads => {
     const { state, deps } = makeProjectDependencies();
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 6), new THREE.MeshStandardMaterial({ color: 0x336699 }));
     mesh.userData.label = 'Testkörper';
@@ -159,6 +170,31 @@ test('Projektdatei-Export lädt kein Projekt herunter, das das Importlimit über
   });
 });
 
+test('Projektdatei speichert und lädt 3D-Messungen ohne Geometrie zu verändern', async () => {
+  await withBrowserGlobals(async downloads => {
+    const savedMeasurements = [
+      { kind: 'distance', start: [1, 2, 3], end: [4, 6, 15], distanceMM: 130 },
+      { kind: 'angle', points: [[1,0,0],[0,0,0],[0,1,0]], angleDeg: 90 },
+      { kind: 'circle', points: [[1,0,0],[0,1,0],[-1,0,0]], radiusMM: 10, diameterMM: 20 }
+    ];
+    const { deps } = makeProjectDependencies({ getMeasurements: () => savedMeasurements });
+    projectIO.createProjectIO(deps).saveProject();
+    const blob = downloads.find(item => item instanceof Blob);
+    assert.ok(blob);
+    const text = await blob.text();
+    const saved = JSON.parse(text);
+    assert.deepEqual(saved.measurements, savedMeasurements);
+
+    const imported = makeProjectDependencies();
+    projectIO.createProjectIO(imported.deps).openProjectFile({
+      size: Buffer.byteLength(text), text
+    });
+    assert.ok(imported.state.committed, 'Projekt wurde nicht übernommen');
+    assert.deepEqual(imported.state.committed.project.measurements, savedMeasurements);
+    assert.equal(imported.state.committed.objects.length, 0);
+  });
+});
+
 test('Projektdatei-Import baut alle Meshes auf, bevor das bestehende Projekt ersetzt wird', () => {
   withBrowserGlobals(() => {
     const { state, deps } = makeProjectDependencies();
@@ -180,6 +216,68 @@ test('Projektdatei-Import baut alle Meshes auf, bevor das bestehende Projekt ers
       object.geometry.dispose();
       object.material.dispose();
     });
+  });
+});
+
+
+test('Komponenteninstanzen und eigenständige Kopien behalten Struktur und Geometrie im Projektroundtrip', async () => {
+  await withBrowserGlobals(async downloads => {
+    const components = globalThis.SILMOComponentInstances;
+    const source = [
+      new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshStandardMaterial({ color: 0x336699 })),
+      new THREE.Mesh(new THREE.BoxGeometry(1, 2, 3), new THREE.MeshStandardMaterial({ color: 0x993366 }))
+    ];
+    source[0].userData.label = 'Komponenten-Bauteil A';
+    source[1].userData.label = 'Komponenten-Bauteil B';
+    components.createDefinition(source, { definitionId: 'cmp-roundtrip', instanceId: 'ins-original', name: 'Roundtrip-Test' });
+    const shared = components.createInstance(source, THREE, { instanceId: 'ins-shared', offsetX: 5 });
+    const unique = components.createInstance(source, THREE, { instanceId: 'ins-unique-source', offsetX: 10 });
+    components.makeUnique(unique, { definitionId: 'cmp-independent', instanceId: 'ins-independent', name: 'Unabhängige Kopie' });
+    const { state, deps } = makeProjectDependencies();
+    state.objects = [...source, ...shared, ...unique];
+
+    projectIO.createProjectIO(deps).saveProject();
+    const blob = downloads.find(item => item instanceof Blob);
+    assert.ok(blob, 'Komponentenprojekt wurde nicht gespeichert');
+    const text = await blob.text();
+    const saved = JSON.parse(text);
+    assert.equal(schema.validateProjectEnvelope(saved), saved);
+    assert.equal(saved.objects.length, 6);
+    assert.deepEqual(saved.objects.map(item => item.componentMemberCount), [2, 2, 2, 2, 2, 2],
+      'Teilezahl der Komponentendefinition wurde nicht gespeichert');
+    assert.deepEqual(saved.objects.map(item => item.componentDefinitionId),
+      ['cmp-roundtrip', 'cmp-roundtrip', 'cmp-roundtrip', 'cmp-roundtrip', 'cmp-independent', 'cmp-independent']);
+    assert.deepEqual(saved.objects.map(item => item.componentInstanceId),
+      ['ins-original', 'ins-original', 'ins-shared', 'ins-shared', 'ins-independent', 'ins-independent']);
+    assert.deepEqual(saved.objects.map(item => item.componentMemberIndex), [0, 1, 0, 1, 0, 1]);
+
+    const imported = makeProjectDependencies();
+    projectIO.createProjectIO(imported.deps).openProjectFile({ size: Buffer.byteLength(text), text });
+    const restored = imported.state.committed.objects;
+    assert.equal(restored.length, 6);
+    assert.equal(restored[0].userData.componentDefinitionId, 'cmp-roundtrip');
+    assert.equal(restored[4].userData.componentDefinitionId, 'cmp-independent');
+    assert.deepEqual(restored.map(object => object.userData.componentMemberCount), [2, 2, 2, 2, 2, 2]);
+    assert.equal(restored[0].geometry, restored[2].geometry, 'Ursprungsinstanz und verbundene Kopie teilen nach dem Laden keine Geometrie');
+    assert.equal(restored[1].geometry, restored[3].geometry, 'Zweites Bauteil wurde nach dem Laden nicht gemeinsam genutzt');
+    assert.notEqual(restored[0].geometry, restored[4].geometry, 'Eigenständige Kopie teilt Geometrie mit dem Original');
+    assert.notEqual(restored[1].geometry, restored[5].geometry, 'Eigenständiges zweites Bauteil teilt Geometrie mit dem Original');
+    assert.notEqual(restored[0].material, restored[2].material, 'Instanzen dürfen keine Materialien teilen');
+    assert.equal(components.validateMetadata(restored.map(object => object.userData)), true);
+
+    const originalX = restored[0].geometry.attributes.position.getX(0);
+    const independentX = restored[4].geometry.attributes.position.getX(0);
+    restored[4].geometry.translate(3, 0, 0);
+    assert.equal(restored[0].geometry.attributes.position.getX(0), originalX,
+      'Geometrieänderung an der eigenständigen Kopie hat das Original verändert');
+    assert.equal(restored[2].geometry.attributes.position.getX(0), originalX,
+      'Geometrieänderung an der eigenständigen Kopie hat die verbundene Instanz verändert');
+    assert.ok(Math.abs(restored[4].geometry.attributes.position.getX(0) - independentX - 3) < 1e-6,
+      'Eigenständige Geometrie hat die Änderung nicht übernommen');
+
+    const geometries = new Set([...state.objects, ...restored].map(object => object.geometry));
+    geometries.forEach(geometry => geometry.dispose());
+    [...state.objects, ...restored].forEach(object => object.material.dispose());
   });
 });
 
@@ -367,6 +465,37 @@ test('STL-Export rechnet Kopien in Millimeter um und verändert das Original nic
     assert.match(state.status, /STL exportiert/);
     const blob = downloads.find(item => item instanceof Blob);
     assert.ok(blob);
+    geometry.dispose();
+    material.dispose();
+  });
+});
+
+test('STL-Export kann einen geprüften Blob ohne Browser-Download für die Bambu-Übergabe liefern', () => {
+  withBrowserGlobals(downloads => {
+    const geometry = new THREE.BoxGeometry(2, 4, 6);
+    const material = new THREE.MeshStandardMaterial();
+    const mesh = new THREE.Mesh(geometry, material);
+    let exportedScene = null;
+    THREE.STLExporter = class {
+      parse(scene) {
+        exportedScene = scene;
+        return 'solid silmo-direct-handoff\\nendsolid silmo-direct-handoff';
+      }
+    };
+    const state = { status: '' };
+    const io = stlIO.createSTLIO({
+      getObjects: () => [mesh],
+      addObject: () => {},
+      selectObject: () => {},
+      setStatus: value => { state.status = value; }
+    });
+    const blob = io.exportSTLBlob();
+    assert.ok(blob instanceof Blob);
+    assert.equal(blob.type, 'model/stl');
+    assert.ok(blob.size > 0);
+    assert.ok(exportedScene);
+    assert.equal(downloads.length, 0, 'direkte Übergabe darf keinen separaten Download auslösen');
+    assert.equal(state.status, '', 'stiller Export darf den normalen Status nicht überschreiben');
     geometry.dispose();
     material.dispose();
   });

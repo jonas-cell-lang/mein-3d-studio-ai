@@ -21,15 +21,21 @@
     let applying = false;
     let disposed = false;
 
+    // Freigabefehler dürfen Undo/Redo nicht in einen halbfertigen Zustand bringen.
+    // Jeder Snapshot wird weiterhin versucht freizugeben; der Verlauf bleibt bedienbar.
+    function safeDispose(snapshot) {
+      try { disposeState(snapshot); } catch (_) { /* Ressourcenfreigabe ist Best Effort. */ }
+    }
+
     function clearStack(stack) {
-      while (stack.length) disposeState(stack.pop());
+      while (stack.length) safeDispose(stack.pop());
     }
 
     function record() {
       if (disposed || applying) return false;
       const snapshot = captureState();
       undoStack.push(snapshot);
-      if (undoStack.length > limit) disposeState(undoStack.shift());
+      if (undoStack.length > limit) safeDispose(undoStack.shift());
       clearStack(redoStack);
       return true;
     }
@@ -45,7 +51,7 @@
         fromStack.push(targetSnapshot);
         try {
           restoreState(currentSnapshot);
-          disposeState(currentSnapshot);
+          safeDispose(currentSnapshot);
         } catch (recoveryError) {
           toStack.push(currentSnapshot);
           throw new AggregateError(
@@ -58,7 +64,7 @@
         applying = false;
       }
       toStack.push(currentSnapshot);
-      disposeState(targetSnapshot);
+      safeDispose(targetSnapshot);
       return true;
     }
 
@@ -91,7 +97,14 @@
       });
     }
 
-    return Object.freeze({ record, undo, redo, clear, dispose, getStats });
+    function getDebugState() {
+      return Object.freeze({
+        undoSnapshotSizes: undoStack.map(snapshot => Array.isArray(snapshot) ? snapshot.length : null),
+        redoSnapshotSizes: redoStack.map(snapshot => Array.isArray(snapshot) ? snapshot.length : null)
+      });
+    }
+
+    return Object.freeze({ record, undo, redo, clear, dispose, getStats, getDebugState });
   }
 
   return Object.freeze({ createHistory });

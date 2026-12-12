@@ -42,8 +42,47 @@ async function showCreateSubtab(index) {
     throw new Error('Grundformen-Unterreiter wurde aktiviert, aber Würfel-Button bleibt unsichtbar: ' + JSON.stringify(state));
   }
 }
+async function showExpertBooleanTools() {
+  const toggle = page.locator('#expertCenterToggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await page.locator('[data-tab="expert"]').click();
+  const details = page.locator('#pane-expert-left details.advanced-cad-tools');
+  if (!(await details.evaluate(el => el.open))) await details.locator('summary').click();
+}
 async function showDrawRightSubtab(index) {
   await page.locator('#pane-draw-right > .inner-tab-nav button').nth(index).click();
+}
+async function showDrawLeftSubtab(index) {
+  await page.locator('[data-tab="draw"]').click();
+  const pane = page.locator('#pane-draw-left');
+  await pane.waitFor({ state: 'visible' });
+  const tabs = pane.locator(':scope > .inner-tab-nav button');
+  await tabs.nth(index).waitFor({ state: 'visible' });
+  const tabLabels = await tabs.allTextContents();
+  await tabs.nth(index).click();
+  await pane.locator('.inner-tab-panel').nth(index).waitFor({ state: 'visible' });
+  const targetId = index === 0 ? '#pickFaceSketchPlane' : null;
+  if (targetId && !(await page.locator(targetId).isVisible())) {
+    const diagnostic = await pane.evaluate(root => ({
+      tabs: [...root.querySelectorAll(':scope > .inner-tab-nav button')].map(button => ({
+        label: button.textContent.trim(), selected: button.getAttribute('aria-selected')
+      })),
+      panels: [...root.querySelectorAll(':scope > .inner-tab-panel')].map((panel, panelIndex) => ({
+        panelIndex, hidden: panel.hidden,
+        headings: [...panel.querySelectorAll(':scope > h2')].map(heading => heading.textContent.trim()),
+        containsFacePicker: !!panel.querySelector('#pickFaceSketchPlane')
+      })),
+      facePicker: (() => {
+        const button = root.querySelector('#pickFaceSketchPlane');
+        if (!button) return null;
+        const style = getComputedStyle(button);
+        return { parentId: button.parentElement?.id, parentClass: button.parentElement?.className,
+          hidden: button.hidden, display: style.display, visibility: style.visibility };
+      })()
+    }));
+    throw new Error('Flächenwahl nach Aktivierung des Zeichen-Unterreiters nicht sichtbar. ' +
+      JSON.stringify({ requestedIndex: index, tabLabels, diagnostic }));
+  }
 }
 async function waitForSelectedSketchOcct() {
   await page.waitForFunction(() => window.__silmoSketchSnapshot()?.geometryKernel === 'occt-wasm', null, { timeout: 45000 });
@@ -71,16 +110,92 @@ try {
     return { available: !!gl, version: gl ? gl.getParameter(gl.VERSION) : null };
   });
   assert.equal(webglInfo.available, true, '3D-Arbeitsfläche besitzt keinen aktiven WebGL-Kontext');
+  // Isolierter OCCT-Basistest: Prüft die Kantenrundung an einem frischen Quader,
+  // bevor die UI-Sequenz den Körper mehrfach verändert. Bei einem Hänger wird nur
+  // dieser Diagnose-Worker beendet; der eigentliche Browser-Test kann weiterlaufen.
+  const freshBoxFilletProbe = await page.evaluate(async () => {
+    const worker = new Worker(new URL('./vendor/occt/silmo-occt-worker.js', document.baseURI), { type: 'module' });
+    let nextId = 1;
+    const pending = new Map();
+    worker.addEventListener('message', event => {
+      const entry = pending.get(event.data?.id);
+      if (!entry) return;
+      pending.delete(event.data.id);
+      clearTimeout(entry.timer);
+      if (event.data.ok) entry.resolve(event.data.result);
+      else entry.reject(new Error(event.data.error || 'OCCT-Diagnose fehlgeschlagen'));
+    });
+    const request = (method, args = {}, timeoutMs = 12000) => new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(method + ' überschritt ' + timeoutMs + ' ms'));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      worker.postMessage({ type: 'request', id, method, args });
+    });
+    const started = performance.now();
+    try {
+      await request('initialize', { wasmUrl: new URL('./vendor/occt/occt-wasm.wasm', document.baseURI).href });
+      const box = await request('createBox', { widthMM: 20, depthMM: 20, heightMM: 20 });
+      const topology = await request('listSubShapes', { shapeId: box.shapeId });
+      const edgeIndex = topology.edge?.[0]?.index;
+      if (!Number.isInteger(edgeIndex)) throw new Error('Frischer Quader besitzt keine auslesbare native Kante');
+      const result = await request('filletEdges', { shapeId: box.shapeId, edgeIndices: [edgeIndex], radiusMM: 1 }, 15000);
+      return { ok: true, edgeIndex, sourceVolumeMM3: box.volumeMM3, resultVolumeMM3: result.volumeMM3,
+        elapsedMs: Math.round(performance.now() - started) };
+    } catch (error) {
+      return { ok: false, error: error.message, elapsedMs: Math.round(performance.now() - started) };
+    } finally {
+      worker.terminate();
+    }
+  });
+  console.log('SILMO-OCCT-FILLET-FRESH-BOX-PROBE', JSON.stringify(freshBoxFilletProbe));
+  assert.match(await page.locator('#modeToggle').innerText(), /AUS/, 'Erweiterte Funktionen sind beim Start nicht ausgeschaltet');
+  assert.equal(await page.locator('#occtFilletPanel').isVisible(), false, 'Alte OCCT-Flächen- und Kantenwerkzeuge sind im Normalmodus sichtbar');
+  await page.locator('#modeToggle').click();
+  assert.match(await page.locator('#modeToggle').innerText(), /EIN/, 'Erweiterte Funktionen lassen sich für den vollständigen CAD-Test nicht einschalten');
+  await showCreateSubtab(0);
+  assert.equal(await page.locator('#occtFilletPanel').isVisible(), true, 'OCCT-Flächen- und Kantenwerkzeuge bleiben im Expertenmodus im Grundformen-Untertab verborgen');
+  // SketchUp-orientierte Grundkürzel müssen vorhandene Skizzierwerkzeuge aktivieren.
+  await page.keyboard.press('l');
+  assert.equal(await page.locator('#sketchTool').inputValue(), 'line2d', 'L aktiviert nicht das Linienwerkzeug');
+  assert.equal(await page.locator('#cancelSketch').isDisabled(), false, 'L startet den Zeichenmodus nicht');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#cancelSketch').isDisabled(), true, 'Escape beendet den Zeichenmodus nicht');
+  await page.keyboard.press('r');
+  assert.equal(await page.locator('#sketchTool').inputValue(), 'rectangle', 'R aktiviert nicht das Rechteckwerkzeug');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  assert.equal(await page.locator('#sketchTool').inputValue(), 'circle', 'C aktiviert nicht das Kreiswerkzeug');
+  await page.keyboard.press('Escape');
   const runtimeInfo = await page.evaluate(() => ({
     revision: window.THREE?.REVISION,
     loader: typeof window.THREE?.STLLoader,
     exporter: typeof window.THREE?.STLExporter
   }));
   assert.deepEqual(runtimeInfo, { revision: '128', loader: 'function', exporter: 'function' }, 'Lokale Three.js r128 Runtime oder STL-Erweiterungen fehlen');
+  const materialCloneCheck = await page.evaluate(() => {
+    const originals = [new THREE.MeshStandardMaterial({ color: 0xff0000 }), new THREE.MeshStandardMaterial({ color: 0x0000ff })];
+    const clones = window.__silmoTestCloneMaterialSet(originals);
+    const result = {
+      isArray: Array.isArray(clones),
+      count: clones.length,
+      independent: clones.every((material, index) => material !== originals[index]),
+      colorsPreserved: clones.map(material => material.color.getHex())
+    };
+    clones.forEach(material => material.dispose());
+    originals.forEach(material => material.dispose());
+    return result;
+  });
+  assert.deepEqual(materialCloneCheck, {
+    isArray: true, count: 2, independent: true, colorsPreserved: [0xff0000, 0x0000ff]
+  }, 'Kopierfunktion erhält Material-Arrays und deren Farben nicht korrekt');
   await page.waitForFunction(() => typeof window.__silmoTutorialAllPositions === 'function', null, { timeout: 20000 });
   assert.match(await page.locator('meta[name="silmo-build"]').getAttribute('content'), /^v95/, 'Build-Metadaten zeigen nicht v95');
-  const mainTabs = await page.locator('.tool-tabs [role="tab"]:not([hidden])').allTextContents();
-  assert.deepEqual(mainTabs, ['Erstellen','Zeichnen','Bearbeiten','Messen & Prüfen','Projekt','3D-Druck'], 'Hauptreiter sind nicht vollständig oder falsch sortiert');
+  assert.equal(await page.locator('[data-tab="expert"]').isVisible(), true, 'Expertenzentrum-Reiter wird bei eingeschalteten erweiterten Funktionen nicht angezeigt');
+  const mainTabs = await page.locator('nav.tool-tabs[aria-label="Werkzeugbereiche"]').evaluate(nav => Array.from(nav.querySelectorAll(':scope > button.tool-tab[data-tab]')).filter(el => !el.hidden).map(el => el.textContent.trim()));
+  assert.deepEqual(mainTabs, ['Modellieren','Zeichnen','Bearbeiten','Messen & Prüfen','Projekt','3D-Druck','Expertenzentrum'], 'Hauptreiter sind nicht vollständig oder falsch sortiert');
   await page.locator('[data-tab="project"]').click();
   const projectSubtabs = page.locator('#pane-project-left > .inner-tab-nav button');
   assert.deepEqual(await projectSubtabs.allTextContents(), ['Projektdatei','Import','Export'], 'Projekt-Unterreiter fehlen oder sind falsch sortiert');
@@ -117,9 +232,43 @@ try {
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createSweepGeometry), 'function', 'Sweep-Geometrie ist nicht verfügbar');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createPathCurve), 'function', 'CAD-Pfadkurven sind nicht verfügbar');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createPathTubeGeometry), 'function', 'CAD-Pfadrohre sind nicht verfügbar');
+  assert.equal(await page.evaluate(() => document.querySelector('#sketchTool option[value="arc2d"]')?.textContent), '2D-Bogen (3 Punkte)', 'Das präzise Bogenwerkzeug fehlt in der Zeichenwerkzeugliste');
+  const arcBrowserCheck = await page.evaluate(() => {
+    const curve = window.SILMOSketchGeometry.createPathCurve([[1,0,0],[0,1,0],[-1,0,0]], 'arc2d');
+    const midpoint = curve.getPoint(0.5);
+    return {
+      length: curve.getLength(),
+      midpoint: midpoint.toArray(),
+      radius: curve.arcData.radius
+    };
+  });
+  assert.ok(Math.abs(arcBrowserCheck.length - Math.PI) < 1e-6, 'Bogenlänge stimmt nicht');
+  assert.ok(Math.abs(arcBrowserCheck.midpoint[0]) < 1e-9 && Math.abs(arcBrowserCheck.midpoint[1] - 1) < 1e-9, 'Bogen-Zwischenpunkt stimmt nicht');
+  assert.ok(Math.abs(arcBrowserCheck.radius - 1) < 1e-9, 'Bogenradius stimmt nicht');
   assert.equal(await page.evaluate(() => typeof window.SILMOSketchGeometry?.createContourFrameGeometry), 'function', 'Hohlrahmen-Geometrie ist nicht verfügbar');
   assert.equal(await page.evaluate(() => window.SILMOProjectSchema?.CURRENT_PROJECT_VERSION), 3, 'Projektformat-Version 3 ist nicht registriert');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.serializeGeometry), 'function', 'Projektgeometrie-Serialisierung ist nicht verfügbar');
+assert.equal(await page.evaluate(() => typeof window.SILMOResourceLifecycle?.disposeIfUnused), 'function', 'Ressourcen-Lifecycle-Modul ist nicht verfügbar');
+const sharedResourceCheck = await page.evaluate(() => {
+  const geometry = new THREE.BufferGeometry();
+  const sharedMaterial = new THREE.MeshBasicMaterial();
+  const uniqueMaterial = new THREE.MeshBasicMaterial();
+  const first = { geometry, material: [sharedMaterial, uniqueMaterial] };
+  const second = { geometry, material: [sharedMaterial] };
+  const disposed = { geometry: 0, shared: 0, unique: 0 };
+  geometry.addEventListener('dispose', () => disposed.geometry++);
+  sharedMaterial.addEventListener('dispose', () => disposed.shared++);
+  uniqueMaterial.addEventListener('dispose', () => disposed.unique++);
+  window.SILMOResourceLifecycle.disposeIfUnused(first, [second]);
+  const afterFirst = { ...disposed };
+  window.SILMOResourceLifecycle.disposeIfUnused(second, []);
+  const result = { afterFirst, afterSecond: { ...disposed } };
+  return result;
+});
+assert.deepEqual(sharedResourceCheck, {
+  afterFirst: { geometry: 0, shared: 0, unique: 1 },
+  afterSecond: { geometry: 1, shared: 1, unique: 1 }
+}, 'Löschen gibt gemeinsam genutzte Geometrie oder Materialien zu früh frei');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.restoreGeometry), 'function', 'Projektgeometrie-Wiederaufbau ist nicht verfügbar');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.serializeObjectForUnion), 'function', 'Union-Serialisierung ist nicht verfügbar');
 assert.equal(await page.evaluate(() => typeof window.SILMOProjectGeometry?.restoreObjectForUnion), 'function', 'Union-Wiederherstellung ist nicht verfügbar');
@@ -164,6 +313,60 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     try { await window.__silmoOcctClient.getVolume(shapeId); return false; }
     catch { return true; }
   }, occtExtrusion.shapeId), true, 'Freigegebener OCCT-Körper blieb weiterhin abfragbar');
+
+  // Geneigte OCCT-Flächenebenen mit Innenkontur: mehrere freie Orientierungen
+  // müssen dieselbe Materialfläche und Extrusionshöhe wie die XY-Referenz behalten.
+  const orientedOcctHoleResults = await page.evaluate(async () => {
+    const loops = [
+      [[0, 0], [10, 0], [10, 10], [0, 10]],
+      [[3, 3], [3, 7], [7, 7], [7, 3]]
+    ];
+    const angles = [[0.17, 0.41, -0.29], [-0.52, 0.23, 0.61], [0.83, -0.34, 0.12]];
+    const results = [];
+    for (const anglesXYZ of angles) {
+      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(...anglesXYZ, 'XYZ'));
+      const rotate = values => new THREE.Vector3(...values).applyQuaternion(quaternion).toArray();
+      const planeFrame = {
+        u: rotate([1, 0, 0]),
+        v: rotate([0, 1, 0]),
+        normal: rotate([0, 0, 1])
+      };
+      const result = await window.__silmoOcctClient.createExtrusion(loops, 3, planeFrame);
+      try {
+        const workerVolumeMM3 = await window.__silmoOcctClient.getVolume(result.shapeId);
+        const positions = result.mesh.positions;
+        let minAlongNormal = Infinity, maxAlongNormal = -Infinity;
+        for (let i = 0; i < positions.length; i += 3) {
+          const projection = positions[i] * planeFrame.normal[0] +
+            positions[i + 1] * planeFrame.normal[1] +
+            positions[i + 2] * planeFrame.normal[2];
+          minAlongNormal = Math.min(minAlongNormal, projection);
+          maxAlongNormal = Math.max(maxAlongNormal, projection);
+        }
+        results.push({
+          shapeType: result.shapeType,
+          volumeMM3: result.volumeMM3,
+          workerVolumeMM3,
+          triangleCount: result.mesh.triangleCount,
+          extentAlongNormal: maxAlongNormal - minAlongNormal
+        });
+      } finally {
+        await window.__silmoOcctClient.releaseShape(result.shapeId);
+      }
+    }
+    return results;
+  });
+  assert.equal(orientedOcctHoleResults.length, 3, 'Nicht alle frei gedrehten OCCT-Flächenebenen wurden geprüft');
+  for (const [index, result] of orientedOcctHoleResults.entries()) {
+    assert.equal(result.shapeType, 'solid', 'Geneigte OCCT-Innenkontur erzeugte keinen Solid, Fall ' + index);
+    assert.ok(Math.abs(result.volumeMM3 - 252) < 1e-6,
+      'Geneigte OCCT-Innenkontur hat falsches Volumen, Fall ' + index + ': ' + JSON.stringify(result));
+    assert.ok(Math.abs(result.workerVolumeMM3 - 252) < 1e-6,
+      'OCCT-Worker speichert geneigte Innenkontur mit falschem Volumen, Fall ' + index);
+    assert.ok(result.triangleCount > 0, 'Geneigte OCCT-Innenkontur besitzt kein Darstellungsnetz, Fall ' + index);
+    assert.ok(Math.abs(result.extentAlongNormal - 3) < 1e-5,
+      'Geneigte OCCT-Extrusion folgt nicht der vorgegebenen Normalen, Fall ' + index + ': ' + JSON.stringify(result));
+  }
   const booleanResults = await page.evaluate(async () => {
     const first = await window.__silmoOcctClient.createBox(20, 20, 20);
     const second = await window.__silmoOcctClient.createBox(10, 20, 20);
@@ -391,6 +594,31 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
            drafted = { error: String(error?.message || error) };
          }
        }
+       let pushedOut = null;
+       let pushedIn = null;
+       let pushedAgain = null;
+       let pushPullError = null;
+       let pushPullSequentialError = null;
+       try {
+         pushedOut = await client.pushPullFace(source.shapeId, 0, 5);
+         pushedIn = await client.pushPullFace(source.shapeId, 0, -5);
+         // Zweiter Schritt auf dem frisch erzeugten B-Rep: Die Topologie wird
+         // neu gelesen, damit keine veralteten Flächenindizes wiederverwendet werden.
+         const afterFirstPush = await client.listSubShapes(pushedOut.shapeId);
+         const firstFaceCenter = topology.face[0].centerMM;
+         const secondFace = afterFirstPush.face.find(face =>
+           Math.abs(face.areaMM2 - 400) < 1e-5 &&
+           Math.hypot(...face.centerMM.map((value, axis) => value - firstFaceCenter[axis])) > 10);
+         if (!secondFace) throw new Error("Nach dem ersten Push/Pull wurde keine unveränderte zweite 400-mm²-Fläche gefunden.");
+         pushedAgain = await client.pushPullFace(pushedOut.shapeId, secondFace.index, 3);
+       } catch (error) {
+         pushPullError = String(error?.message || error);
+         pushPullSequentialError = pushPullError;
+       }
+       const invalidPushPullIndexRejected = await client.pushPullFace(source.shapeId, 999, 5)
+         .then(() => false, () => true);
+       const invalidPushPullDistanceRejected = await client.pushPullFace(source.shapeId, 0, 0)
+         .then(() => false, () => true);
        const invalidIndexRejected = await client.filletEdges(source.shapeId, [999], 1)
         .then(() => false, () => true);
       const impossibleChamferRejected = await client.chamferEdges(source.shapeId, [2], 2000)
@@ -422,12 +650,25 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
          draftError: drafted?.error || null,
          chamferError: chamfered?.error || null,
         impossibleChamferRejected,
+        pushPullOutwardVolume: pushedOut?.volumeMM3 ?? null,
+        pushPullInwardVolume: pushedIn?.volumeMM3 ?? null,
+        pushPullOutwardWorkerVolume: pushedOut?.shapeId ? await client.getVolume(pushedOut.shapeId) : null,
+        pushPullInwardWorkerVolume: pushedIn?.shapeId ? await client.getVolume(pushedIn.shapeId) : null,
+        pushPullSequentialVolume: pushedAgain?.volumeMM3 ?? null,
+        pushPullSequentialWorkerVolume: pushedAgain?.shapeId ? await client.getVolume(pushedAgain.shapeId) : null,
+        pushPullSequentialError,
+        pushPullError,
+        invalidPushPullIndexRejected,
+        invalidPushPullDistanceRejected,
         invalidIndexRejected
       };
       await client.releaseShape(rounded.shapeId);
       if (multiRounded?.shapeId) await client.releaseShape(multiRounded.shapeId);
       if (variableRounded?.shapeId) await client.releaseShape(variableRounded.shapeId);
       if (drafted?.shapeId) await client.releaseShape(drafted.shapeId);
+      if (pushedAgain?.shapeId) await client.releaseShape(pushedAgain.shapeId);
+      if (pushedOut?.shapeId) await client.releaseShape(pushedOut.shapeId);
+      if (pushedIn?.shapeId) await client.releaseShape(pushedIn.shapeId);
        if (chamfered?.shapeId) await client.releaseShape(chamfered.shapeId);
       return result;
     } finally {
@@ -483,6 +724,25 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
    assert.equal(topologyAndFillet.impossibleChamferRejected, true,
     'Geometrisch unmögliche Kantenfase muss kontrolliert abgewiesen werden');
 
+  assert.ok(Number.isFinite(topologyAndFillet.pushPullOutwardVolume) &&
+    Math.abs(topologyAndFillet.pushPullOutwardVolume - 10000) < 1e-5,
+    'Push/Pull nach aussen muss den 20-mm-Würfel auf 10000 mm³ erweitern: ' + String(topologyAndFillet.pushPullError));
+  assert.ok(Number.isFinite(topologyAndFillet.pushPullInwardVolume) &&
+    Math.abs(topologyAndFillet.pushPullInwardVolume - 6000) < 1e-5,
+    'Push/Pull nach innen muss den 20-mm-Würfel auf 6000 mm³ verkleinern: ' + String(topologyAndFillet.pushPullError));
+  assert.ok(Math.abs(topologyAndFillet.pushPullOutwardWorkerVolume - topologyAndFillet.pushPullOutwardVolume) < 1e-7 &&
+    Math.abs(topologyAndFillet.pushPullInwardWorkerVolume - topologyAndFillet.pushPullInwardVolume) < 1e-7,
+    'Push/Pull-Ergebnisse sind im Worker nicht dauerhaft abfragbar');
+  assert.ok(Math.abs(topologyAndFillet.pushPullSequentialVolume - 11200) < 1e-5,
+    'Ein zweiter Push/Pull-Schritt auf dem frisch aktualisierten B-Rep muss das Volumen auf 11200 mm³ erhöhen: ' +
+      String(topologyAndFillet.pushPullSequentialError));
+  assert.ok(Math.abs(topologyAndFillet.pushPullSequentialWorkerVolume - topologyAndFillet.pushPullSequentialVolume) < 1e-7,
+    'Der zweite Push/Pull-Schritt ist im OCCT-Worker nicht dauerhaft als neuer Solid verfügbar');
+  assert.equal(topologyAndFillet.invalidPushPullIndexRejected, true,
+    'Push/Pull muss Flächenindizes ausserhalb der Topologie ablehnen');
+  assert.equal(topologyAndFillet.invalidPushPullDistanceRejected, true,
+    'Push/Pull muss einen Abstand von null ablehnen');
+
   const torusResult = await page.evaluate(async () => {
     const created = window.__silmoOcctLastCreated;
     return { ...created, workerVolumeMM3: await window.__silmoOcctClient.getVolume(created.shapeId) };
@@ -532,6 +792,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const filletSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  console.log('SILMO-FILLET-COUNT-AFTER-BOX', JSON.stringify(await page.evaluate(() => window.__silmoModelingTestSnapshot())));
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-fillet-fixture')), true);
+  const filletFixtureId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), filletFixtureId), true,
+    'Fillet-Testquader konnte nicht von überlappenden Szenenobjekten isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
@@ -541,6 +806,27 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   }));
   assert.equal(faceOverlayState.count, 6, 'Jede native Quaderfläche muss ein eigenes Auswahlnetz besitzen');
   assert.equal(faceOverlayState.sourceExists, true, 'Flächenauswahl ist nicht mit dem Quader verbunden');
+  const faceOverlayBounds = await page.evaluate(() => {
+    const overlay = window.__silmoOcctFaceOverlay;
+    const source = overlay?.sourceMesh;
+    if (!overlay || !source) return null;
+    source.updateMatrixWorld(true);
+    source.geometry.computeBoundingBox();
+    const overlayBox = new THREE.Box3().setFromObject(overlay.group);
+    // Die Bounding-Box des Quell-Meshes ohne Kind-Overlays berechnen;
+    // setFromObject(source) würde die Overlays selbst mit einschliessen.
+    const sourceBox = source.geometry.boundingBox.clone().applyMatrix4(source.matrixWorld);
+    return {
+      overlay: [overlayBox.min.x, overlayBox.min.y, overlayBox.min.z,
+        overlayBox.max.x, overlayBox.max.y, overlayBox.max.z],
+      source: [sourceBox.min.x, sourceBox.min.y, sourceBox.min.z,
+        sourceBox.max.x, sourceBox.max.y, sourceBox.max.z]
+    };
+  });
+  assert.ok(faceOverlayBounds && faceOverlayBounds.overlay.every((value, index) =>
+    Math.abs(value - faceOverlayBounds.source[index]) < 1e-4),
+    'Native OCCT-Flächen-Overlays verwenden nicht dieselben Welteinheiten/Abmessungen wie der Quellkörper: ' +
+      JSON.stringify(faceOverlayBounds));
   await page.locator('#occtFaceList').selectOption('0');
   const faceSelection = await page.evaluate(() => ({
     selected: window.__silmoOcctFaceOverlay?.selectedIndex,
@@ -560,14 +846,389 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const pickedFaceIndex = await page.evaluate(() => window.__silmoOcctFaceOverlay.selectedIndex);
   assert.equal(await page.locator('#occtFaceList').inputValue(), String(pickedFaceIndex),
     '3D-Klick hat die getroffene native Fläche nicht in der Liste ausgewählt');
+
+  const faceOcclusion = await page.evaluate(() => window.__silmoOcctFaceOcclusionTest());
+  assert.equal(faceOcclusion?.visibleBeforeOcclusion, true,
+    'Der ungehinderte native Flächentreffer wurde von der Sichtbarkeitsprüfung abgewiesen');
+  assert.equal(faceOcclusion?.blockedAfterOcclusion, true,
+    'Eine native OCCT-Fläche konnte trotz eines davorliegenden Körpers ausgewählt werden: ' +
+      JSON.stringify(faceOcclusion));
+  assert.equal(faceOcclusion?.objectCountRestored, true,
+    'Der temporäre Verdeckungstest hat die Szenenobjekte nicht sauber aufgeräumt');
+
+  // Native OCCT-Topologie muss auch die Auswahl einer Zeichenebene steuern.
+  // Der Testpunkt stammt aus einer tatsächlich sichtbaren B-Rep-Fläche.
+  const nativeSketchPoint = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(nativeSketchPoint?.start && Number.isFinite(nativeSketchPoint.start.x) &&
+    Number.isFinite(nativeSketchPoint.start.y),
+    'Für die native Flächenskizze wurde kein sichtbarer OCCT-Flächenpunkt gefunden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(nativeSketchPoint.start.x, nativeSketchPoint.start.y);
+  await page.waitForFunction(() =>
+    document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.',
+    null, { timeout: 5000 });
+  const nativeSketchPick = await page.evaluate(() => ({
+    pick: window.__silmoLastFaceSketchNativePick,
+    frame: window.__silmoFaceSketchFrameSnapshot()
+  }));
+  assert.equal(nativeSketchPick.pick?.geometryType, 'plane',
+    'Die Zeichenebene wurde nicht anhand der nativen OCCT-Flächenart ausgewählt: ' + JSON.stringify(nativeSketchPick));
+  assert.ok(Number.isInteger(nativeSketchPick.pick?.faceIndex) &&
+    Number.isFinite(nativeSketchPick.pick?.areaMM2) && nativeSketchPick.pick.areaMM2 > 0,
+    'Die native Flächenauswahl enthält keine gültige B-Rep-Flächenkennung oder Fläche');
+  assert.equal(nativeSketchPick.frame.active, true,
+    'Die native OCCT-Flächenauswahl hat keinen aktiven Zeichenebenen-Frame erzeugt');
+  const nativeSketchNormalAlignment = nativeSketchPick.frame.normal.reduce(
+    (sum, value, axis) => sum + value * nativeSketchPoint.normal[axis], 0);
+  assert.ok(nativeSketchNormalAlignment > 0.99999,
+    'Die native B-Rep-Flächennormale wurde nicht korrekt in den Zeichenebenen-Frame übernommen: ' +
+      JSON.stringify({ nativeSketchPick, nativeSketchPoint }));
+
+  // Vollständiger nativer B-Rep-Flächenworkflow: Auf der tatsächlich
+  // ausgewählten OCCT-Fläche zeichnen und den Körper entlang ihrer Normalen
+  // als neuen OCCT-Solid erzeugen.
+  await showDrawRightSubtab(0);
+  await page.locator('#sketchTool').selectOption('rectangle');
+  for (const id of ['sketchPositionXMM', 'sketchPositionYMM']) {
+    await page.locator('#' + id).evaluate(element => {
+      element.value = '';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  await page.locator('#startSketch').click();
+  const nativeFaceSketchStart = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(-0.2, -0.2));
+  const nativeFaceSketchEnd = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(0.2, 0.2));
+  assert.ok(nativeFaceSketchStart && nativeFaceSketchEnd,
+    'Skizzenpunkte lassen sich auf der ausgewählten nativen OCCT-Fläche nicht projizieren');
+  await page.mouse.move(nativeFaceSketchStart.x, nativeFaceSketchStart.y);
+  await page.mouse.down();
+  await page.mouse.move(nativeFaceSketchEnd.x, nativeFaceSketchEnd.y, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await page.locator('#createSketchSolid').isEnabled(), true,
+    'Rechteckskizze auf nativer OCCT-Fläche wurde nicht vorbereitet');
+  await showDrawRightSubtab(1);
+  await page.locator('#sketchWidthMM').fill('2');
+  await page.locator('#sketchDepthMM').fill('2');
+  await page.locator('#sketchHeightMM').fill('2');
+  await page.locator('#createSketchSolid').click();
+  await page.waitForFunction(() => {
+    const message = document.querySelector('#status')?.textContent || '';
+    const snapshot = window.__silmoSketchSnapshot();
+    return snapshot?.geometryKernel === 'occt-wasm' ||
+      /OCCT-Extrusion nicht verfügbar|Skizze konnte nicht erstellt/.test(message);
+  }, null, { timeout: 20000 });
+  const nativeFaceSolid = await page.evaluate(() => {
+    const snapshot = window.__silmoSketchSnapshot();
+    const frame = window.__silmoFaceSketchFrameSnapshot();
+    return {
+      snapshot,
+      frame,
+      status: document.querySelector('#status')?.textContent || '',
+      sketchStatus: document.querySelector('#sketchStatus')?.textContent || ''
+    };
+  });
+  assert.equal(nativeFaceSolid.snapshot?.geometryKernel, 'occt-wasm',
+    'Native OCCT-Flächenskizze konnte nicht als B-Rep aufgebaut werden: ' +
+      JSON.stringify({ status: nativeFaceSolid.status, sketchStatus: nativeFaceSolid.sketchStatus,
+        snapshot: nativeFaceSolid.snapshot }));
+  assert.equal(nativeFaceSolid.snapshot?.type, 'rectangle',
+    'Native OCCT-Flächenskizze wurde nicht als Rechteck gespeichert');
+  assert.equal(nativeFaceSolid.snapshot?.geometryKernel, 'occt-wasm',
+    'Native OCCT-Flächenskizze wurde nicht als echter B-Rep-Körper erzeugt');
+  assert.ok(Math.abs(nativeFaceSolid.snapshot?.occtVolumeMM3 - 8) < 1e-5,
+    'Native OCCT-Flächenskizze hat nicht das erwartete Volumen von 8 mm³: ' +
+      JSON.stringify(nativeFaceSolid.snapshot));
+  assert.ok(nativeFaceSolid.frame.active &&
+    nativeFaceSolid.frame.normal.reduce((sum, value, axis) =>
+      sum + value * nativeSketchPoint.normal[axis], 0) > 0.99999,
+    'Die native Flächenorientierung ging beim Erzeugen des Körpers verloren');
+
+  // Undo/Redo muss den nativen Flächenskizzenkörper mit identischem Volumen
+  // und seiner gespeicherten B-Rep-Konstruktionsquelle rekonstruieren.
+  const nativeFaceHistory = await page.evaluate(() => ({
+    objectCount: window.__silmoModelingTestSnapshot().objects.length,
+    generation: window.__silmoOcctRestoreGeneration || 0
+  }));
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(count =>
+    window.__silmoModelingTestSnapshot().objects.length === count - 1,
+    nativeFaceHistory.objectCount, { timeout: 10000 });
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(count =>
+    window.__silmoModelingTestSnapshot().objects.length === count &&
+    window.__silmoModelingTestSnapshot().objects.some(object =>
+      object.hasSketch && object.sketch?.type === 'rectangle'),
+    nativeFaceHistory.objectCount, { timeout: 10000 });
+  await waitForOcctRestore(nativeFaceHistory.generation);
+  const nativeFaceRedo = await page.evaluate(async () => {
+    const snapshot = window.__silmoSketchSnapshot();
+    const restored = window.__silmoOcctLastRestored;
+    return {
+      snapshot,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(nativeFaceRedo.snapshot?.geometryKernel, 'occt-wasm',
+    'Redo rekonstruiert den nativen Flächenskizzenkörper nicht als OCCT-Solid');
+  assert.ok(Math.abs(nativeFaceRedo.volumeMM3 - 8) < 1e-5,
+    'Redo stellt das native Flächenskizzenvolumen nicht korrekt wieder her');
+
+  await page.locator('#cancelSketch').click();
+  await page.locator('[data-tab="create"]').click();
+
+  // Undo/Redo ersetzt Three.js-Objektinstanzen und damit auch ihre Worker-Handles.
+  // Vor dem nächsten Flächenwerkzeug muss die Topologie des jetzt ausgewählten
+  // wiederhergestellten Körpers neu geladen werden; alte Overlays sind ungültig.
+  const reloadedNativeTopology = await page.evaluate(() =>
+    window.__silmoLoadSelectedOcctEdgesForTest()
+  );
+  assert.equal(reloadedNativeTopology, true,
+    'Native Topologie des nach Redo ausgewählten Körpers konnte nicht neu geladen werden');
+
+  // Direkter Push/Pull-Ziehvorgang im Viewport inklusive echter OCCT-Volumenprüfung und Undo.
+  await page.locator('#toggleOcctPushPullDrag').click();
+  const pushPullPoints = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(pushPullPoints && pushPullPoints.start &&
+    Number.isFinite(pushPullPoints.start.x) && Number.isFinite(pushPullPoints.start.y) &&
+    pushPullPoints.end && Number.isFinite(pushPullPoints.end.x) &&
+    pushPullPoints.start.z >= -1 && pushPullPoints.start.z <= 1 &&
+    pushPullPoints.normalViewDot < -0.05 && pushPullPoints.visibleCandidateCount >= 1,
+    'Für keine sichtbare, nach aussen gerichtete native Fläche konnte ein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
+  assert.equal(await page.locator('#occtFaceList').inputValue(), String(pushPullPoints.faceIndex),
+    'Der Drag-Test hat die sichtbare Fläche nicht synchron in der Flächenliste ausgewählt');
+  await page.evaluate(() => { window.__silmoLastRotationPointerDown = null; });
+  await page.mouse.move(pushPullPoints.start.x, pushPullPoints.start.y);
+  await page.mouse.down();
+  await page.mouse.move(pushPullPoints.end.x, pushPullPoints.end.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => Boolean(window.__silmoLastRotationPointerDown), null, { timeout: 5000 });
+  try {
+    await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      status: document.querySelector('#status')?.textContent || '',
+      distanceMM: document.querySelector('#occtPushPullDistance')?.value || '',
+      selectedFace: window.__silmoOcctFaceOverlay?.selectedIndex ?? null,
+      dragPoints: window.__silmoOcctPushPullDragTestPoints?.() || null,
+      pointerDown: window.__silmoLastRotationPointerDown || null,
+      dragActive: Boolean(window.__silmoOcctPushPullDragTestPoints),
+      lastPushPull: window.__silmoOcctLastPushPull || null
+    }));
+    throw new Error('Push/Pull-Ziehen lieferte keine Erfolgsmeldung: ' + JSON.stringify(diagnostic) + ' · ' + error.message);
+  }
+  const dragPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(Math.abs(dragPushPullResult.volumeMM3 - 28) < 1e-5 &&
+    Math.abs(dragPushPullResult.workerVolumeMM3 - dragPushPullResult.volumeMM3) < 1e-7,
+    'Direktes Push/Pull-Ziehen hat keinen gültigen erweiterten OCCT-Solid erzeugt: ' + JSON.stringify(dragPushPullResult));
+  // Nach dem Commit muss SILMO die neue B-Rep-Topologie selbst laden:
+  // Der nächste Modellierschritt darf keinen manuellen Reload benötigen.
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 }).catch(async () => {
+      const diagnostic = await page.evaluate(() => ({
+        status: document.querySelector('#status')?.textContent || '',
+        faces: document.querySelectorAll('#occtFaceList option').length,
+        edges: document.querySelectorAll('#occtEdgeList option:not([disabled])').length,
+        overlay: Boolean(window.__silmoOcctFaceOverlay)
+      }));
+      throw new Error('Push/Pull hat die neue Topologie nicht automatisch geladen: ' + JSON.stringify(diagnostic));
+    });
+  const dragUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(dragUndoGeneration);
+  const restoredDragVolume = await page.evaluate(async () =>
+    window.__silmoSelectedOcctVolumeForTest());
+  assert.ok(Math.abs(restoredDragVolume - 8) < 1e-7,
+    'Undo hat den ursprünglichen OCCT-Quader nach direktem Push/Pull nicht wiederhergestellt');
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
   assert.match(await page.locator('#occtTopologySummary').textContent(), /6 echte B-Rep-Flächen und 12 echte B-Rep-Kanten/,
     'Die sichtbare Kantenliste zeigt keine vollständige native Quader-Topologie');
   assert.equal(await page.locator('#occtEdgeList option:not([disabled])').count(), 12,
     'Nicht alle zwölf Quaderkanten sind für die 3D-Auswahl verfügbar');
+
+  // Zweiter, entgegengesetzter Push/Pull-Schritt: Material abtragen,
+  // Undo/Redo prüfen und anschliessend die native Topologie neu laden.
+  await page.locator('#occtFaceList').selectOption('0');
+  await page.locator('#occtPushPullDistance').fill('-1');
+  const inwardUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.locator('#applyOcctPushPull').click();
+  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 });
+  const inwardPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(inwardPushPullResult.volumeMM3 > 0 && inwardPushPullResult.volumeMM3 < 28 &&
+    Math.abs(inwardPushPullResult.workerVolumeMM3 - inwardPushPullResult.volumeMM3) < 1e-7,
+    'Negatives Push/Pull hat kein gültiges Material abgetragen: ' + JSON.stringify(inwardPushPullResult));
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(inwardUndoGeneration);
+  const inwardUndoVolume = await page.evaluate(async () =>
+    window.__silmoSelectedOcctVolumeForTest());
+  assert.ok(Math.abs(inwardUndoVolume - 8) < 1e-7,
+    'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt: ' +
+      JSON.stringify({ inwardUndoVolume, inwardPushPullResult,
+        model: await page.evaluate(() => window.__silmoModelingTestSnapshot()),
+        status: await page.locator('#status').textContent() }));
+  const inwardRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+y');
+  await waitForOcctRestore(inwardRedoGeneration);
+  const inwardRedoVolume = await page.evaluate(async () =>
+    window.__silmoSelectedOcctVolumeForTest());
+  assert.ok(Math.abs(inwardRedoVolume - inwardPushPullResult.volumeMM3) < 1e-7,
+    'Redo hat das Ergebnis des negativen Push/Pull nicht exakt rekonstruiert');
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length === 12, null, { timeout: 45000 });
+
+  // Dritter Modellierschritt auf dem bereits veränderten und wiederhergestellten
+  // Körper: erneut Material hinzufügen und die Historie nochmals exakt prüfen.
+  await page.locator('#occtFaceList').selectOption('1');
+  await page.locator('#occtPushPullDistance').fill('0.5');
+  const sequentialUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.locator('#applyOcctPushPull').click();
+  await page.waitForFunction(() => /^Push\/Pull erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  await page.waitForFunction(() =>
+    Boolean(window.__silmoOcctFaceOverlay?.sourceMesh &&
+      window.__silmoOcctObjectHandles?.get(window.__silmoOcctFaceOverlay.sourceMesh)) &&
+    document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12,
+    null, { timeout: 45000 });
+  const sequentialPushPullResult = await page.evaluate(async () => ({
+    ...window.__silmoOcctLastPushPull,
+    workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
+  }));
+  assert.ok(sequentialPushPullResult.volumeMM3 > inwardRedoVolume &&
+    Math.abs(sequentialPushPullResult.workerVolumeMM3 - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Ein weiteres Push/Pull auf dem bereits bearbeiteten Körper ist fehlgeschlagen: ' + JSON.stringify(sequentialPushPullResult));
+  await page.keyboard.press('Control+z');
+  await waitForOcctRestore(sequentialUndoGeneration);
+  const sequentialUndoVolume = await page.evaluate(async () =>
+    window.__silmoSelectedOcctVolumeForTest());
+  assert.ok(Math.abs(sequentialUndoVolume - inwardRedoVolume) < 1e-7,
+    'Undo hat den Zustand vor dem dritten Push/Pull nicht exakt wiederhergestellt');
+  const sequentialRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
+  await page.keyboard.press('Control+y');
+  await waitForOcctRestore(sequentialRedoGeneration);
+  const sequentialRedoVolume = await page.evaluate(async () =>
+    window.__silmoSelectedOcctVolumeForTest());
+  assert.ok(Math.abs(sequentialRedoVolume - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Redo hat den dritten Push/Pull-Schritt nicht exakt rekonstruiert');
+
+  // Push/Pull-Konstruktionsketten müssen auch einen vollständigen Projekt-Roundtrip überstehen.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const pushPullProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const pushPullProjectDownload = await pushPullProjectDownloadPromise;
+  const pushPullProjectPath = await pushPullProjectDownload.path();
+  assert.ok(pushPullProjectPath && statSync(pushPullProjectPath).size > 1000,
+    'Projektdatei mit mehreren Push/Pull-Schritten wurde nicht gespeichert');
+  const savedPushPullProject = JSON.parse(readFileSync(pushPullProjectPath, 'utf8'));
+  const savedPushPullObject = savedPushPullProject.objects
+    .filter(item => item.occtSource?.kind === 'pushPull').at(-1);
+  assert.ok(savedPushPullObject, 'Push/Pull-Konstruktionsquelle fehlt in der gespeicherten Projektdatei');
+  let savedPushPullDepth = 0;
+  let savedPushPullBase = savedPushPullObject.occtSource;
+  while (savedPushPullBase?.kind === 'pushPull') {
+    savedPushPullDepth++;
+    savedPushPullBase = savedPushPullBase.base;
+  }
+  assert.ok(savedPushPullDepth >= 2 && savedPushPullBase?.kind === 'sketch' &&
+    savedPushPullBase.sketch?.type === 'rectangle' &&
+    Array.isArray(savedPushPullBase.sketch.outlinePoints) &&
+    savedPushPullBase.sketch.outlinePoints.length === 4,
+    'Die verschachtelte Push/Pull-Kette hat ihre ursprüngliche native Rechteckskizze nicht vollständig erhalten');
+
+  const pushPullRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pushPullRoundTripErrors = [];
+  pushPullRoundTripPage.on('pageerror', error => pushPullRoundTripErrors.push(error.message));
+  await pushPullRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await pushPullRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await pushPullRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'push-pull-roundtrip.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(pushPullProjectPath)
+  });
+  await pushPullRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 10000 });
+  await pushPullRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await pushPullRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedPushPull = await pushPullRoundTripPage.evaluate(async () => {
+    const restored = window.__silmoOcctProjectRestoreSummary
+      ?.filter(item => item.occtSource?.kind === 'pushPull').at(-1);
+    return {
+      source: restored?.occtSource,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(reopenedPushPull.source?.kind, 'pushPull',
+    'Projektimport hat den mehrfach bearbeiteten Push/Pull-Körper nicht als B-Rep rekonstruiert');
+  assert.ok(Number.isFinite(reopenedPushPull.volumeMM3) &&
+    Math.abs(reopenedPushPull.volumeMM3 - sequentialPushPullResult.volumeMM3) < 1e-7,
+    'Projekt-Roundtrip hat das native Volumen des mehrfach bearbeiteten Körpers verändert');
+  assert.deepEqual(pushPullRoundTripErrors, [],
+    'Projektimport des mehrfach bearbeiteten Push/Pull-Körpers erzeugte Browserfehler');
+  await pushPullRoundTripPage.close();
+
+  await page.locator('[data-tab="create"]').click();
+  await showCreateSubtab(0);
+  await page.locator('#loadOcctEdges').click();
+  await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length >= 6 &&
+    document.querySelectorAll('#occtEdgeList option:not([disabled])').length >= 12, null, { timeout: 45000 });
+
   await page.locator('#toggleOcctEdgePick').click();
-  const edgeScreenPoint = await page.evaluate(() => window.__silmoOcctEdgePickPoint(0));
-  assert.ok(edgeScreenPoint && Number.isFinite(edgeScreenPoint.x) && Number.isFinite(edgeScreenPoint.y),
-    'Für Kante 1 wurde kein sichtbarer 3D-Auswahlpunkt berechnet');
+  const edgeFilletCandidates = await page.evaluate(async () => {
+    const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    if (!Number.isInteger(shapeId) || shapeId <= 0) return { shapeId, candidates: [], error: 'Kein aktiver OCCT-Körper-Handle' };
+    const candidates = [];
+    for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
+      try {
+        const result = await window.__silmoOcctClient.filletEdges(shapeId, [edgeIndex], 1);
+        candidates.push({ edgeIndex, ok: true, volumeMM3: result.volumeMM3 });
+        await window.__silmoOcctClient.releaseShape(result.shapeId);
+      } catch (error) {
+        candidates.push({ edgeIndex, ok: false, error: error?.message || String(error) });
+      }
+    }
+    return { shapeId, candidates };
+  });
+  console.log('SILMO-OCCT-FILLET-EDGE-SCAN', JSON.stringify(edgeFilletCandidates));
+  const suitableFilletEdges = edgeFilletCandidates.candidates.filter(candidate => candidate.ok);
+  let edgePickTarget = null;
+  for (const candidate of suitableFilletEdges) {
+    const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
+    if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+      edgePickTarget = { edgeIndex: candidate.edgeIndex, point };
+      break;
+    }
+  }
+  assert.ok(edgePickTarget,
+    'Keine der zwölf nativen Quaderkanten war gleichzeitig für OCCT-Rundung geeignet und sichtbar: ' + JSON.stringify(edgeFilletCandidates));
+  const { edgeIndex: pickedEdgeIndex, point: edgeScreenPoint } = edgePickTarget;
   const edgePickState = await page.evaluate(point => ({
     ...window.__silmoOcctEdgePickReady(),
     point,
@@ -583,40 +1244,142 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     near: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6),
     far: window.__silmoOcctFindEdgeAtScreenPoint(point.x + 40, point.y + 40)
   }), edgeScreenPoint);
-  assert.equal(edgePickTolerance.near?.edgeIndex, 0,
-    'Die bildschirmbasierte Kantenerkennung verfehlt einen Klick innerhalb der 14-Pixel-Toleranz');
-  assert.equal(edgePickTolerance.far, null,
-    'Die bildschirmbasierte Kantenerkennung akzeptiert einen Klick ausserhalb der Toleranz');
+  assert.equal(edgePickTolerance.near?.edgeIndex, pickedEdgeIndex,
+    'Die bildschirmbasierte Kantenerkennung verfehlt einen Klick innerhalb der 14-Pixel-Toleranz: ' + JSON.stringify(edgePickTolerance));
+  assert.notEqual(edgePickTolerance.far?.edgeIndex, pickedEdgeIndex,
+    'Die bildschirmbasierte Kantenerkennung akzeptiert einen weit entfernten Klick weiterhin als dieselbe Zielkante');
+  // Verdeckte Rückkanten dürfen trotz passender 2D-Projektion nicht durch
+  // die Vorderseite des Körpers hindurch ausgewählt werden.
+  const occludedEdgeProbe = await page.evaluate(() => {
+    const overlay = window.__silmoOcctEdgeOverlay;
+    if (!overlay?.sourceMesh) return null;
+    const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
+    const hiddenCandidates = [];
+    for (const line of overlay.group.children) {
+      line.updateMatrixWorld(true);
+      const attr = line.geometry.getAttribute('position');
+      for (let i = 0; i < attr.count - 1; i++) {
+        const a = new THREE.Vector3().fromBufferAttribute(attr, i).applyMatrix4(line.matrixWorld);
+        const b = new THREE.Vector3().fromBufferAttribute(attr, i + 1).applyMatrix4(line.matrixWorld);
+        // Mehrere Punkte pro Segment verhindern, dass ein kurzer sichtbarer
+        // Abschnitt eine ansonsten verdeckte Kante als Ganzes repräsentiert.
+        for (const t of [0.25, 0.5, 0.75]) {
+          const world = a.clone().lerp(b, t);
+          const projected = window.__silmoOcctProjectWorldPoint(world.x, world.y, world.z);
+          if (projected.z < -1 || projected.z > 1 ||
+              projected.x < rect.left || projected.x > rect.right ||
+              projected.y < rect.top || projected.y > rect.bottom) continue;
+          const depth = window.__silmoOcctCompareEdgeDepthAtScreenPoint(
+            projected.x, projected.y, world.x, world.y, world.z);
+          if (!depth || depth.hiddenMM < 0.05) continue;
+          hiddenCandidates.push({
+            edgeIndex: line.userData.occtEdgeIndex,
+            x: projected.x,
+            y: projected.y,
+            hiddenMM: depth.hiddenMM,
+            hit: window.__silmoOcctFindEdgeAtScreenPoint(projected.x, projected.y)
+          });
+        }
+      }
+    }
+    // Ein verdeckter Punkt darf auf dem Bildschirm mit einer anderen Kante
+    // zusammenfallen. Entscheidend ist, dass genau diese Rückkante nicht
+    // als Treffer zurückgegeben wird.
+    return hiddenCandidates.find(candidate =>
+      candidate.hit?.edgeIndex !== candidate.edgeIndex) || null;
+  });
+  assert.ok(occludedEdgeProbe,
+    'Keine verdeckte native Kante wurde gefunden oder die Verdeckungsprüfung hat sie ausgewählt');
+  // Ein Klick ausserhalb der 14-Pixel-Toleranz darf nicht über einen räumlichen
+  // Raycaster-Fallback doch noch eine andere, nur in Weltkoordinaten nahe Kante wählen.
+  const farClickPoint = { x: edgeScreenPoint.x + 40, y: edgeScreenPoint.y + 40 };
+  await page.mouse.click(farClickPoint.x, farClickPoint.y);
+  await page.waitForTimeout(100);
+  const farClickSelection = await page.evaluate(() =>
+    Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []));
+  assert.deepEqual(farClickSelection,
+    edgePickTolerance.far?.edgeIndex == null ? [] : [edgePickTolerance.far.edgeIndex],
+    'Weit entfernter Klick stimmt nicht mit dem reinen Bildschirmtreffer überein; möglicher Raycaster-Fehlgriff');
+  if (edgePickTolerance.far?.edgeIndex != null) {
+    await page.mouse.click(farClickPoint.x, farClickPoint.y);
+    await page.waitForTimeout(100);
+  }
   await page.mouse.click(edgeScreenPoint.x + 8, edgeScreenPoint.y + 6);
   await page.waitForTimeout(300);
-  const edgePickEventDebug = await page.evaluate(() => ({
+  const edgePickEventDebug = await page.evaluate(index => ({
     event: window.__silmoOcctLastEdgePickEvent || null,
-    selected: document.querySelector('#occtEdgeList option[value="0"]')?.selected === true
-  }));
+    selected: document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true
+  }), pickedEdgeIndex);
   assert.ok(edgePickEventDebug.selected,
     '3D-Klick hat Kante 1 nicht ausgewählt. Ereignisdiagnose: ' + JSON.stringify(edgePickEventDebug));
-  const viewportEdgePick = await page.evaluate(() => ({
+  const viewportEdgePick = await page.evaluate(index => ({
     selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
     highlighted: window.__silmoOcctEdgeOverlay?.group.children
-      .find(line => line.userData.occtEdgeIndex === 0)?.material.color.getHex()
-  }));
-  assert.deepEqual(viewportEdgePick.selected, [0],
+      .find(line => line.userData.occtEdgeIndex === index)?.material.color.getHex()
+  }), pickedEdgeIndex);
+  assert.deepEqual(viewportEdgePick.selected, [pickedEdgeIndex],
     'Ein Klick auf die 3D-Kante hat die native Kante nicht ausgewählt');
   assert.equal(viewportEdgePick.highlighted, 0xffbd4a,
     'Die ausgewählte 3D-Kante wurde nicht hervorgehoben');
-  await page.locator('#occtFilletRadius').fill('1');
+  const volumeBeforeFillet = await page.evaluate(async () => {
+    const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    return Number.isInteger(shapeId) ? window.__silmoOcctClient.getVolume(shapeId) : null;
+  });
+  assert.ok(Number.isFinite(volumeBeforeFillet) && volumeBeforeFillet > 0,
+    'Der Ausgangskörper vor der Rundung besitzt kein messbares OCCT-Volumen');
+  const filletSourceBeforeValidation = await page.evaluate(() => {
+    const source = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    return { shapeId: source && window.__silmoOcctObjectHandles?.get(source), objectCount: window.__silmoObjects?.length ?? null };
+  });
+  await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5; 2/2');
   await page.locator('#applyOcctFillet').click();
-  await page.waitForFunction(() => /^Echte OCCT-Kantenrundung erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.match(await page.locator('#status').innerText(), /genau ein Start\/Ende-Radiuspaar je ausgewählter Kante/,
+    'Die UI hat eine falsche Anzahl individueller Radien nicht abgewiesen');
+  const filletSourceAfterValidation = await page.evaluate(() => {
+    const source = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    return source && window.__silmoOcctObjectHandles?.get(source);
+  });
+  assert.equal(filletSourceAfterValidation, filletSourceBeforeValidation.shapeId,
+    'Eine ungültige Radiusliste hat den ursprünglichen OCCT-Körper verändert');
+  await page.locator('#occtFilletPerEdgeRadii').fill('1/1,5');
+  const filletOverlayShapeId = await page.evaluate(() => window.__silmoOcctEdgeOverlay?.sourceShapeId);
+  const mismatchProbe = await page.evaluate(async () => {
+    const button = document.querySelector('#applyOcctFillet');
+    const overlay = window.__silmoOcctEdgeOverlay;
+    if (!button || !overlay) return { error: 'Fillet button or edge overlay missing' };
+    overlay.sourceShapeId = -1;
+    button.disabled = false;
+    document.querySelector('#status').textContent = 'SILMO-MISMATCH-PROBE-PENDING';
+    await button.onclick();
+    return {
+      status: document.querySelector('#status').textContent,
+      disabledAfter: button.disabled,
+      selectedShapeId: window.__silmoOcctObjectHandles?.get(overlay.sourceMesh) ?? null,
+      overlayShapeId: overlay.sourceShapeId
+    };
+  });
+  assert.match(mismatchProbe.status || '', /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
+    'Die Rundung hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen: ' + JSON.stringify(mismatchProbe));
+  await page.evaluate(shapeId => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = shapeId; }, filletOverlayShapeId);
+  console.log('SILMO-FILLET-BEFORE-APPLY', JSON.stringify(await page.evaluate(() => ({snapshot: window.__silmoModelingTestSnapshot(), selectedLabel: window.__silmoSelectedObject?.userData?.label || null, edgeSourceLabel: window.__silmoOcctEdgeOverlay?.sourceMesh?.userData?.label || null, selectedMatchesEdgeSource: window.__silmoOcctEdgeOverlay?.sourceMesh === window.__silmoSelectedObject, selectedHandle: window.__silmoOcctObjectHandles?.get(window.__silmoSelectedObject) ?? null}))));
+  await page.locator('#applyOcctFillet').click();
+  await page.waitForFunction(() => /^(Echte OCCT-Kantenrundung erfolgreich|Kantenrundung fehlgeschlagen:)/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  const filletOutcome = await page.evaluate(() => ({ status: document.querySelector('#status')?.textContent || '', diagnostic: window.__silmoOcctFilletDiagnostic || null }));
+  assert.match(filletOutcome.status, /^Echte OCCT-Kantenrundung erfolgreich/, 'Die native Kantenrundung schlug fehl: ' + JSON.stringify(filletOutcome));
+  console.log('SILMO-FILLET-COUNT-AFTER-APPLY', JSON.stringify(await page.evaluate(() => window.__silmoModelingTestSnapshot())));
   const visibleFillet = await page.evaluate(async () => ({
     ...window.__silmoOcctLastFillet,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastFillet.shapeId),
     source: window.__silmoOcctLastFillet && document.querySelector('#objects .object-row')?.textContent
   }));
+  console.log('SILMO-FILLET-RESULT-SOURCE', JSON.stringify(await page.evaluate(() => ({last: window.__silmoOcctLastFillet, snapshot: window.__silmoModelingTestSnapshot(), marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')}))));
   assert.ok(visibleFillet.volumeMM3 > 0 && visibleFillet.volumeMM3 < 8000 &&
     Math.abs(visibleFillet.workerVolumeMM3 - visibleFillet.volumeMM3) < 1e-7,
     'Sichtbare Kantenrundung hat keinen gültigen nativen OCCT-Solid erzeugt');
-  assert.deepEqual(visibleFillet.edgeIndices, [0]);
-  assert.equal(visibleFillet.radiusMM, 1);
+  assert.deepEqual(visibleFillet.edgeIndices, [pickedEdgeIndex]);
+  assert.deepEqual(visibleFillet.radiusMM, [{ start: 1, end: 1.5 }],
+    'Die UI hat den individuellen Start-/Endradius nicht an OCCT übergeben');
   const filletUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(filletUndoGeneration);
@@ -624,8 +1387,9 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     volume: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId),
     source: window.__silmoOcctLastRestored
   }));
-  assert.ok(Math.abs(restoredBeforeFillet.volume - 8000) < 1e-7,
-    'Undo hat den ursprünglichen Quader vor der Kantenrundung nicht rekonstruiert');
+  assert.ok(Math.abs(restoredBeforeFillet.volume - volumeBeforeFillet) < 1e-7,
+    'Undo hat den exakten Körperzustand vor der Kantenrundung nicht rekonstruiert: ' +
+      JSON.stringify({ expected: volumeBeforeFillet, actual: restoredBeforeFillet.volume }));
   const filletRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
   await waitForOcctRestore(filletRedoGeneration);
@@ -636,19 +1400,65 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalFilletUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalFilletUndoGeneration);
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-fillet-fixture'), true,
+    'Fillet-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
+  const filletCleanupBefore = await page.evaluate(() => ({
+    count: window.__silmoModelingTestSnapshot().objects.length,
+    selectedId: window.__silmoModelingTestSnapshot().selectedId,
+    selected: window.__silmoModelingTestSnapshot().objects.filter(object => object.id === window.__silmoModelingTestSnapshot().selectedId),
+    marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
+  }));
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  assert.equal(await page.locator('#objects .object-row').count(), filletSceneStart,
-    'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden');
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die zuvor isolierten Szenenobjekte konnten nach dem Fillet-Test nicht wiederhergestellt werden');
+  const filletCleanupAfter = await page.evaluate(() => ({
+    count: window.__silmoModelingTestSnapshot().objects.length,
+    selectedId: window.__silmoModelingTestSnapshot().selectedId,
+    status: document.querySelector('#status')?.textContent || '',
+    marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
+  }));
+  assert.equal(filletCleanupAfter.count, filletSceneStart,
+    'Der Testkörper für die sichtbare Kantenrundung konnte nicht entfernt werden: ' +
+      JSON.stringify({ filletSceneStart, before: filletCleanupBefore, after: filletCleanupAfter }));
 
   // Sichtbarer Chamfer-Workflow: echte B-Rep-Fase mit Projekt-/Undo-Rezept.
   const chamferSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-chamfer-fixture')), true);
+  const chamferFixtureId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), chamferFixtureId), true,
+    'Chamfer-Testquader konnte nicht von überlappenden Szenenobjekten isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
-  await page.locator('#occtEdgeList').selectOption('1');
+  // Die Fase muss wie die Rundung direkt an einer nativen 3D-Kante
+  // auswählbar sein; eine reine Listen-Auswahl reicht für diesen Workflow nicht.
+  await page.locator('#toggleOcctEdgePick').click();
+  const chamferEdgePoint = await page.evaluate(() => window.__silmoOcctEdgePickPoint(1));
+  assert.ok(chamferEdgePoint && Number.isFinite(chamferEdgePoint.x) &&
+    Number.isFinite(chamferEdgePoint.y),
+    'Für die native Kante 2 wurde kein sichtbarer 3D-Auswahlpunkt berechnet');
+  await page.mouse.click(chamferEdgePoint.x + 8, chamferEdgePoint.y + 6);
+  await page.waitForFunction(() =>
+    document.querySelector('#occtEdgeList option[value="1"]')?.selected === true,
+    null, { timeout: 5000 });
+  const chamferViewportSelection = await page.evaluate(() => ({
+    selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
+    highlight: window.__silmoOcctEdgeOverlay?.group.children
+      .find(line => line.userData.occtEdgeIndex === 1)?.material.color.getHex()
+  }));
+  assert.deepEqual(chamferViewportSelection.selected, [1],
+    'Der direkte 3D-Klick hat die native Fasen-Kante nicht ausgewählt');
+  assert.equal(chamferViewportSelection.highlight, 0xffbd4a,
+    'Die für die Fase ausgewählte 3D-Kante wurde nicht orange markiert');
   await page.locator('#occtChamferDistance').fill('1');
+  const chamferOverlayShapeId = await page.evaluate(() => window.__silmoOcctEdgeOverlay?.sourceShapeId);
+  await page.evaluate(() => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = -1; });
+  await page.locator('#applyOcctChamfer').click();
+  assert.match(await page.locator('#status').innerText(), /Kantenauswahl gehört nicht zum aktuell ausgewählten OCCT-Körper/,
+    'Die Fase hat eine Kantenauswahl mit fremder OCCT-Quell-ID nicht abgewiesen');
+  await page.evaluate(shapeId => { if (window.__silmoOcctEdgeOverlay) window.__silmoOcctEdgeOverlay.sourceShapeId = shapeId; }, chamferOverlayShapeId);
   await page.locator('#applyOcctChamfer').click();
   await page.waitForFunction(() => /^Echte OCCT-Kantenfase erfolgreich/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
   const visibleChamfer = await page.evaluate(async () => ({
@@ -675,11 +1485,74 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     window.__silmoOcctClient.getVolume(window.__silmoOcctLastRestored.shapeId));
   assert.ok(Math.abs(restoredAfterChamfer - visibleChamfer.volumeMM3) < 1e-7,
     'Redo hat den gefasten OCCT-Körper nicht aus seiner Konstruktionsquelle rekonstruiert');
+
+  // Der gefaste Körper muss auch eine echte Projektdatei überstehen und im
+  // frischen Browser wieder als nativer OCCT-B-Rep mit gleichem Volumen laden.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const chamferProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const chamferProjectDownload = await chamferProjectDownloadPromise;
+  const chamferProjectPath = await chamferProjectDownload.path();
+  assert.ok(chamferProjectPath && statSync(chamferProjectPath).size > 1000,
+    'Projektdatei mit nativer Kantenfase wurde nicht gespeichert');
+  const savedChamferProject = JSON.parse(readFileSync(chamferProjectPath, 'utf8'));
+  const savedChamferObject = savedChamferProject.objects
+    .filter(item => item.occtSource?.kind === 'chamfer').at(-1);
+  assert.ok(savedChamferObject, 'Kantenfase-Konstruktionsquelle fehlt in der Projektdatei');
+  assert.deepEqual(savedChamferObject.occtSource.edgeIndices, [1]);
+  assert.equal(savedChamferObject.occtSource.distanceMM, 1);
+
+  const chamferRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const chamferRoundTripErrors = [];
+  chamferRoundTripPage.on('pageerror', error => chamferRoundTripErrors.push(error.message));
+  await chamferRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await chamferRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await chamferRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'chamfer-roundtrip.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(chamferProjectPath)
+  });
+  await chamferRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 10000 });
+  await chamferRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await chamferRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedChamfer = await chamferRoundTripPage.evaluate(async () => {
+    const restored = window.__silmoOcctProjectRestoreSummary
+      ?.filter(item => item.occtSource?.kind === 'chamfer').at(-1);
+    return {
+      source: restored?.occtSource,
+      volumeMM3: restored?.shapeId
+        ? await window.__silmoOcctClient.getVolume(restored.shapeId)
+        : null
+    };
+  });
+  assert.equal(reopenedChamfer.source?.kind, 'chamfer',
+    'Projektimport hat die Kantenfase nicht als nativen OCCT-B-Rep rekonstruiert');
+  assert.deepEqual(reopenedChamfer.source.edgeIndices, [1]);
+  assert.equal(reopenedChamfer.source.distanceMM, 1);
+  assert.ok(Number.isFinite(reopenedChamfer.volumeMM3) &&
+    Math.abs(reopenedChamfer.volumeMM3 - visibleChamfer.volumeMM3) < 1e-7,
+    'Projekt-Roundtrip hat das native Volumen der Kantenfase verändert');
+  assert.deepEqual(chamferRoundTripErrors, [],
+    'Projektimport der nativen Kantenfase erzeugte Browserfehler');
+  await chamferRoundTripPage.close();
+
+  await page.locator('[data-tab="create"]').click();
+  await showCreateSubtab(0);
   const finalChamferUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalChamferUndoGeneration);
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-chamfer-fixture'), true,
+    'Chamfer-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die zuvor isolierten Szenenobjekte konnten nach dem Chamfer-Test nicht wiederhergestellt werden');
   assert.equal(await page.locator('#objects .object-row').count(), chamferSceneStart,
     'Der Testkörper für die sichtbare Kantenfase konnte nicht entfernt werden');
 
@@ -687,6 +1560,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const draftSceneStart = await page.locator('#objects .object-row').count();
   await page.locator('#addOcctBox').click();
   await page.waitForFunction(() => /^OCCT-B-Rep-Quader erstellt/.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => window.__silmoMarkSelectedObjectForTest('visible-draft-fixture')), true);
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtFaceList option').length === 6, null, { timeout: 45000 });
   const draftFaceIndex = await page.evaluate(() => {
@@ -793,6 +1667,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const finalDraftUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
   await waitForOcctRestore(finalDraftUndoGeneration);
+  assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-draft-fixture'), true,
+    'Draft-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
   await page.locator('#delete').evaluate(button =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   assert.equal(await page.locator('#objects .object-row').count(), draftSceneStart,
@@ -2319,6 +3195,57 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const tutorialStartRows = await page.locator('#objects .object-row').count();
   await page.locator('#addCube').click();
   assert.equal(await page.locator('#objects .object-row').count(), tutorialStartRows + 1, 'Tutorial-Testobjekt wurde nicht erstellt');
+  // Hover-Auswahlhilfe ist im Zeichenmodus absichtlich deaktiviert. Der Test
+  // beendet einen eventuell aus vorherigen Tests verbliebenen Zeichenmodus,
+  // bevor er die Maus-Auswahlhilfe prüft.
+  if (!await page.locator('#cancelSketch').isDisabled()) {
+    await page.locator('#cancelSketch').click();
+  }
+  // Das Tutorial erstellt den Würfel und wählt ihn automatisch aus. Für den
+  // Hover-Test muss er unselektiert sein, da die Hover-Kontur ausgewählte
+  // Objekte absichtlich nicht überlagert. Strg-Klick auf die aktive Zeile
+  // hebt die Auswahl über denselben UI-Weg wie ein Benutzer auf.
+  const lastObjectButton = page.locator('#objects .object-select').last();
+  assert.equal(await lastObjectButton.count(), 1, 'Tutorial-Objekt fehlt in der Objektliste');
+  // Der Test läuft hier mit einem offenen Tutorial-Overlay. Die Objektliste
+  // kann dadurch visuell verdeckt sein; dispatchEvent löst denselben
+  // Button-Handler aus, ohne Playwrights Sichtbarkeitsprüfung zu umgehen.
+  await lastObjectButton.evaluate(button => button.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, metaKey: true })
+  ));
+  const selectionAfterDeselect = await page.evaluate(() => window.__silmoModelingTestSnapshot?.());
+  assert.equal(selectionAfterDeselect?.selectedId, null,
+    'Testobjekt konnte vor der Hover-Prüfung nicht abgewählt werden');
+  // Das Tutorial-Panel verdeckt im Browser-Viewport den zentralen 3D-Bereich.
+  // Für den unabhängigen Hover-Test wird es kurz ausgeblendet und danach wiederhergestellt.
+  // Das Tutorial selbst wird anschliessend weiterhin mit sichtbarem Panel geprüft.
+  const tutorialCard = page.locator('#tutorialCard');
+  const tutorialVisibility = await tutorialCard.evaluate(element => element.style.visibility);
+  await tutorialCard.evaluate(element => { element.style.visibility = 'hidden'; });
+  const hoverPoint = await page.evaluate(() => window.__silmoHoverTestPoint?.());
+  assert.ok(hoverPoint, 'Kein nicht ausgewähltes Testobjekt für die Hover-Auswahlhilfe gefunden. Diagnose: ' +
+    JSON.stringify(await page.evaluate(() => ({
+      model: window.__silmoModelingTestSnapshot?.(),
+      canvas: (() => { const r = document.querySelector('canvas')?.getBoundingClientRect(); return r ? {x:r.x,y:r.y,width:r.width,height:r.height} : null; })(),
+      tutorial: (() => { const e=document.querySelector('#tutorialCard'); return e ? {display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility,rect:(()=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height};})()} : null; })()
+    }))));
+  assert.equal(hoverPoint.targetElement, 'CANVAS', 'Hover-Testpunkt liegt nicht auf der 3D-Canvas: ' + JSON.stringify(hoverPoint));
+  await page.mouse.move(hoverPoint.x, hoverPoint.y);
+  try {
+    await page.waitForFunction(() => window.__silmoHoverSnapshot?.().outlineVisible === true, null, { timeout: 3000 });
+  } catch (error) {
+    const hoverState = await page.evaluate(() => window.__silmoHoverSnapshot?.());
+    throw new Error('Hover-Kontur nach Mausbewegung nicht sichtbar. Testpunkt: ' + JSON.stringify(hoverPoint) + '. Diagnose: ' + JSON.stringify(hoverState) + '. Ursache: ' + error.message);
+  }
+  const hoverState = await page.evaluate(() => window.__silmoHoverSnapshot());
+  assert.equal(hoverState.objectId, hoverPoint.objectId,
+    'Blaue Hover-Kontur gehört nicht zum Objekt unter dem Mauszeiger');
+  assert.ok(Math.abs(hoverState.debug.pointerClient.x - hoverPoint.x) < 1 &&
+    Math.abs(hoverState.debug.pointerClient.y - hoverPoint.y) < 1,
+    'Die 3D-Canvas hat nicht die berechnete Mausposition erhalten: ' + JSON.stringify({ hoverPoint, pointerClient: hoverState.debug.pointerClient }));
+  await page.mouse.move(5, 5);
+  await page.waitForFunction(() => window.__silmoHoverSnapshot?.().outlineVisible === false, null, { timeout: 3000 });
+  await tutorialCard.evaluate((element, visibility) => { element.style.visibility = visibility; }, tutorialVisibility);
   await page.waitForFunction(() => document.querySelector('#tutorialNext')?.disabled === false, null, { timeout: 5000 });
   assert.match(await page.locator('#tutorialFeedback').innerText(), /Erfolgskontrolle bestanden/, 'Tutorial erkennt das neu erstellte Objekt nicht');
   assert.equal(await page.locator('#tutorialNext').isDisabled(), false, 'Weiter wird nach erkannter Aufgabe nicht freigeschaltet');
@@ -2329,7 +3256,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.waitForFunction(() => document.querySelector('#tutorialNext')?.disabled === false, null, { timeout: 5000 });
   await page.locator('#tutorialNext').click();
   assert.match(await page.locator('#tutorialStepLabel').innerText(), /AUFGABE 8 VON/, 'Tutorial kann die zweite CAD-Aufgabe nicht abschliessen');
-  await showCreateSubtab(2); // Objektliste
+  await showCreateSubtab(1); // Objektliste (Grundformen = 0, Objektliste = 1; Kombinieren liegt im Expertenzentrum)
   await page.locator('#objects .object-select').last().click();
   await showCreateSubtab(0); // Grundformen und Duplizieren
   await page.locator('#duplicate').click();
@@ -2448,6 +3375,309 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await showDrawRightSubtab(1);
   assert.equal(await page.locator('#sketchDepthMM').isVisible(), false, 'Kreis zeigt ein unnötiges separates Tiefenfeld');
 
+  // Direkt auf einer ebenen Modellfläche zeichnen und senkrecht zur Fläche extrudieren.
+  await page.locator('#cancelSketch').click();
+  await showDrawLeftSubtab(0); // Flächenwahl liegt im linken Bereich „Skizzieren“.
+  const faceBaseId = await page.evaluate(() => window.__silmoModelingTestSnapshot().selectedId);
+  assert.ok(faceBaseId, 'Kein ausgewählter Körper für den Flächenskizzen-Test vorhanden');
+  // Frühere Browserprüfungen erzeugen viele sichtbare Körper. Für den Flächen-Pick
+  // wird der Testkörper isoliert, damit kein anderes Mesh den Klick abfängt.
+  const faceObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), faceBaseId);
+  assert.equal(faceObjectIsolated, true, 'Flächenskizzen-Testkörper konnte nicht isoliert werden');
+
+  // Der Testkörper wird bewusst gedreht. So werden Flächenauswahl und
+  // Zeichenebenen nicht nur an weltachsenparallelen Seiten geprüft.
+  const rotatedFaceBase = await page.evaluate(id =>
+    window.__silmoRotateObjectForTest(id, 'x', 0.37) &&
+    window.__silmoRotateObjectForTest(id, 'y', 0.65) &&
+    window.__silmoRotateObjectForTest(id, 'z', -0.23), faceBaseId);
+  assert.equal(rotatedFaceBase, true, 'Flächenskizzen-Testkörper konnte nicht um drei Achsen gedreht werden');
+
+  // Alle sechs Hauptrichtungen eines gedrehten Körpers müssen eine orthonormale
+  // lokale Zeichenebene liefern. Die Prüfung wählt jede Seite real im Viewport.
+  const faceOrientationCases = [
+    [1, 0, 0], [-1, 0, 0],
+    [0, 1, 0], [0, -1, 0],
+    [0, 0, 1], [0, 0, -1]
+  ];
+  for (const localNormal of faceOrientationCases) {
+    const point = await page.evaluate(({id, normal}) => window.__silmoFaceSketchTestPoint(id, normal),
+      {id: faceBaseId, normal: localNormal});
+    assert.ok(point, 'Testpunkt für Flächenorientierung fehlt: '+localNormal.join(','));
+    await page.locator('#pickFaceSketchPlane').click();
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction(() => window.__silmoFaceSketchFrameSnapshot()?.active === true, null, { timeout: 5000 });
+    const orientation = await page.evaluate(() => {
+      const frame = window.__silmoFaceSketchFrameSnapshot();
+      const vector = values => ({ x: values[0], y: values[1], z: values[2] });
+      const dot = (a,b) => a.x*b.x + a.y*b.y + a.z*b.z;
+      const length = a => Math.hypot(a.x,a.y,a.z);
+      const u=vector(frame.u), v=vector(frame.v), normal=vector(frame.normal);
+      return { normal:frame.normal, uLength:length(u), vLength:length(v), normalLength:length(normal),
+        uvDot:dot(u,v), unDot:dot(u,normal), vnDot:dot(v,normal) };
+    });
+    const expectedNormal = point.normal;
+    const alignment = orientation.normal.reduce((sum,value,index) => sum + value*expectedNormal[index], 0);
+    assert.ok(alignment > 0.999, 'Flächen-Normale stimmt für '+localNormal.join(',')+' nicht: '+JSON.stringify(orientation));
+    for (const key of ['uLength','vLength','normalLength'])
+      assert.ok(Math.abs(orientation[key]-1)<1e-6, 'Flächenkoordinatensystem ist nicht normiert: '+key);
+    for (const key of ['uvDot','unDot','vnDot'])
+      assert.ok(Math.abs(orientation[key])<1e-6, 'Flächenkoordinatensystem ist nicht rechtwinklig: '+key);
+  }
+
+  const facePickPoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint(id), faceBaseId);
+  assert.ok(facePickPoint, 'Keine sichtbare Seitenfläche für den Flächenskizzen-Test gefunden');
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(facePickPoint.x, facePickPoint.y);
+  await page.waitForFunction(() => window.__silmoFaceSketchFrameSnapshot()?.active === true, null, { timeout: 5000 });
+  const pickedFaceFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
+  const faceFrameChecks = await page.evaluate(() => {
+    const frame = window.__silmoFaceSketchFrameSnapshot();
+    const vector = values => ({ x: values[0], y: values[1], z: values[2] });
+    const dot = (a,b) => a.x*b.x + a.y*b.y + a.z*b.z;
+    const length = a => Math.hypot(a.x,a.y,a.z);
+    const u=vector(frame.u), v=vector(frame.v), normal=vector(frame.normal);
+    return { uLength:length(u), vLength:length(v), normalLength:length(normal), uvDot:dot(u,v), unDot:dot(u,normal), vnDot:dot(v,normal) };
+  });
+  for (const key of ['uLength','vLength','normalLength']) assert.ok(Math.abs(faceFrameChecks[key]-1)<1e-6, 'Flächenkoordinatensystem ist nicht normiert: '+key);
+  for (const key of ['uvDot','unDot','vnDot']) assert.ok(Math.abs(faceFrameChecks[key])<1e-6, 'Flächenkoordinatensystem ist nicht rechtwinklig: '+key);
+  assert.equal(await page.locator('#sketchPlaneSelect').isDisabled(), true, 'Globale Zeichenebene bleibt trotz gewählter Modellfläche änderbar');
+  await showDrawRightSubtab(0);
+  await page.locator('#sketchTool').selectOption('rectangle');
+  // Vorherige Präzisionskoordinaten aus dem separaten XY-Test dürfen die lokale
+  // Position auf der ausgewählten Modellfläche nicht verschieben.
+  await page.locator('#sketchPositionXMM').evaluate(element => { element.value = ''; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.locator('#sketchPositionYMM').evaluate(element => { element.value = ''; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.locator('#startSketch').click();
+  const faceSketchStart = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(-0.2,-0.2));
+  const faceSketchEnd = await page.evaluate(() => window.__silmoFaceSketchScreenPointForTest(0.2,0.2));
+  assert.ok(faceSketchStart && faceSketchEnd, 'Punkte auf der gewählten Modellfläche lassen sich nicht projizieren');
+  await page.mouse.move(faceSketchStart.x,faceSketchStart.y);
+  await page.mouse.down();
+  await page.mouse.move(faceSketchEnd.x,faceSketchEnd.y,{steps:8});
+  await page.mouse.up();
+  assert.equal(await page.locator('#createSketchSolid').isEnabled(), true, 'Rechteck auf Modellfläche wurde nicht als Skizze vorbereitet');
+  await showDrawRightSubtab(1);
+  await page.locator('#sketchWidthMM').fill('2');
+  await page.locator('#sketchDepthMM').fill('2');
+  await page.locator('#sketchHeightMM').fill('2');
+  await page.locator('#createSketchSolid').click();
+  await waitForSelectedSketchOcct();
+  const faceSketchResult = await page.evaluate(() => {
+    const snapshot = window.__silmoSketchSnapshot();
+    const model = window.__silmoModelingTestSnapshot();
+    const frame = window.__silmoFaceSketchFrameSnapshot();
+    const object = model.objects.find(item => item.id === model.selectedId);
+    return { snapshot, selectedId: model.selectedId, position: object?.position || null, origin: frame.origin };
+  });
+  assert.equal(faceSketchResult.snapshot.type, 'rectangle', 'Flächenskizze wurde nicht als Rechteck gespeichert');
+  assert.ok(Math.abs(faceSketchResult.snapshot.extrusionMM-2)<0.01, 'Flächenskizze hat nicht die eingestellte Extrusionshöhe');
+  assert.ok(Math.abs(faceSketchResult.snapshot.occtVolumeMM3-8)<1e-5, 'Flächenskizze wurde nicht mit dem erwarteten Volumen von 8 mm³ extrudiert');
+  const facePositionOffset = faceSketchResult.position && {
+    x: faceSketchResult.position.x-faceSketchResult.origin[0],
+    y: faceSketchResult.position.y-faceSketchResult.origin[1],
+    z: faceSketchResult.position.z-faceSketchResult.origin[2]
+  };
+  const faceNormal = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot().normal);
+  const distanceFromFacePlane = facePositionOffset && Math.abs(
+    facePositionOffset.x*faceNormal[0] +
+    facePositionOffset.y*faceNormal[1] +
+    facePositionOffset.z*faceNormal[2]
+  );
+  assert.ok(facePositionOffset && distanceFromFacePlane < 0.02,
+    'Extrudierter Körper liegt nicht auf der gewählten Modellfläche: '+JSON.stringify({
+      ...faceSketchResult, facePositionOffset, faceNormal, distanceFromFacePlane
+    }));
+  const rotatedExtrusionExtent = await page.evaluate(({id, normal}) =>
+    window.__silmoObjectExtentAlongDirectionForTest(id, normal),
+    { id: faceSketchResult.selectedId, normal: faceNormal });
+  assert.ok(rotatedExtrusionExtent && Math.abs(rotatedExtrusionExtent.extentMM - 2) < 0.8,
+    'Extrusion auf gedrehter Fläche folgt nicht der Flächennormale: '+JSON.stringify({
+      rotatedExtrusionExtent, faceNormal, faceSketchResult
+    }));
+
+  // Undo/Redo muss den auf der gedrehten Fläche erzeugten OCCT-Körper erhalten
+  // und dessen Worker-Handle aus den gespeicherten Skizzenmetadaten neu aufbauen.
+  const faceHistoryBaseline = await page.evaluate(() => ({
+    objectCount: window.__silmoModelingTestSnapshot().objects.length,
+    generation: window.__silmoOcctRestoreGeneration || 0
+  }));
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(count => window.__silmoModelingTestSnapshot().objects.length === count - 1,
+    faceHistoryBaseline.objectCount, { timeout: 10000 });
+  await page.keyboard.press('Control+y');
+  await page.waitForFunction(count => {
+    const objects = window.__silmoModelingTestSnapshot().objects;
+    return objects.length === count && objects.some(object => object.hasSketch && object.sketch?.type === 'rectangle');
+  }, faceHistoryBaseline.objectCount, { timeout: 10000 });
+  await waitForOcctRestore(faceHistoryBaseline.generation);
+  const faceRedoResult = await page.evaluate(() => window.__silmoSketchSnapshot());
+  assert.equal(faceRedoResult.type, 'rectangle', 'Redo stellt die Flächenskizzen-Metadaten nicht wieder her');
+  assert.equal(faceRedoResult.geometryKernel, 'occt-wasm', 'Redo baut den gedrehten Flächenskizzenkörper nicht als OCCT-Solid wieder auf');
+  assert.ok(Math.abs(faceRedoResult.occtVolumeMM3 - 8) < 1e-5, 'Redo stellt das OCCT-Volumen der Flächenskizze nicht korrekt wieder her');
+
+  await page.locator('#cancelSketch').click();
+
+  // Projekt-Roundtrip: Die gedrehte Zeichenebene muss in der JSON-Datei bleiben
+  // und beim Öffnen erneut einen echten OCCT-B-Rep-Körper erzeugen.
+  await page.locator('[data-tab="project"]').click();
+  await page.locator('#pane-project-left > .inner-tab-nav button').nth(0).click();
+  const faceProjectDownloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await page.locator('#saveProjectButton').click();
+  const faceProjectDownload = await faceProjectDownloadPromise;
+  const faceProjectPath = await faceProjectDownload.path();
+  assert.ok(faceProjectPath && statSync(faceProjectPath).size > 1000,
+    'Projekt mit gedrehter Flächenskizze wurde nicht gespeichert');
+  const faceSavedProject = JSON.parse(readFileSync(faceProjectPath, 'utf8'));
+  const savedFaceSketch = faceSavedProject.objects.at(-1)?.sketch;
+  assert.equal(savedFaceSketch?.type, 'rectangle', 'Gespeicherte Projektdatei enthält die gedrehte Flächenskizze nicht');
+  assert.ok(savedFaceSketch?.planeFrame?.u?.length === 3 &&
+    savedFaceSketch?.planeFrame?.v?.length === 3 &&
+    savedFaceSketch?.planeFrame?.normal?.length === 3,
+    'U/V/Normalen-Frame fehlt in der gespeicherten Projektdatei');
+  const savedNormalAlignment = savedFaceSketch.planeFrame.normal.reduce((sum, value, index) =>
+    sum + value * faceNormal[index], 0);
+  assert.ok(savedNormalAlignment > 0.999,
+    'Gespeicherte Flächennormale stimmt nicht mit der ausgewählten gedrehten Fläche überein');
+
+  const faceRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const faceRoundTripErrors = [];
+  faceRoundTripPage.on('pageerror', error => faceRoundTripErrors.push(error.message));
+  await faceRoundTripPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await faceRoundTripPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  await faceRoundTripPage.locator('#projectFileInput').setInputFiles({
+    name: 'rotated-face-sketch.silmo.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(faceProjectPath)
+  });
+  await faceRoundTripPage.waitForFunction(() =>
+    /^Projekt geöffnet \(2 Objekt\(e\)\)/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 10000 });
+  await faceRoundTripPage.waitForFunction(() =>
+    Number.isInteger(window.__silmoOcctProjectRestoreGeneration) &&
+    window.__silmoOcctProjectRestoreGeneration > 0, null, { timeout: 10000 });
+  await faceRoundTripPage.evaluate(async () => {
+    if (window.__silmoOcctProjectRestorePromise) await window.__silmoOcctProjectRestorePromise;
+  });
+  const reopenedFaceSketch = await faceRoundTripPage.evaluate(async () => {
+    const model = window.__silmoModelingTestSnapshot();
+    const restored = window.__silmoOcctProjectRestoreSummary?.at(-1);
+    const shapeId = restored?.shapeId || null;
+    return {
+      sketch: model.objects.at(-1)?.sketch,
+      kernel: restored?.geometryKernel,
+      volumeMM3: shapeId ? await window.__silmoOcctClient.getVolume(shapeId) : null
+    };
+  });
+  assert.equal(reopenedFaceSketch.sketch?.type, 'rectangle',
+    'Projektimport stellt die gedrehte Flächenskizze nicht wieder her');
+  assert.ok(reopenedFaceSketch.sketch?.planeFrame?.normal?.every(Number.isFinite),
+    'Projektimport verliert die Flächenorientierung');
+  assert.equal(reopenedFaceSketch.kernel, 'occt-wasm',
+    'Projektimport rekonstruiert den gedrehten Flächenskizzenkörper nicht als OCCT-B-Rep');
+  assert.ok(Math.abs(reopenedFaceSketch.volumeMM3 - 8) < 1e-5,
+    'Projektimport stellt das Volumen der gedrehten Flächenskizze nicht korrekt wieder her');
+  assert.deepEqual(faceRoundTripErrors, [], 'Projekt-Roundtrip der gedrehten Flächenskizze erzeugt Browserfehler');
+  await faceRoundTripPage.close();
+  await page.locator('[data-tab="draw"]').click();
+
+  const faceObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
+  assert.equal(faceObjectsRestored, true, 'Modellobjekte wurden nach dem Flächenskizzen-Test nicht wiederhergestellt');
+
+  // Gekrümmte Flächen dürfen nicht fälschlich als planare Zeichenebene akzeptiert werden.
+  const curvedFaceId = await page.evaluate(() =>
+    window.__silmoModelingTestSnapshot().objects.find(object => object.label === 'Kugel')?.id || null
+  );
+  assert.ok(curvedFaceId, 'Kein vorhandener Kugel-Testkörper für die Ablehnung gekrümmter Flächen gefunden');
+  const curvedObjectIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), curvedFaceId);
+  assert.equal(curvedObjectIsolated, true, 'Kugel für den Test gekrümmter Flächen konnte nicht isoliert werden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  const curvedFacePickPoint = await page.evaluate(id => window.__silmoFaceSketchTestPoint(id, [1, 0, 0]), curvedFaceId);
+  assert.ok(curvedFacePickPoint, 'Testpunkt auf der gekrümmten Kugeloberfläche konnte nicht berechnet werden');
+  await page.mouse.click(curvedFacePickPoint.x, curvedFacePickPoint.y);
+  const curvedFaceRejection = await page.evaluate(() => ({
+    status: document.querySelector('#status')?.textContent || '',
+    button: document.querySelector('#pickFaceSketchPlane')?.textContent || '',
+    planeSelectDisabled: !!document.querySelector('#sketchPlaneSelect')?.disabled
+  }));
+  assert.match(curvedFaceRejection.status, /gekrümmt oder nicht eindeutig eben/,
+    'Gekrümmte Kugelfläche wurde nicht mit einer verständlichen Meldung abgewiesen: ' + JSON.stringify(curvedFaceRejection));
+  assert.match(curvedFaceRejection.button, /Jetzt Modellfläche anklicken/,
+    'Flächenauswahl wurde nach Ablehnung einer gekrümmten Fläche unerwartet beendet');
+  assert.equal(curvedFaceRejection.planeSelectDisabled, false,
+    'Ablehnung der gekrümmten Fläche hat die bisherige Zeichenebene unerwartet gesperrt');
+  // Die Flächenauswahl lässt sich über dieselbe Schaltfläche abbrechen, ohne den Zeichenmodus zu starten.
+  await page.locator('#pickFaceSketchPlane').click();
+  assert.match(await page.locator('#pickFaceSketchPlane').textContent(), /Zeichenfläche auf Modell wählen/,
+    'Flächenauswahl ließ sich nach Ablehnung der gekrümmten Fläche nicht abbrechen');
+  const curvedObjectsRestored = await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest());
+  assert.equal(curvedObjectsRestored, true, 'Modellobjekte wurden nach dem Test gekrümmter Flächen nicht wiederhergestellt');
+
+  // Planare Flächen mit mehreren Dreiecken müssen unabhängig von ihrer internen
+  // Triangulierung auswählbar bleiben; scharfe Kanten müssen die Normalen trennen.
+  const triangulatedFaceId = await page.evaluate(() => window.__silmoAddTriangulatedFaceTestObject());
+  assert.ok(triangulatedFaceId, 'Triangulierte Testgeometrie konnte nicht erzeugt werden');
+  const triangulatedFaceIsolated = await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), triangulatedFaceId);
+  assert.equal(triangulatedFaceIsolated, true, 'Triangulierte Testgeometrie konnte nicht isoliert werden');
+  await showDrawLeftSubtab(0);
+  const planarFacePoints = [
+    [-0.75, -0.35, 0.5],
+    [0.35, 0.75, 0.5],
+    [0.75, -0.35, 0.5],
+    [-0.35, 0.75, 0.5]
+  ];
+  let triangulatedTopNormal = null;
+  // Die vorherige Kugelprüfung hat den Picker ausdrücklich abgebrochen.
+  // Vor dem ersten planaren Testpunkt muss er deshalb erneut aktiviert werden.
+  await page.locator('#pickFaceSketchPlane').click();
+  for (let index = 0; index < planarFacePoints.length; index++) {
+    if (index > 0) await page.locator('#pickFaceSketchPlane').click();
+    const point = await page.evaluate(({id, localPoint}) =>
+      window.__silmoFaceSketchTestPoint(id, [0, 0, 1], localPoint),
+      {id: triangulatedFaceId, localPoint: planarFacePoints[index]});
+    assert.ok(point, 'Testpunkt auf triangulierter Planarfläche fehlt: ' + planarFacePoints[index].join(','));
+    assert.equal(point.canvasHit, true,
+      'Testpunkt liegt nicht auf der 3D-Canvas, sondern auf ' + point.targetElement +
+      ': ' + JSON.stringify({ point, localPoint: planarFacePoints[index] }));
+    await page.mouse.click(point.x, point.y);
+    await page.waitForFunction(() => {
+      const message = document.querySelector('#status')?.textContent || '';
+      return message !== 'Flächenauswahl aktiv.';
+    }, null, { timeout: 5000 });
+    const pickStatus = await page.locator('#status').textContent();
+    assert.equal(pickStatus, 'Zeichenebene auf Modelloberfläche gesetzt.',
+      'Triangulierte Fläche wurde an Punkt ' + index + ' (' + planarFacePoints[index].join(',') + ') nicht ausgewählt: ' + pickStatus);
+    const frame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
+    const alignment = frame.normal.reduce((sum, value, axis) => sum + value * point.normal[axis], 0);
+    assert.ok(alignment > 0.99999, 'Triangulierte Planarfläche liefert inkonsistente Normale: ' + JSON.stringify(frame));
+    if (triangulatedTopNormal) {
+      const continuity = frame.normal.reduce((sum, value, axis) => sum + value * triangulatedTopNormal[axis], 0);
+      assert.ok(continuity > 0.99999, 'Interne Dreiecksgrenzen verändern die Zeichenebenen-Normale');
+    } else triangulatedTopNormal = frame.normal;
+  }
+  await page.locator('#pickFaceSketchPlane').click();
+  const sharpEdgePoint = await page.evaluate(id =>
+    window.__silmoFaceSketchTestPoint(id, [1, 0, 0], [1, 0, 0.25]), triangulatedFaceId);
+  assert.ok(sharpEdgePoint, 'Testpunkt an der angrenzenden scharfen Seitenfläche fehlt');
+  await page.mouse.click(sharpEdgePoint.x, sharpEdgePoint.y);
+  await page.waitForFunction(() => document.querySelector('#status')?.textContent === 'Zeichenebene auf Modelloberfläche gesetzt.', null, { timeout: 5000 });
+  const sharpEdgeFrame = await page.evaluate(() => window.__silmoFaceSketchFrameSnapshot());
+  const sharpEdgeAlignment = sharpEdgeFrame.normal.reduce((sum, value, axis) => sum + value * sharpEdgePoint.normal[axis], 0);
+  const planarSharpDot = sharpEdgeFrame.normal.reduce((sum, value, axis) => sum + value * triangulatedTopNormal[axis], 0);
+  assert.ok(sharpEdgeAlignment > 0.99999, 'Scharfe Seitenfläche erhält nicht ihre eigene Normale');
+  assert.ok(Math.abs(planarSharpDot) < 1e-5, 'Scharfe Kante vermischt die Normalen zweier angrenzender Flächen');
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Ursprüngliche Modellobjekte wurden nach dem Triangulierungstest nicht wiederhergestellt');
+  assert.equal(await page.evaluate(id => window.__silmoRemoveTriangulatedFaceTestObject(id), triangulatedFaceId), true,
+    'Triangulierte Testgeometrie wurde nicht sauber entfernt');
+
+  // Die Flächenskizzen-Prüfung hinterlässt absichtlich die gewählte YZ-Zeichenebene.
+  // Für die folgenden allgemeinen Werkzeugtests muss diese Auswahl explizit beendet
+  // werden, damit ihre Weltkoordinaten-Projektion wieder zur normalen XY-Ebene passt.
+  await page.locator('#startSketch').click();
+  await page.locator('#cancelSketch').click();
+
   // Ellipse: unabhängige Breite und Tiefe sowie Extrusion prüfen.
   await showDrawRightSubtab(0);
   await page.locator('#sketchTool').selectOption('ellipse');
@@ -2463,6 +3693,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForSelectedSketchOcct();
   const ellipseSnapshot = await page.evaluate(() => window.__silmoSketchSnapshot());
   assert.equal(ellipseSnapshot.type, 'ellipse', 'Ellipse wurde nicht als Ellipse gespeichert');
+  console.log('SILMO_ELLIPSE_DIMENSIONS_DIAGNOSTIC', JSON.stringify(ellipseSnapshot));
   assert.ok(Math.abs(ellipseSnapshot.actualWidthMM - 30) < 0.01, 'Ellipsenbreite stimmt nicht');
   assert.ok(Math.abs(ellipseSnapshot.actualDepthMM - 12) < 0.01, 'Ellipsentiefe stimmt nicht');
   assert.ok(Math.abs(ellipseSnapshot.actualHeightMM - 4) < 0.01, 'Ellipsenhöhe stimmt nicht');
@@ -2501,6 +3732,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(Math.abs(boundedPoint.x) <= 10.00001, 'Zeichenpunkt kann über die X-Grenze der 200-mm-Druckplatte hinaus');
   assert.ok(Math.abs(boundedPoint.y) <= 10.00001, 'Zeichenpunkt kann über die Y-Grenze der 200-mm-Druckplatte hinaus');
 
+  // Rasterfang isoliert prüfen: Eckpunkt- und Kantenmittefang dürfen dieses Raster-Ergebnis nicht verändern.
+  await page.locator('#sketchEndpointSnapEnabled').uncheck();
+  await page.locator('#sketchMidpointSnapEnabled').uncheck();
+  await page.locator('#sketchIntersectionSnapEnabled').uncheck();
   // Rasterfang: gezeichnete Rechteckkanten werden auf das gewählte 5-mm-Raster gesetzt.
   await showDrawRightSubtab(0);
   await page.locator('#sketchTool').selectOption('rectangle');
@@ -2518,6 +3753,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForSelectedSketchOcct();
   const snappedSnapshot = await page.evaluate(() => window.__silmoSketchSnapshot());
   assert.equal(snappedSnapshot.type, 'rectangle', 'Rasterfang-Test hat kein Rechteck erstellt');
+  console.log('SILMO_GRID_SNAP_DIAGNOSTIC', JSON.stringify({ snapshot: snappedSnapshot, draft: await page.evaluate(() => window.__silmoSketchDraftPointsSnapshot()), start: await page.evaluate(() => window.__silmoSketchStartSnapshot()), status: await page.locator('#sketchStatus').textContent() }));
   assert.ok(Math.abs(snappedSnapshot.widthMM / 5 - Math.round(snappedSnapshot.widthMM / 5)) < 0.001, 'Rechteckbreite liegt nicht auf dem 5-mm-Raster');
   assert.ok(Math.abs(snappedSnapshot.depthMM / 5 - Math.round(snappedSnapshot.depthMM / 5)) < 0.001, 'Rechtecktiefe liegt nicht auf dem 5-mm-Raster');
   await page.locator('#sketchSnapEnabled').uncheck();
@@ -2645,12 +3881,12 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#addCube').click();
   await page.locator('[data-tab="edit"]').click();
   await page.locator('#multiSelectToggle').click();
-  await showCreateSubtab(2);
+  await showCreateSubtab(1);
   await page.locator('#objects .object-select').nth(csgFailureStartCount).click();
   await page.locator('#objects .object-select').nth(csgFailureStartCount + 1).click();
   assert.equal(await page.locator('#objects .object-select[aria-pressed="true"]').count(), 3,
     'CSG-Fehlerfall konnte nicht alle drei Originalobjekte auswählen');
-  await showCreateSubtab(1);
+  await showExpertBooleanTools();
   await page.evaluate(() => {
     const originalCSG = window.SILMOCSG;
     const originalCombine = originalCSG.combineMeshes;
@@ -2697,10 +3933,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#addCube').click(); await page.locator('#addSphere').click();
   await page.locator('[data-tab="edit"]').click();
   await page.locator('#multiSelectToggle').click();
-  await showCreateSubtab(2);
+  await showCreateSubtab(1);
   await page.locator('#objects .object-select').nth(unionStartCount).click();
   assert.equal(await page.locator('#objects .object-select[aria-pressed="true"]').count(),2,'Union-Test konnte nicht beide Formen auswählen');
-  await showCreateSubtab(1);
+  await showExpertBooleanTools();
   await page.locator('#booleanUnion').click();
   assert.equal(await page.locator('#objects .object-row').count(),unionStartCount+1,'Verbinden erzeugt nicht genau ein Ergebnisobjekt');
   assert.equal((await page.evaluate(()=>window.__silmoUnionSnapshot())).partCount,2,'Verbundene Form speichert die ursprünglichen Einzelteile nicht');
@@ -2712,7 +3948,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#projectFileInput').setInputFiles(await unionDownload.path());
   await page.waitForFunction(()=>window.__silmoUnionSnapshot().partCount===2,null,{timeout:10000});
   assert.equal((await page.evaluate(()=>window.__silmoUnionSnapshot())).partCount,2,'Projektimport verliert die gespeicherten Einzelteile');
-  await showCreateSubtab(1);
+  await showExpertBooleanTools();
   await page.locator('#booleanSeparate').click();
   assert.equal(await page.locator('#objects .object-row').count(),unionStartCount+2,'Verbindung lösen stellt die ursprünglichen Objekte nicht wieder her');
   assert.match(await page.locator('#status').innerText(),/Verbindung gelöst: 2 ursprüngliche Einzelobjekte/,'Trennen meldet keinen Erfolg');
@@ -2730,11 +3966,11 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.locator('#addSphere').click();
   await page.locator('[data-tab="edit"]').click();
   await page.locator('#multiSelectToggle').click();
-  await showCreateSubtab(2);
+  await showCreateSubtab(1);
   // Die Kugel ist nach dem Erstellen bereits ausgewählt; nur den Würfel ergänzen.
   await page.locator('#objects .object-select').nth(subtractStartCount).click();
   assert.equal(await page.locator('#objects .object-select[aria-pressed="true"]').count(), 2, 'Differenz-Test konnte nicht beide Formen auswählen');
-  await showCreateSubtab(1);
+  await showExpertBooleanTools();
   await page.locator('#booleanSubtract').click();
   assert.equal(await page.locator('#objects .object-row').count(), subtractStartCount + 1, 'Differenz erzeugt nicht genau ein Ergebnisobjekt');
   assert.match(await page.locator('#status').innerText(), /Ausschnitt erfolgreich berechnet/, 'Boolesche Differenz wurde nicht erfolgreich ausgeführt');
@@ -2756,7 +3992,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await xField.press('Enter');
   await page.waitForTimeout(150);
   await page.locator('#multiSelectToggle').click();
-  await showCreateSubtab(2);
+  await showCreateSubtab(1);
 
   // Das neu erstellte Würfel-Objekt zusätzlich zur Kugel auswählen.
   await page.locator('#objects .object-select').nth(initialCount).click();
@@ -2795,7 +4031,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   // Gruppierung wieder aufheben.
   await page.locator('#ungroupObjects').click();
   assert.match(await page.locator('#status').innerText(), /Gruppierung von 2 Objekten aufgehoben/, 'Gruppierung aufheben hat nicht funktioniert');
-  await showCreateSubtab(2);
+  await showCreateSubtab(1);
   assert.equal(await page.locator('#objects .object-edit').count(), 0, 'Gruppenkennzeichnung ist nach dem Aufheben noch vorhanden');
   assert.equal(await page.locator('#objects .object-select[aria-pressed="true"]').count(), 1, 'Nach dem Aufheben darf nur ein Objekt ausgewählt bleiben');
   assert.equal(await page.locator('#multiSelectToggle').getAttribute('aria-pressed'), 'false', 'Mehrfachauswahl muss nach dem Aufheben ausgeschaltet sein');
@@ -2836,13 +4072,23 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const ringStart = await page.evaluate(() => window.__silmoTutorialRotationRingPoint('z', 0.45));
   const ringEnd = await page.evaluate(() => window.__silmoTutorialRotationRingPoint('z', 0.95));
   assert.ok(ringStart && ringEnd, 'Test konnte die Position des Z-Drehrings nicht bestimmen');
+  const ringHitDiagnostics = await page.evaluate(({ start, end }) => {
+    const canvas = document.querySelector('#viewport canvas');
+    const rect = canvas?.getBoundingClientRect();
+    const element = start ? document.elementFromPoint(start.x, start.y) : null;
+    window.__silmoTestPointerEvents = [];
+    window.addEventListener('pointerdown', event => window.__silmoTestPointerEvents.push({ type:'pointerdown', x:event.clientX, y:event.clientY, target:event.target?.id || event.target?.tagName, pointerType:event.pointerType, button:event.button }), true);
+    window.addEventListener('pointerup', event => window.__silmoTestPointerEvents.push({ type:'pointerup', x:event.clientX, y:event.clientY, target:event.target?.id || event.target?.tagName, pointerType:event.pointerType, button:event.button }), true);
+    return { start, end, canvasRect:rect ? { left:rect.left, top:rect.top, right:rect.right, bottom:rect.bottom, width:rect.width, height:rect.height } : null, hitTarget:element ? { id:element.id, tag:element.tagName, className:typeof element.className==='string'?element.className:'' } : null, viewportRect:(document.querySelector('#viewport')?.getBoundingClientRect().toJSON() ?? null) };
+  }, { start:ringStart, end:ringEnd });
+  await page.evaluate(info => { window.__silmoTestRingDiagnostics = info; }, ringHitDiagnostics);
   await page.mouse.move(ringStart.x, ringStart.y);
   await page.mouse.down();
   await page.mouse.move(ringEnd.x, ringEnd.y, { steps: 12 });
   const rotationGuide = await page.evaluate(() => window.__silmoRotationGuideSnapshot());
   assert.equal(rotationGuide.labelVisible, true, 'Gradzahl wird während des Drehens nicht angezeigt');
   assert.match(rotationGuide.label, /^-?\d+°$/, 'Drehwinkel wird nicht als Gradzahl angezeigt');
-  assert.equal(rotationGuide.activeAxis, 'z', 'Aktive Drehachse wird nicht erkannt');
+  assert.equal(rotationGuide.activeAxis, 'z', 'Aktive Drehachse wird nicht erkannt: ' + JSON.stringify(await page.evaluate(() => ({ pointer: window.__silmoLastRotationPointerDown ?? null, history: window.__silmoGizmoModeHistory ?? [], events: window.__silmoTestPointerEvents ?? [], ring: window.__silmoTestRingDiagnostics ?? null }))));
   assert.ok(rotationGuide.activeLineOpacity > 0.8, 'Drehachse durch den Würfel wird nicht hervorgehoben');
   assert.ok(rotationGuide.activeRingOpacity > 0.95, 'Aktiver Drehring wird nicht deutlich hervorgehoben');
   assert.ok(rotationGuide.inactiveRingOpacity < 0.3, 'Nicht aktive Drehringe werden nicht ausreichend abgedunkelt');
@@ -2850,7 +4096,8 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await page.mouse.up();
   assert.equal((await page.evaluate(() => window.__silmoRotationGuideSnapshot())).labelVisible, true, 'Gradzahl-Eingabe verschwindet nach dem Ziehen');
   const angleInput = page.locator('#rotationAngleLabel');
-  assert.equal(await angleInput.getAttribute('type'), 'number', 'Gradzahl neben dem Würfel ist kein Zahlenfeld');
+  assert.equal(await angleInput.getAttribute('type'), 'text', 'Gradzahl-Eingabe muss Einheiten wie ° unterstützen');
+  assert.equal(await angleInput.getAttribute('inputmode'), 'decimal', 'Gradzahl-Eingabe bietet keine numerische Tastatur');
   await angleInput.fill('45');
   const whileTyping = await page.evaluate(() => window.__silmoRotationGuideSnapshot());
   assert.equal(whileTyping.activeAxis, 'z', 'Ausgewählte Achse geht beim Eintippen verloren');
@@ -2895,12 +4142,17 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   // Allgemeine CAD-Werkzeuge: keine produktgebundene Sonderfunktion, sondern wiederverwendbare Konstruktion.
   await page.locator('[data-tab="create"]').click();
   const createSubtabs=page.locator('#pane-create-left > .inner-tab-nav button');
-  assert.equal(await createSubtabs.count(),3,'v89: Unterreiter Erstellen fehlen');
-  await createSubtabs.nth(1).click();
-  assert.equal(await createSubtabs.nth(1).getAttribute('aria-selected'),'true','v90: Unterreiter Kombinieren wird nicht aktiviert');
-  assert.equal(await page.locator('#pane-create-left .inner-tab-panel').nth(0).isVisible(),false,'v90: Grundformen bleibt trotz anderem Unterreiter sichtbar');
-  assert.equal(await page.locator('#pane-create-left .inner-tab-panel').nth(1).isVisible(),true,'v90: aktiver Bereich Kombinieren ist nicht sichtbar');
+  assert.equal(await createSubtabs.count(),2,'SketchUp-Modellieren muss Grundformen und Objektliste als zwei Unterreiter zeigen');
+  assert.match(await createSubtabs.nth(0).innerText(),/Grundformen/,'Grundformen-Unterreiter fehlt');
+  assert.match(await createSubtabs.nth(1).innerText(),/Objektliste/,'Objektliste-Unterreiter fehlt');
+  // Der Modellieren-Bereich darf den zuletzt gewählten Unterreiter behalten.
+  // Für die folgenden Grundformen-Prüfungen wird er ausdrücklich aktiviert.
   await createSubtabs.nth(0).click();
+  assert.equal(await createSubtabs.nth(0).getAttribute('aria-selected'),'true','Grundformen-Unterreiter lässt sich nicht aktivieren');
+  assert.equal(await page.locator('#pane-create-left .inner-tab-panel').nth(0).isVisible(),true,'Grundformen-Bereich ist nach Aktivierung nicht sichtbar');
+  await showExpertBooleanTools();
+  assert.equal(await page.locator('#pane-expert-left details.advanced-cad-tools').isVisible(),true,'Erweiterte Boolean-CAD-Werkzeuge fehlen im Expertenzentrum');
+  await showCreateSubtab(0);
   for (const id of ['addCone','addHexPrism','addTorus']) assert.equal(await page.locator('#'+id).count(),1,`Allgemeines CAD-Grundwerkzeug ${id} fehlt`);
   const primitiveStart = await page.locator('#objects .object-row').count();
   await page.locator('#addCone').click(); await page.locator('#addHexPrism').click(); await page.locator('#addTorus').click();
@@ -2984,7 +4236,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(pointEditTest.widthMM>21.9&&pointEditTest.widthMM<22.1,'Geometrie wurde nach Punktänderung nicht neu aufgebaut');
   assert.ok(pointEditTest.vertices>0,'Punktbearbeitung erzeugt keine 3D-Geometrie');
   const proCadTest=await page.evaluate(()=>window.__silmoTestRunProCad());
-  for (const key of ['dimensionOK','filletOK','chamferOK','loftOK','hollowLoftOK','sweepOK']) assert.equal(proCadTest[key],true,'Professionelle CAD-Funktion '+key+' funktioniert nicht');
+  for (const key of ['dimensionOK','offsetRoundtripOK','frameOffsetOK','filletOK','chamferOK','loftOK','hollowLoftOK','sweepOK']) assert.equal(proCadTest[key],true,'Professionelle CAD-Funktion '+key+' funktioniert nicht');
   for (const [axis,expected] of Object.entries({x:30,y:25,z:4})) assert.ok(Math.abs(proCadTest.dimensionsMM[axis]-expected)<0.01,'Skizzen-Extrusion hat falsche '+axis.toUpperCase()+'-Abmessung: '+proCadTest.dimensionsMM[axis]+' mm statt '+expected+' mm');
   assert.ok(proCadTest.loftVertices>0&&proCadTest.hollowLoftVertices>0&&proCadTest.sweepVertices>0,'Loft/Hohl-Loft/Sweep erzeugt keine Geometrie');
   const loftTopologyTest = await page.evaluate(() => {
@@ -3301,6 +4553,51 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.deepEqual(roundTripErrors,[],'Projekt-Wiederöffnung oder STL-Export löst Browserfehler aus');
   await roundTripPage.close();
 
+  // Native OCCT-Kugelflächen erst nach allen Undo/Redo-Workflows prüfen,
+  // damit die zusätzliche Testgeometrie deren Historie nicht verändert.
+  await page.locator('[data-tab="create"]').click();
+  await page.locator('#addOcctSphere').click();
+  await page.waitForFunction(() =>
+    /^OCCT-B-Rep-Kugel erstellt/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 45000 });
+  const nativeSphereSnapshot = await page.evaluate(() => window.__silmoModelingTestSnapshot());
+  const nativeSphereId = nativeSphereSnapshot.selectedId;
+  assert.ok(nativeSphereId &&
+    nativeSphereSnapshot.objects.find(object => object.id === nativeSphereId)?.label === 'OCCT-B-Rep-Kugel',
+    'Die neu erstellte native OCCT-Kugel wurde nicht als ausgewähltes Testobjekt übernommen');
+  assert.equal(await page.evaluate(id => window.__silmoIsolateModelingObjectForTest(id), nativeSphereId), true,
+    'Die native OCCT-Kugel konnte für die unabhängige Flächenprüfung nicht isoliert werden');
+  assert.equal(await page.evaluate(() => window.__silmoLoadSelectedOcctEdgesForTest()), true,
+    'Die native OCCT-Kugel-Topologie konnte nicht geladen werden');
+  await page.waitForFunction(() =>
+    document.querySelectorAll('#occtFaceList option').length > 0,
+    null, { timeout: 45000 });
+  const nativeSpherePoint = await page.evaluate(() => window.__silmoOcctPushPullDragTestPoints());
+  assert.ok(nativeSpherePoint?.start && Number.isFinite(nativeSpherePoint.start.x) &&
+    Number.isFinite(nativeSpherePoint.start.y),
+    'Für die native OCCT-Kugel wurde kein sichtbarer Flächenpunkt gefunden');
+  await showDrawLeftSubtab(0);
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.mouse.click(nativeSpherePoint.start.x, nativeSpherePoint.start.y);
+  await page.waitForFunction(() =>
+    /native OCCT-Fläche ist gekrümmt/.test(document.querySelector('#status')?.textContent || ''),
+    null, { timeout: 5000 });
+  const nativeSphereRejection = await page.evaluate(() => ({
+    status: document.querySelector('#status')?.textContent || '',
+    pick: window.__silmoLastFaceSketchNativePick,
+    frame: window.__silmoFaceSketchFrameSnapshot(),
+    pickerText: document.querySelector('#pickFaceSketchPlane')?.textContent || ''
+  }));
+  assert.equal(nativeSphereRejection.pick, null,
+    'Abgelehnte native Kugelfläche hinterliess veraltete Auswahlinformationen');
+  assert.equal(nativeSphereRejection.frame.active, false,
+    'Abgelehnte native Kugelfläche aktivierte unerwartet eine Zeichenebene');
+  assert.match(nativeSphereRejection.pickerText, /Jetzt Modellfläche anklicken/,
+    'Native Kugelfläche beendete den Auswahlmodus unerwartet');
+  await page.locator('#pickFaceSketchPlane').click();
+  await page.locator('[data-tab="create"]').click();
+  assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
+    'Die übrigen Modellobjekte wurden nach der nativen Kugelflächenprüfung nicht wiederhergestellt');
   assert.deepEqual(pageErrors, [], 'Browser meldet JavaScript- oder Konsolenfehler');
   console.log('BESTANDEN: 3D-Start, CAD-Zeichenarbeitsplatz, Werkzeugpalette, exakte Skizzenposition, Skizzenbearbeitung, Konturpunkt-Editor, Kantenbearbeitung, Loft, Sweep, Parallel/Senkrecht, Tangential/Konzentrisch, Pfadlänge und Objektabstand, Zeichnen, allgemeine CAD-Konstruktion, Verbinden und Trennen von Formen, Undo, Mehrfachauswahl, Ausrichten, Gruppieren, Spiegeln, Gruppierung aufheben, Gradzahl direkt am Würfel, Moduswechsel und Drehring.');
   console.log(JSON.stringify({ canvasSize, beforeAlign, afterAlign, selectedCount, alignStatus }));

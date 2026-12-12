@@ -200,12 +200,74 @@
     return geometry;
   }
 
+  function createThreePointArcCurve(pathPoints) {
+    const maximumPathPoints = 1000;
+    if (!Array.isArray(pathPoints) || pathPoints.length < 3 || pathPoints.length > maximumPathPoints ||
+        !pathPoints.every(point => Array.isArray(point) && point.length >= 3 && point.slice(0, 3).every(Number.isFinite))) {
+      throw new TypeError('Ein 2D-Bogen benötigt mindestens drei gültige 3D-Punkte.');
+    }
+    const points = pathPoints.map(point => new THREE.Vector3(point[0], point[1], point[2]));
+    const start = points[0], end = points[points.length - 1];
+    const chordX = end.x - start.x, chordY = end.y - start.y;
+    const chordLength = Math.hypot(chordX, chordY);
+    if (!Number.isFinite(chordLength) || chordLength <= 1e-9) {
+      throw new Error('Start- und Endpunkt des Bogens müssen verschieden sein.');
+    }
+    let middle = null, maximumDeviation = -1;
+    for (let index = 1; index < points.length - 1; index++) {
+      const point = points[index];
+      const deviation = Math.abs(chordX * (point.y - start.y) - chordY * (point.x - start.x)) / chordLength;
+      if (deviation > maximumDeviation) { maximumDeviation = deviation; middle = point; }
+    }
+    if (!middle) throw new TypeError('Ein 2D-Bogen benötigt einen Zwischenpunkt.');
+    const z = (start.z + middle.z + end.z) / 3;
+    const planeTolerance = 1e-7 * Math.max(1, ...points.map(point => Math.abs(point.z)));
+    if (points.some(point => Math.abs(point.z - z) > planeTolerance)) {
+      throw new TypeError('Ein 2D-Bogen muss vollständig in einer Ebene liegen.');
+    }
+    const ax = start.x, ay = start.y, bx = middle.x, by = middle.y, cx = end.x, cy = end.y;
+    const determinant = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const span = Math.max(start.distanceTo(middle), middle.distanceTo(end), start.distanceTo(end), 1);
+    if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-10 * span * span) {
+      throw new Error('Die drei Bogenpunkte liegen nahezu auf einer Geraden.');
+    }
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const centerX = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / determinant;
+    const centerY = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / determinant;
+    const radius = Math.hypot(ax - centerX, ay - centerY);
+    if (!Number.isFinite(centerX) || !Number.isFinite(centerY) || !Number.isFinite(radius) || radius <= 1e-9) {
+      throw new Error('Der Bogen hat keinen gültigen Radius.');
+    }
+    const startAngle = Math.atan2(ay - centerY, ax - centerX);
+    const middleAngle = Math.atan2(by - centerY, bx - centerX);
+    const endAngle = Math.atan2(cy - centerY, cx - centerX);
+    const tau = Math.PI * 2;
+    const positiveSweep = angle => (angle % tau + tau) % tau;
+    const endSweep = positiveSweep(endAngle - startAngle);
+    const middleSweep = positiveSweep(middleAngle - startAngle);
+    const deltaAngle = middleSweep <= endSweep + 1e-10 ? endSweep : endSweep - tau;
+    if (Math.abs(deltaAngle) <= 1e-8 || Math.abs(deltaAngle) >= tau - 1e-8) {
+      throw new Error('Der Bogenwinkel ist ungültig.');
+    }
+    class CircularArcCurve3 extends THREE.Curve {
+      getPoint(t, target = new THREE.Vector3()) {
+        const angle = startAngle + deltaAngle * t;
+        return target.set(centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), z);
+      }
+    }
+    const curve = new CircularArcCurve3();
+    curve.arcLengthDivisions = 2048;
+    curve.arcData = { center: [centerX, centerY, z], radius, startAngle, deltaAngle };
+    return curve;
+  }
+
   function createPathCurve(pathPoints, type) {
     const maximumPathPoints = 1000;
     if (!Array.isArray(pathPoints) || pathPoints.length < 2 || pathPoints.length > maximumPathPoints ||
         !pathPoints.every(point => Array.isArray(point) && point.length >= 3 && point.slice(0, 3).every(Number.isFinite))) {
       throw new TypeError('Ein Pfad benötigt mindestens zwei gültige 3D-Punkte.');
     }
+    if (type === 'arc2d') return createThreePointArcCurve(pathPoints);
     const points = pathPoints.map(point => new THREE.Vector3(point[0], point[1], point[2]));
     return type === 'line2d'
       ? new THREE.LineCurve3(points[0], points[points.length - 1])
@@ -360,6 +422,99 @@
   }
 
 
+  function offsetClosedContour(outline, distance) {
+    const epsilon = TOLERANCES.SKETCH_GEOMETRY_ORIENTATION_EPSILON_WORLD_UNITS2 || 1e-10;
+    const minimumEdge = TOLERANCES.SKETCH_OUTLINE_MIN_EDGE_WORLD_UNITS || 1e-6;
+    const minimumArea2 = TOLERANCES.SKETCH_OUTLINE_MIN_AREA2_WORLD_UNITS2 || 1e-10;
+    if (!Array.isArray(outline) || outline.length < 3 || outline.length > 1000 ||
+        !outline.every(point => Array.isArray(point) && point.length >= 2 &&
+          Number.isFinite(point[0]) && Number.isFinite(point[1])) ||
+        !Number.isFinite(distance) || distance === 0 || Math.abs(distance) > 2000) {
+      throw new TypeError('Konturversatz benötigt 3 bis 1000 endliche Punkte und einen Versatz zwischen 0 und 2000 Einheiten.');
+    }
+    const points = outline.map(point => [point[0], point[1]]);
+    const samePoint = (a, b) => a[0] === b[0] && a[1] === b[1];
+    if (points.length > 3 && samePoint(points[0], points.at(-1))) points.pop();
+    if (points.length < 3 || points.some((point, index) =>
+        Math.hypot(point[0] - points[(index + 1) % points.length][0],
+          point[1] - points[(index + 1) % points.length][1]) < minimumEdge)) {
+      throw new Error('Konturversatz unterstützt keine Nullkanten oder zu kurzen Konturkanten.');
+    }
+    const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const onSegment = (p, a, b) => Math.abs(cross(a, b, p)) <= epsilon &&
+      p[0] >= Math.min(a[0], b[0]) - minimumEdge && p[0] <= Math.max(a[0], b[0]) + minimumEdge &&
+      p[1] >= Math.min(a[1], b[1]) - minimumEdge && p[1] <= Math.max(a[1], b[1]) + minimumEdge;
+    const intersects = (a, b, c, d) => {
+      const o1 = cross(a, b, c), o2 = cross(a, b, d), o3 = cross(c, d, a), o4 = cross(c, d, b);
+      if (((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon)) &&
+          ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon))) return true;
+      return onSegment(c, a, b) || onSegment(d, a, b) || onSegment(a, c, d) || onSegment(b, c, d);
+    };
+    const assertSimple = ring => {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        for (let j = i + 1; j < ring.length; j++) {
+          if (j === i || j === (i + 1) % ring.length || i === (j + 1) % ring.length) continue;
+          if (intersects(a, b, ring[j], ring[(j + 1) % ring.length])) {
+            throw new Error('Konturversatz ist für sich selbst schneidende Konturen nicht definiert.');
+          }
+        }
+      }
+    };
+    assertSimple(points);
+    const area2 = ring => ring.reduce((sum, point, index) => {
+      const next = ring[(index + 1) % ring.length];
+      return sum + point[0] * next[1] - next[0] * point[1];
+    }, 0);
+    const originalArea2 = area2(points);
+    if (Math.abs(originalArea2) < minimumArea2) throw new Error('Die Ausgangskontur ist entartet.');
+    const orientation = originalArea2 > 0 ? 1 : -1;
+    const edges = points.map((point, index) => {
+      const next = points[(index + 1) % points.length];
+      const dx = next[0] - point[0], dy = next[1] - point[1], length = Math.hypot(dx, dy);
+      const tangent = [dx / length, dy / length];
+      const normal = orientation > 0 ? [tangent[1], -tangent[0]] : [-tangent[1], tangent[0]];
+      return { tangent, normal };
+    });
+    const result = points.map((point, index) => {
+      const previous = edges[(index + edges.length - 1) % edges.length], next = edges[index];
+      const a = [point[0] + previous.normal[0] * distance, point[1] + previous.normal[1] * distance];
+      const b = [point[0] + next.normal[0] * distance, point[1] + next.normal[1] * distance];
+      const denominator = previous.tangent[0] * next.tangent[1] - previous.tangent[1] * next.tangent[0];
+      let candidate;
+      if (Math.abs(denominator) <= epsilon) {
+        const alignment = previous.tangent[0] * next.tangent[0] + previous.tangent[1] * next.tangent[1];
+        if (alignment < 0.999999) throw new Error('Konturversatz trifft auf eine nicht auflösbare Spitze.');
+        const nx = previous.normal[0] + next.normal[0], ny = previous.normal[1] + next.normal[1];
+        const normalLength = Math.hypot(nx, ny);
+        if (normalLength <= epsilon) throw new Error('Konturversatz trifft auf eine nicht auflösbare Spitze.');
+        candidate = [point[0] + nx / normalLength * distance, point[1] + ny / normalLength * distance];
+      } else {
+        const t = ((b[0] - a[0]) * next.tangent[1] - (b[1] - a[1]) * next.tangent[0]) / denominator;
+        candidate = [a[0] + previous.tangent[0] * t, a[1] + previous.tangent[1] * t];
+      }
+      const miter = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
+      if (!Number.isFinite(miter) || miter > Math.max(minimumEdge, Math.abs(distance) * 8)) {
+        throw new Error('Konturversatz erzeugt eine zu lange Spitze. Verwende einen kleineren Wert.');
+      }
+      return candidate;
+    });
+    for (let i = 0; i < result.length; i++) {
+      const delta = [result[(i + 1) % result.length][0] - result[i][0],
+        result[(i + 1) % result.length][1] - result[i][1]];
+      if (delta[0] * edges[i].tangent[0] + delta[1] * edges[i].tangent[1] <= minimumEdge) {
+        throw new Error('Kontur würde bei diesem Versatz zusammenfallen. Verwende einen kleineren Wert.');
+      }
+    }
+    const resultArea2 = area2(result);
+    if (!Number.isFinite(resultArea2) || Math.abs(resultArea2) < minimumArea2 ||
+        Math.sign(resultArea2) !== Math.sign(originalArea2)) {
+      throw new Error('Kontur würde bei diesem Versatz zusammenfallen oder ihre Richtung umkehren.');
+    }
+    assertSimple(result);
+    return result;
+  }
+
   function createEdgeTreatmentGeometry(outline, depth, bevel, mode) {
     if (!Array.isArray(outline) || outline.length < 3 ||
         !outline.every(point => Array.isArray(point) && point.length >= 2 &&
@@ -449,5 +604,5 @@
     }
   }
 
-  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry });
+  return Object.freeze({ createExtrusionGeometry, createParametricProfile, addRoundedRectPath, resampleClosedOutline, createLoftGeometry, createSweepGeometry, createThreePointArcCurve, createPathCurve, createPathTubeGeometry, createContourFrameGeometry, createEdgeTreatmentGeometry, offsetClosedContour });
 });

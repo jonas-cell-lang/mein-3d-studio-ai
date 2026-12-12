@@ -272,6 +272,32 @@ test('CAD-Pfadfactory erhält Linien- und Kurvensemantik', () => {
   assert.throws(() => sketchGeometry.createPathCurve([[0, 0, 0]], 'line2d'), /mindestens zwei/);
 });
 
+test('Drei-Punkt-Bogen verläuft exakt durch Start-, Zwischen- und Endpunkt', () => {
+  const arc = sketchGeometry.createThreePointArcCurve([[1, 0, 0], [0, 1, 0], [-1, 0, 0]]);
+  const start = arc.getPoint(0), middle = arc.getPoint(0.5), end = arc.getPoint(1);
+  assert.ok(start.distanceTo(new THREE.Vector3(1, 0, 0)) < 1e-9);
+  assert.ok(middle.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9);
+  assert.ok(end.distanceTo(new THREE.Vector3(-1, 0, 0)) < 1e-9);
+  assert.ok(Math.abs(arc.getLength() - Math.PI) < 1e-6);
+  assert.ok(Math.abs(arc.arcData.radius - 1) < 1e-9);
+  const clockwise = sketchGeometry.createThreePointArcCurve([[1, 0, 0], [0, -1, 0], [-1, 0, 0]]);
+  assert.ok(clockwise.getPoint(0.5).distanceTo(new THREE.Vector3(0, -1, 0)) < 1e-9);
+  assert.throws(() => sketchGeometry.createThreePointArcCurve([[0, 0, 0], [1, 0, 0], [2, 0, 0]]), /Geraden/);
+  assert.throws(() => sketchGeometry.createThreePointArcCurve([[0, 0, 0], [1, 1, 0], [2, 0, 0.1]]), /Ebene/);
+});
+
+test('Drei-Punkt-Bogen kann als gleichmässiges 3D-Rohr erstellt werden', () => {
+  const result = sketchGeometry.createPathTubeGeometry([[1, 0, 0], [0, 1, 0], [-1, 0, 0]], 'arc2d', 0.1, 48, 8);
+  try {
+    assert.ok(Math.abs(result.curve.getLength() - Math.PI) < 1e-6);
+    assert.ok(result.geometry.attributes.position.count > 100);
+    assert.ok(result.geometry.boundingBox && !result.geometry.boundingBox.isEmpty());
+    for (const value of result.geometry.attributes.position.array) assert.ok(Number.isFinite(value));
+  } finally {
+    result.geometry.dispose();
+  }
+});
+
 test('CAD-Pfadfactory erzeugt ein begrenztes Rohr mit korrektem Radius', () => {
   const result = sketchGeometry.createPathTubeGeometry([[0, 0, 0], [0, 0, 3]], 'line2d', 0.25, 24, 12);
   try {
@@ -465,4 +491,28 @@ test('Kantenbearbeitung ist unabhängig von der Umlaufrichtung der Kontur', () =
       reversed.dispose();
     }
   }
+});
+
+
+test('Konturversatz vergrössert und verkleinert Rechtecke mit Sollabmessungen', () => {
+  const square = [[0,0],[4,0],[4,2],[0,2]];
+  const expanded = sketchGeometry.offsetClosedContour(square, 1);
+  const inset = sketchGeometry.offsetClosedContour(square, -0.5);
+  const bounds = ring => ({
+    minX: Math.min(...ring.map(point => point[0])), maxX: Math.max(...ring.map(point => point[0])),
+    minY: Math.min(...ring.map(point => point[1])), maxY: Math.max(...ring.map(point => point[1]))
+  });
+  assert.deepEqual(bounds(expanded), { minX: -1, maxX: 5, minY: -1, maxY: 3 });
+  assert.deepEqual(bounds(inset), { minX: 0.5, maxX: 3.5, minY: 0.5, maxY: 1.5 });
+  const reversed = sketchGeometry.offsetClosedContour(square.slice().reverse(), 1);
+  assert.deepEqual(bounds(reversed), bounds(expanded));
+});
+
+test('Konturversatz erhält konkave Profile und verhindert kollabierte oder selbstschneidende Resultate', () => {
+  const concave = [[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+  const expanded = sketchGeometry.offsetClosedContour(concave, 0.25);
+  assert.equal(expanded.length, concave.length);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[2,0],[2,2],[0,2]], -1.1), /zusammenfallen|umkehren/);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[3,3],[0,3],[3,0]], 0.2), /schneidende/);
+  assert.throws(() => sketchGeometry.offsetClosedContour([[0,0],[4,0],[4,2]], 0), /Versatz zwischen/);
 });

@@ -310,6 +310,16 @@
             throw new Error('Die STL-Datei enthält keine gültige Geometrie.');
           }
 
+          // Die Topologiediagnose arbeitet direkt mit STL-Koordinaten in mm.
+          // Vor der Umrechnung bleiben Verschweisstoleranz und Volumen korrekt skaliert.
+          let stlDiagnostics;
+          try {
+            stlDiagnostics = analyzeSTLGeometry(geometry);
+          } catch (diagnosticError) {
+            stlDiagnostics = { analyzed: false, reason: 'error' };
+            console.warn('STL-Topologieprüfung übersprungen:', diagnosticError);
+          }
+
           // STL-Koordinaten sind Millimeter; SILMO verwendet 10 mm pro Welteinheit.
           const mmToWorld = units.mmToWorldUnits(1);
           geometry.scale(mmToWorld, mmToWorld, mmToWorld);
@@ -330,13 +340,6 @@
           mesh.userData.baseDimensions = { x: size.x, y: size.y, z: size.z };
           mesh.userData.percent = { x: 100, y: 100, z: 100 };
           mesh.userData.label = (file.name || '').replace(/\.stl$/i, '') || 'STL-Modell';
-          let stlDiagnostics;
-          try {
-            stlDiagnostics = analyzeSTLGeometry(geometry);
-          } catch (diagnosticError) {
-            stlDiagnostics = { analyzed: false, reason: 'error' };
-            console.warn('STL-Topologieprüfung übersprungen:', diagnosticError);
-          }
           mesh.userData.stlDiagnostics = stlDiagnostics;
 
           // Das importierte Modell wird auf der Arbeitsplatte zentriert.
@@ -396,7 +399,8 @@
       }
     }
 
-    function exportSTL() {
+    function exportSTL(options) {
+      const shouldDownload = !options || options.download !== false;
       if (typeof THREE.STLExporter === 'undefined') {
         deps.setStatus('STL-Export konnte nicht geladen werden. Bitte lokale Runtime prüfen.');
         return;
@@ -456,25 +460,29 @@
           throw new Error('Der STL-Exporter hat keine gültige ASCII-STL-Datei erzeugt.');
         }
         const blob = new Blob([stlText], { type: 'model/stl' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'silmo-3d-modell.stl';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-        deps.setStatus('STL exportiert: alle Modelle in Millimetern');
-        if (typeof deps.onExported === 'function') deps.onExported();
+        if (shouldDownload) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'silmo-3d-modell.stl';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          deps.setStatus('STL exportiert: alle Modelle in Millimetern');
+          if (typeof deps.onExported === 'function') deps.onExported();
+        }
+        return blob;
       } catch (error) {
         console.error(error);
         deps.setStatus('STL-Export fehlgeschlagen: ' + (error.message || 'Datei prüfen.'));
+        return null;
       } finally {
         temporaryGeometries.forEach(geometry => geometry.dispose());
       }
     }
 
-    return Object.freeze({ importSTLFile, exportSTL, analyzeSTLGeometry });
+    return Object.freeze({ importSTLFile, exportSTL, exportSTLBlob: () => exportSTL({ download: false }), analyzeSTLGeometry });
   }
 
   return Object.freeze({ createSTLIO });

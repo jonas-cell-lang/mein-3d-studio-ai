@@ -148,3 +148,28 @@ Diese Punkte sind keine Behauptung, dass die Anwendung gar nichts davon kann; si
 - Keine Behauptung „CAD-genau“, solange nur eine Mesh-Näherung getestet wurde.
 - Keine automatische Veröffentlichung bei fehlgeschlagenen Tests.
 - Reale Druck- und Fotoergebnisse werden separat von synthetischen Tests beurteilt.
+
+## Ergänzende Codeprüfung – OCCT-Shape-Lebenszyklus – 11. Dezember 2026
+
+- Die Repository-Inventur und gezielte Quellcodeprüfung umfassten die Anwendungsdateien, Testdateien, Projektformat-, Einheiten-, Undo/Redo-, Objekttransformations-, Ressourcenverwaltungs- und OCCT-Worker-Module.
+- Im Produktions-Worker wurde ein asymmetrischer Fehlerpfad bei `createBox` gefunden: Nach erfolgreicher OCCT-Körpererzeugung konnte eine fehlgeschlagene Tessellierung den temporären Kernel-Handle ohne Freigabe zurücklassen. Zusätzlich wurde das Quader-Volumen nicht auf einen endlichen positiven Wert und die Kernel-Validität geprüft.
+- Die Shape-Übernahme wurde in eine separat getestete Ownership-Funktion verschoben. Ein Shape wird erst nach erfolgreicher Ergebnisprüfung in die dauerhafte Handle-Map übernommen; bei jedem vorherigen Fehler wird es freigegeben.
+- Der Quaderpfad prüft nun zusätzlich positives endliches Volumen und die OCCT-Kernel-Validität. Bestehende erfolgreiche Rückgabedaten bleiben kompatibel.
+- Dieser Robustheitsfix zählt nicht als zusätzlicher Produktfortschrittspunkt.
+
+## Ergänzende Codeprüfung – atomare Gruppenrotation – 11. Dezember 2026
+
+- Bei der Prüfung der gemeinsamen Welttransformationen wurde eine fehlende Determinantenprüfung in `rotateAroundWorldCenter` gefunden. Anders als Weltverschiebung und Skalierung wies die Rotation eine singuläre Elternmatrix nicht ausdrücklich zurück.
+- Eine nicht invertierbare Matrix kann beim Invertieren in Three.js zu einer Nullmatrix führen. Die bisherige Zerlegung konnte dadurch ungültige lokale Transformationswerte weiterverarbeiten.
+- Die Rotation prüft jetzt vor der Invertierung die Determinante jeder Elternmatrix. Weil sämtliche Zieltransformationen weiterhin vor dem Anwenden vorbereitet werden, bleibt eine Mehrfachauswahl bei einem Fehler vollständig unverändert.
+- Ein Regressionstest prüft den singulären Elternfall mit zwei ausgewählten Objekten und vergleicht Position, Quaternion und Skalierung vor und nach dem abgewiesenen Vorgang.
+- Der Fix erhöht den Produktfortschritt nicht; er schliesst eine Robustheitslücke in einer bereits vorhandenen Funktion.
+
+
+## Ergänzende Codeprüfung und UI-Verbesserung – native OCCT-Flächen-Hoverauswahl – 11. Dezember 2026
+
+- Die native OCCT-Flächenauswahl stellte bisher alle Flächen als blaue Overlays dar und markierte eine Fläche erst nach dem Klick orange. Es gab keine eigenständige Vorschau der Fläche unter dem Mauszeiger.
+- Der Hover-Zustand wurde deshalb getrennt vom dauerhaft ausgewählten Flächenindex eingeführt. Eine Fläche unter dem Zeiger wird cyan hervorgehoben; eine bereits ausgewählte Fläche bleibt orange.
+- Beim Klick wird der Hover-Zustand zurückgesetzt und die ausgewählte native Fläche mit der Liste synchronisiert. Beim Verlassen des Viewports wird nur die Vorschau entfernt, nicht die Auswahl.
+- Der Browser-Regressionstest nutzt einen tatsächlich erzeugten OCCT-B-Rep-Quader und prüft den vollständigen Ablauf über Mausbewegung und Klick.
+- Die Änderung ist noch nicht als abgeschlossen oder als Fortschrittspunkt gewertet, bis sämtliche CI-Prüfungen auf dem neuen Commit erfolgreich abgeschlossen sind.
