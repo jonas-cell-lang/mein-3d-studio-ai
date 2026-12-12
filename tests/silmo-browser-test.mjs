@@ -1077,7 +1077,10 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const inwardUndoVolume = await page.evaluate(async () =>
     window.__silmoSelectedOcctVolumeForTest());
   assert.ok(Math.abs(inwardUndoVolume - 28) < 1e-7,
-    'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt');
+    'Undo hat das Material nach negativem Push/Pull nicht wiederhergestellt: ' +
+      JSON.stringify({ inwardUndoVolume, inwardPushPullResult,
+        model: await page.evaluate(() => window.__silmoModelingTestSnapshot()),
+        status: await page.locator('#status').textContent() }));
   const inwardRedoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+y');
   await waitForOcctRestore(inwardRedoGeneration);
