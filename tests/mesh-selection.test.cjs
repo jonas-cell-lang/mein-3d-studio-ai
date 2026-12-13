@@ -89,7 +89,9 @@ test('resolveFeatureEdges returns transformed world-space edges under rotation a
   const edges = resolveFeatureEdges(geometry, matrix, THREE);
   assert.equal(edges.length, 12);
   assert.ok(edges.every(edge => edge.start.every(Number.isFinite) && edge.end.every(Number.isFinite)));
-  assert.ok(edges.some(edge => edge.start[0] === 4 && edge.end[0] === 4));
+  const center = edges.reduce((sum, edge) => sum.map((value, axis) =>
+    value + (edge.start[axis] + edge.end[axis]) / 2 / edges.length), [0, 0, 0]);
+  assert.ok(center.every((value, axis) => Math.abs(value - [4, -3, 2][axis]) < 1e-6));
   assert.ok(edges.every(edge => edge.lengthWorldUnits > 0));
 });
 
