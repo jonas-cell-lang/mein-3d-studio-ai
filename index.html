@@ -5579,8 +5579,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   window.__silmoMeshFaceGeometrySnapshot = () => {
     const mesh = selected?.isMesh ? selected : null;
     const position = mesh?.geometry?.getAttribute?.('position');
-    return mesh ? { objectId: mesh.uuid, positionCount: position?.count || 0,
-      indexCount: mesh.geometry.index?.count ?? null } : null;
+    return mesh ? {
+      objectId: mesh.uuid,
+      positionCount: position?.count || 0,
+      indexCount: mesh.geometry.index?.count ?? null,
+      positions: position?.array ? Array.from(position.array) : []
+    } : null;
   };
   window.__silmoMeshFaceTestPoint = () => {
     if (!selected || !isMeshFacePickable()) return null;
