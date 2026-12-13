@@ -4922,7 +4922,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     hasSelectedOverlay: !!meshFaceSelectedOverlay
   });
   window.__silmoAddMeshFaceSelectionTestObject = (nonIndexed = false) => {
-    for (const object of objects) object.visible = false;
+    clearMeshFaceSelection();
+    for (const object of objects) scene.remove(object);
+    objects.splice(0, objects.length);
     const indexedGeometry = new THREE.BoxGeometry(2, 2, 2);
     const geometry = nonIndexed ? indexedGeometry.toNonIndexed() : indexedGeometry;
     if (nonIndexed) indexedGeometry.dispose();
@@ -4935,6 +4937,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     rx = targetRX = 0.58;
     ry = targetRY = 0.72;
     distance = targetDistance = 7;
+    camera.up.set(0, 1, 0);
     camera.position.set(
       focus.x + distance * Math.sin(ry) * Math.cos(rx),
       focus.y + distance * Math.cos(ry) * Math.cos(rx),
@@ -4945,6 +4948,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     camera.updateProjectionMatrix();
     selectObject(mesh);
     return mesh.uuid;
+  };
+  window.__silmoMeshFaceGeometrySnapshot = () => {
+    const mesh = selected?.isMesh ? selected : null;
+    const position = mesh?.geometry?.getAttribute?.('position');
+    return mesh ? { objectId: mesh.uuid, positionCount: position?.count || 0,
+      indexCount: mesh.geometry.index?.count ?? null } : null;
   };
   window.__silmoMeshFaceTestPoint = () => {
     if (!selected || !isMeshFacePickable()) return null;
@@ -4974,7 +4983,8 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
         raycaster.setFromCamera(pointerNDC, camera);
         const firstHit = raycaster.intersectObjects(objects, true)[0];
         if (firstHit?.object !== mesh || firstHit.faceIndex !== faceIndex) continue;
-        result = { x, y, faceIndex, triangle };
+        const target = document.elementFromPoint(x, y);
+        result = { x, y, faceIndex, triangle, canvasHit: target === canvas || canvas.contains(target) };
         return;
       }
     };
