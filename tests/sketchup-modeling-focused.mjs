@@ -1409,6 +1409,9 @@ try {
     const vertexPoint = await meshFacePage.evaluate(() => window.__silmoMeshVertexTestPoint());
     assert.ok(vertexPoint, 'Es wurde kein tatsächlich sichtbarer Mesh-Eckpunkt gefunden');
     const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    await meshFacePage.evaluate(snapshot => {
+      window.__silmoExpectedMeshGeometryBeforeMove = JSON.stringify(snapshot);
+    }, geometryBefore);
     await meshFacePage.mouse.move(vertexPoint.x, vertexPoint.y);
     await meshFacePage.waitForFunction(({ meshId, vertexKey }) =>
       window.__silmoMeshVertexSelectionSnapshot()?.hoveredVertexKey === meshId + ':' + vertexKey,
@@ -1428,6 +1431,21 @@ try {
     assert.ok(selectedVertexSnapshot.selected.coordinateMM.every(Number.isFinite), 'Eckpunktkoordinaten sind nicht endlich');
     const geometryAfter = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
     assert.deepEqual(geometryAfter, geometryBefore, 'Reine Eckpunktauswahl hat die Quellgeometrie verändert');
+    assert.equal(await meshFacePage.locator('#applyMeshVertexMove').isDisabled(), false,
+      'Eckpunkt-Bearbeitung wird nach einer gültigen Auswahl nicht freigeschaltet');
+    await meshFacePage.locator('#meshVertexMoveAxis').selectOption('z');
+    await meshFacePage.locator('#meshVertexMoveDistance').fill('1.5');
+    await meshFacePage.locator('#applyMeshVertexMove').click();
+    await meshFacePage.waitForFunction(() =>
+      document.getElementById('meshVertexSelectionSummary')?.textContent.includes('Eckpunkt verschoben'));
+    const geometryMoved = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    assert.notDeepEqual(geometryMoved, geometryBefore,
+      'Numerische Mesh-Eckpunktbearbeitung hat die Quellgeometrie nicht verändert');
+    await meshFacePage.keyboard.press('Control+z');
+    await meshFacePage.waitForFunction(() => {
+      const current = window.__silmoMeshFaceGeometrySnapshot();
+      return JSON.stringify(current) === window.__silmoExpectedMeshGeometryBeforeMove;
+    });
     await meshFacePage.keyboard.press('Escape');
     await meshFacePage.waitForFunction(() => window.__silmoMeshVertexSelectionSnapshot()?.active === false);
     const afterEscape = await meshFacePage.evaluate(() => window.__silmoMeshVertexSelectionSnapshot());
