@@ -528,6 +528,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/object-layout.js"></script>
 <script src="./src/object-transform.js"></script>
   <script src="./src/inference.js"></script>
+<script src="./src/mesh-selection.js"></script>
 <script src="./src/sketch-geometry.js"></script>
 <script src="./src/csg.js"></script>
 <script src="./src/occt-kernel-client.js"></script>
@@ -1004,6 +1005,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let occtEdgePickMode = false;
   let occtFacePickMode = false;
   let occtPushPullDragMode = false;
+  let meshFacePickMode = false;
+  let meshFaceHoverOverlay = null;
+  let meshFaceSelectedOverlay = null;
+  let meshFaceSelection = null;
+  let meshFaceHoverKey = null;
+  let meshFaceHoverFaceIndex = null;
   let occtPushPullDrag = null;
 
   function clearOcctFaceOverlay() {
@@ -2813,6 +2820,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('projectFileInput').addEventListener('change', event => openProjectFile(event.target.files && event.target.files[0]));
 
   function selectObject(obj) {
+    if (selected !== obj) clearMeshFaceSelection();
     if (window.__silmoOcctEdgeOverlay && window.__silmoOcctEdgeOverlay.sourceMesh !== obj) {
       clearOcctEdgeOverlay();
     }
@@ -2824,6 +2832,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateObjects();
     showProperties();
     updateMoveGizmo();
+    updateMeshFaceSelectionControls();
   }
 
   function updateObjects() {
@@ -3867,6 +3876,18 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   const occtTorusButton = $('addOcctTorus');
   if (!occtTorusButton) throw new Error('OCCT-Werkzeugleiste konnte nicht gefunden werden.');
   occtTorusButton.insertAdjacentElement('afterend', occtFilletPanel);
+  const meshFacePanel = document.createElement('div');
+  meshFacePanel.id = 'meshFaceSelectionPanel';
+  meshFacePanel.className = 'expert-only';
+  meshFacePanel.innerHTML = `
+    <div class="panel-rule"></div>
+    <h2>Mesh-Flächenauswahl</h2>
+    <p class="note">Wähle einzelne Dreiecksflächen gewöhnlicher Mesh- und STL-Objekte direkt im 3D-Fenster. Die Auswahl verändert die Geometrie noch nicht.</p>
+    <button class="wide" id="toggleMeshFacePick" type="button" disabled>△ Mesh-Flächenauswahl einschalten</button>
+    <p class="note" id="meshFaceSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>`;
+  occtFilletPanel.insertAdjacentElement('afterend', meshFacePanel);
+  $('toggleMeshFacePick').onclick = toggleMeshFacePickMode;
+  updateMeshFaceSelectionControls();
   $('loadOcctEdges').onclick = loadSelectedOcctEdges;
   $('occtFaceList').onchange = selectOcctFaceFromList;
   $('toggleOcctFacePick').onclick = toggleOcctFacePickMode;
@@ -4318,6 +4339,164 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       hoverOutline.update();
     }
   }
+  function disposeMeshFaceOverlay(overlay) {
+    if (!overlay) return;
+    if (overlay.parent) overlay.parent.remove(overlay);
+    overlay.geometry?.dispose();
+    overlay.material?.dispose();
+  }
+  function clearMeshFaceHover() {
+    disposeMeshFaceOverlay(meshFaceHoverOverlay);
+    meshFaceHoverOverlay = null;
+    meshFaceHoverKey = null;
+    meshFaceHoverFaceIndex = null;
+  }
+  function clearMeshFaceSelection() {
+    meshFacePickMode = false;
+    clearMeshFaceHover();
+    disposeMeshFaceOverlay(meshFaceSelectedOverlay);
+    meshFaceSelectedOverlay = null;
+    meshFaceSelection = null;
+    const button = $('toggleMeshFacePick');
+    if (button) button.textContent = '△ Mesh-Flächenauswahl einschalten';
+    const summary = $('meshFaceSelectionSummary');
+    if (summary) summary.textContent = 'Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.';
+    updateMeshFaceSelectionControls();
+  }
+  function hasSelectableMesh(root) {
+    if (!root) return false;
+    let found = false;
+    const inspect = node => {
+      if (node?.isMesh && node.geometry?.getAttribute?.('position')?.itemSize === 3) found = true;
+    };
+    if (root.isMesh) inspect(root);
+    else root.traverse?.(inspect);
+    return found;
+  }
+  function updateMeshFaceSelectionControls() {
+    const button = $('toggleMeshFacePick');
+    if (!button) return;
+    const nativeShapeId = selected && window.__silmoOcctObjectHandles?.get(selected);
+    button.disabled = !selected || !!nativeShapeId || !hasSelectableMesh(selected);
+    if (!meshFacePickMode) button.textContent = '△ Mesh-Flächenauswahl einschalten';
+    const summary = $('meshFaceSelectionSummary');
+    if (summary && !meshFaceSelection && !meshFacePickMode) {
+      summary.textContent = button.disabled
+        ? 'Wähle ein gewöhnliches Mesh- oder STL-Objekt ohne native OCCT-Topologie.'
+        : 'Bereit: einzelne Dreiecksflächen im 3D-Fenster auswählen.';
+    }
+  }
+  function toggleMeshFacePickMode() {
+    if (!isMeshFacePickable()) {
+      status.textContent = 'Bitte zuerst ein gewöhnliches Mesh- oder STL-Objekt ohne native OCCT-Topologie auswählen.';
+      return;
+    }
+    if (sketchMode || measurementMode || dragging) {
+      status.textContent = 'Beende zuerst das aktuelle Zeichen-, Mess- oder Ziehverfahren.';
+      return;
+    }
+    meshFacePickMode = !meshFacePickMode;
+    if (meshFacePickMode) {
+      occtFacePickMode = false;
+      occtPushPullDragMode = false;
+      occtEdgePickMode = false;
+      clearMeshFaceHover();
+      if ($('toggleOcctFacePick')) $('toggleOcctFacePick').textContent = '⌖ 3D-Flächenauswahl einschalten';
+      if ($('toggleOcctPushPullDrag')) $('toggleOcctPushPullDrag').textContent = '↕ Push/Pull-Ziehen aktivieren';
+      if ($('toggleOcctEdgePick')) $('toggleOcctEdgePick').textContent = '⌖ 3D-Kantenauswahl einschalten';
+    } else {
+      clearMeshFaceHover();
+    }
+    $('toggleMeshFacePick').textContent = meshFacePickMode
+      ? '✓ Mesh-Flächenauswahl aktiv'
+      : '△ Mesh-Flächenauswahl einschalten';
+    canvas.style.cursor = meshFacePickMode ? 'crosshair' : 'default';
+    $('meshFaceSelectionSummary').textContent = meshFaceSelection
+      ? 'Fläche ' + (meshFaceSelection.faceIndex + 1) + ' ausgewählt · ' +
+        meshFaceSelection.areaMM2.toFixed(2) + ' mm².'
+      : meshFacePickMode
+        ? 'Klicke eine sichtbare Dreiecksfläche des ausgewählten Mesh-Objekts an.'
+        : 'Mesh-Flächenauswahl ausgeschaltet.';
+    status.textContent = meshFacePickMode
+      ? 'Mesh-Flächenauswahl aktiv: Fahre über eine Dreiecksfläche und klicke zum Auswählen.'
+      : 'Mesh-Flächenauswahl ausgeschaltet.';
+  }
+  function isMeshFacePickable() {
+    return !!selected && !window.__silmoOcctObjectHandles?.get(selected) && hasSelectableMesh(selected);
+  }
+  function findMeshFaceHit(event) {
+    if (!event || !selected || !isMeshFacePickable()) return null;
+    setPointerRay(event);
+    const hit = raycaster.intersectObjects(objects, true)[0] || null;
+    if (!hit?.object?.isMesh || !Number.isInteger(hit.faceIndex) || !hit.face) return null;
+    let root = hit.object;
+    while (root && !objects.includes(root)) root = root.parent;
+    return root === selected ? hit : null;
+  }
+  function createMeshFaceOverlay(triangle, color, opacity) {
+    const geometry = window.SILMOMeshSelection?.createOverlayGeometry?.(triangle, THREE);
+    if (!geometry) return null;
+    const material = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, side: THREE.DoubleSide,
+      depthTest: true, depthWrite: false, polygonOffset: true,
+      polygonOffsetFactor: -1, polygonOffsetUnits: -1
+    });
+    const overlay = new THREE.Mesh(geometry, material);
+    overlay.renderOrder = 1001;
+    overlay.frustumCulled = false;
+    scene.add(overlay);
+    return overlay;
+  }
+  function updateMeshFaceHover(event) {
+    const canHover = meshFacePickMode && event.pointerType === 'mouse' && !dragging && !sketchMode;
+    if (!canHover) {
+      clearMeshFaceHover();
+      return;
+    }
+    const hit = findMeshFaceHit(event);
+    if (!hit) {
+      clearMeshFaceHover();
+      return;
+    }
+    const key = hit.object.uuid + ':' + hit.faceIndex;
+    if (key === meshFaceHoverKey) return;
+    clearMeshFaceHover();
+    const triangle = window.SILMOMeshSelection?.resolveTriangle?.(
+      hit.object.geometry, hit.faceIndex, hit.object.matrixWorld, THREE
+    );
+    if (!triangle) return;
+    meshFaceHoverOverlay = createMeshFaceOverlay(triangle, 0x63d8ff, 0.42);
+    meshFaceHoverKey = key;
+    meshFaceHoverFaceIndex = hit.faceIndex;
+    $('meshFaceSelectionSummary').textContent =
+      'Vorschau: Dreiecksfläche ' + (hit.faceIndex + 1) + ' · ' +
+      window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)).toFixed(2) + ' mm Kantenmass.';
+  }
+  function selectMeshFaceFromHit(hit) {
+    const triangle = window.SILMOMeshSelection?.resolveTriangle?.(
+      hit.object.geometry, hit.faceIndex, hit.object.matrixWorld, THREE
+    );
+    if (!triangle) {
+      status.textContent = 'Diese Mesh-Fläche ist degeneriert oder besitzt ungültige Geometriedaten.';
+      return false;
+    }
+    disposeMeshFaceOverlay(meshFaceSelectedOverlay);
+    meshFaceSelectedOverlay = createMeshFaceOverlay(triangle, 0xffbd4a, 0.58);
+    const areaMM2 = window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)) ** 2;
+    meshFaceSelection = {
+      objectId: selected.uuid,
+      meshId: hit.object.uuid,
+      faceIndex: hit.faceIndex,
+      vertexIndices: triangle.vertexIndices.slice(),
+      normal: triangle.normal.slice(),
+      areaMM2
+    };
+    $('meshFaceSelectionSummary').textContent =
+      'Dreiecksfläche ' + (hit.faceIndex + 1) + ' ausgewählt · ' + areaMM2.toFixed(2) + ' mm².';
+    status.textContent = 'Mesh-Fläche ' + (hit.faceIndex + 1) + ' ausgewählt.';
+    return true;
+  }
+
   function getVisibleOcctFaceHit(overlay) {
     if (!overlay?.group || !overlay.sourceMesh) return null;
     const faceHit = raycaster.intersectObjects(overlay.group.children, false)[0];
@@ -4427,8 +4606,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
   }
   canvas.addEventListener('pointermove', updateHoverOutline);
+  canvas.addEventListener('pointermove', updateMeshFaceHover);
   canvas.addEventListener('pointermove', updateOcctFaceHover);
   canvas.addEventListener('pointerleave', clearHoverOutline);
+  canvas.addEventListener('pointerleave', clearMeshFaceHover);
   canvas.addEventListener('pointerleave', clearOcctFaceHover);
   let hoverDebug = { reason: 'Noch keine Mausbewegung', pointerType: null, hitObjectId: null };
   window.__silmoHoverSnapshot = () => ({
@@ -4733,6 +4914,74 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     v: faceSketchFrame.v.toArray(),
     quaternion: faceSketchFrame.quaternion.toArray()
   });
+  window.__silmoMeshFaceSelectionSnapshot = () => ({
+    active: meshFacePickMode,
+    selected: meshFaceSelection ? { ...meshFaceSelection } : null,
+    hoveredFaceIndex: meshFaceHoverFaceIndex,
+    hasHoverOverlay: !!meshFaceHoverOverlay,
+    hasSelectedOverlay: !!meshFaceSelectedOverlay
+  });
+  window.__silmoAddMeshFaceSelectionTestObject = (nonIndexed = false) => {
+    for (const object of objects) object.visible = false;
+    const indexedGeometry = new THREE.BoxGeometry(2, 2, 2);
+    const geometry = nonIndexed ? indexedGeometry.toNonIndexed() : indexedGeometry;
+    if (nonIndexed) indexedGeometry.dispose();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#4b91ed' }));
+    mesh.position.set(0, 0, 0);
+    mesh.userData.label = nonIndexed ? 'Test-Mesh nicht indiziert' : 'Test-Mesh indiziert';
+    scene.add(mesh);
+    objects.push(mesh);
+    focus.set(0, 0, 0);
+    rx = targetRX = 0.58;
+    ry = targetRY = 0.72;
+    distance = targetDistance = 7;
+    camera.position.set(
+      focus.x + distance * Math.sin(ry) * Math.cos(rx),
+      focus.y + distance * Math.cos(ry) * Math.cos(rx),
+      focus.z + distance * Math.sin(rx)
+    );
+    camera.lookAt(focus);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    selectObject(mesh);
+    return mesh.uuid;
+  };
+  window.__silmoMeshFaceTestPoint = () => {
+    if (!selected || !isMeshFacePickable()) return null;
+    selected.updateMatrixWorld(true);
+    let result = null;
+    const inspect = mesh => {
+      if (result || !mesh?.isMesh || !mesh.geometry) return;
+      const position = mesh.geometry.getAttribute('position');
+      if (!position || position.itemSize !== 3) return;
+      const index = mesh.geometry.index;
+      const count = Math.floor((index ? index.count : position.count) / 3);
+      for (let faceIndex = 0; faceIndex < count; faceIndex++) {
+        const triangle = window.SILMOMeshSelection.resolveTriangle(mesh.geometry, faceIndex, mesh.matrixWorld, THREE);
+        if (!triangle) continue;
+        const center = new THREE.Vector3(
+          (triangle.vertices[0][0] + triangle.vertices[1][0] + triangle.vertices[2][0]) / 3,
+          (triangle.vertices[0][1] + triangle.vertices[1][1] + triangle.vertices[2][1]) / 3,
+          (triangle.vertices[0][2] + triangle.vertices[1][2] + triangle.vertices[2][2]) / 3
+        );
+        const projected = center.clone().project(camera);
+        if (projected.z < -1 || projected.z > 1) continue;
+        const rect = canvas.getBoundingClientRect();
+        const x = rect.left + (projected.x + 1) * rect.width / 2;
+        const y = rect.top + (1 - projected.y) * rect.height / 2;
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        pointerNDC.set(projected.x, projected.y);
+        raycaster.setFromCamera(pointerNDC, camera);
+        const firstHit = raycaster.intersectObjects(objects, true)[0];
+        if (firstHit?.object !== mesh || firstHit.faceIndex !== faceIndex) continue;
+        result = { x, y, faceIndex, triangle };
+        return;
+      }
+    };
+    if (selected.isMesh) inspect(selected);
+    else selected.traverse(inspect);
+    return result;
+  };
   function intersectSketchPlane(event, target) {
     if (!event || !raycaster.ray.intersectPlane(sketchPlane, target)) return false;
     if (faceSketchPlaneActive) {
@@ -7139,6 +7388,22 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   canvas.addEventListener('pointerdown', e => {
     clearHoverOutline();
     if (measurementMode) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); addMeasurementPoint(e); return; }
+    if (meshFacePickMode) {
+      const hit = findMeshFaceHit(e);
+      if (!hit) {
+        status.textContent = 'Keine sichtbare Fläche des ausgewählten Mesh-Objekts getroffen.';
+      } else {
+        selectMeshFaceFromHit(hit);
+      }
+      dragging = false;
+      draggingObject = false;
+      rotatingView = false;
+      pointerId = null;
+      canvas.style.cursor = 'crosshair';
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (faceSketchPlanePickMode) {
       window.__silmoLastFaceSketchNativePick = null;
       setPointerRay(e);
