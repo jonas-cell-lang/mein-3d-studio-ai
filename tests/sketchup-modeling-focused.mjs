@@ -1437,6 +1437,8 @@ try {
     assert.ok(selectedVertexSnapshot.selected.coordinateMM.every(Number.isFinite), 'Eckpunktkoordinaten sind nicht endlich');
     const geometryAfter = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
     assert.deepEqual(geometryAfter, geometryBefore, 'Reine Eckpunktauswahl hat die Quellgeometrie verändert');
+    await meshFacePage.evaluate(() =>
+      document.getElementById('meshFaceSelectionPanel')?.classList.remove('expert-only'));
     assert.equal(await meshFacePage.locator('#applyMeshVertexMove').isDisabled(), false,
       'Eckpunkt-Bearbeitung wird nach einer gültigen Auswahl nicht freigeschaltet');
     await meshFacePage.locator('#meshVertexMoveAxis').selectOption('z');
