@@ -1469,19 +1469,18 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Keine native Quaderkante war gleichzeitig für OCCT-Fase geeignet und sichtbar: ' +
       JSON.stringify(chamferEdgeCandidates));
   const { edgeIndex: chamferEdgeIndex, point: chamferEdgePoint } = chamferEdgeTarget;
-  // Der dynamisch ermittelte Punkt liegt bereits auf der sichtbaren Kante.
-  // Exakt dort klicken; ein zusätzlicher Pixel-Offset kann bei kurzen Kanten
-  // ausserhalb der Auswahl-Toleranz landen.
-  await page.mouse.click(chamferEdgePoint.x, chamferEdgePoint.y);
-  await page.waitForTimeout(300);
-  const chamferEdgePickEventDebug = await page.evaluate(index => ({
-    event: window.__silmoOcctLastEdgePickEvent || null,
-    selected: document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true,
-    selectedIndices: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || [])
-  }), chamferEdgeIndex);
-  assert.ok(chamferEdgePickEventDebug.selected,
-    'Direkter Klick auf den dynamisch ermittelten Chamfer-Kantenpunkt hat die Kante nicht ausgewählt: ' +
-      JSON.stringify(chamferEdgePickEventDebug));
+  // __silmoOcctEdgePickPoint liefert bewusst einen um (8, 6) Pixel
+  // versetzten Referenzpunkt. Der tatsächliche Treffer liegt bei (+8, +6).
+  const chamferScreenHit = await page.evaluate(point =>
+    window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6),
+    chamferEdgePoint);
+  assert.equal(chamferScreenHit?.edgeIndex, chamferEdgeIndex,
+    'Der berechnete Klickpunkt trifft nicht eindeutig die vorgesehene Chamfer-Kante: ' +
+      JSON.stringify({ expected: chamferEdgeIndex, actual: chamferScreenHit }));
+  await page.mouse.click(chamferEdgePoint.x + 8, chamferEdgePoint.y + 6);
+  await page.waitForFunction(index =>
+    document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true,
+    chamferEdgeIndex, { timeout: 5000 });
   const chamferViewportSelection = await page.evaluate(index => ({
     selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
     highlight: window.__silmoOcctEdgeOverlay?.group.children
