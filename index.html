@@ -4578,6 +4578,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     disposeMeshVertexOverlay(meshVertexSelectedOverlay);
     meshVertexSelectedOverlay = null;
     meshVertexSelection = null;
+    if ($('applyMeshVertexMove')) $('applyMeshVertexMove').disabled = true;
     const button = $('toggleMeshVertexPick');
     if (button) button.textContent = '• Mesh-Eckpunktauswahl einschalten';
     const summary = $('meshVertexSelectionSummary');
@@ -4746,6 +4747,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       objectId: selected.uuid, meshId: hit.mesh.uuid, vertexIndex: hit.vertex.vertexIndex,
       vertexKey: hit.vertex.key, coordinateMM
     };
+    if ($('applyMeshVertexMove')) $('applyMeshVertexMove').disabled = false;
     $('meshVertexSelectionSummary').textContent = 'Eckpunkt ausgewählt · X ' +
       coordinateMM[0].toFixed(2) + ' · Y ' + coordinateMM[1].toFixed(2) +
       ' · Z ' + coordinateMM[2].toFixed(2) + ' mm.';
@@ -4814,7 +4816,6 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       ' · Z ' + selection.coordinateMM[2].toFixed(2) + ' mm.';
     status.textContent = 'Mesh-Eckpunkt um ' + distanceMM.toFixed(2) +
       ' mm entlang der ' + axis.toUpperCase() + '-Achse verschoben.';
-    render();
   }
 
   function disposeMeshEdgeOverlay(overlay) {
