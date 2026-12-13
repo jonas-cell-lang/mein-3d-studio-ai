@@ -529,6 +529,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
 <script src="./src/object-transform.js"></script>
   <script src="./src/inference.js"></script>
 <script src="./src/mesh-selection.js"></script>
+<script src="./src/mesh-editing.js"></script>
 <script src="./src/sketch-geometry.js"></script>
 <script src="./src/csg.js"></script>
 <script src="./src/occt-kernel-client.js"></script>
@@ -3908,13 +3909,23 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <h3>Mesh-Eckpunktauswahl</h3>
     <p class="note">Wählt sichtbare Mesh-Eckpunkte direkt im 3D-Fenster. Doppelte STL-Vertices an derselben Position werden zusammengefasst.</p>
     <button class="wide" id="toggleMeshVertexPick" type="button" disabled>• Mesh-Eckpunktauswahl einschalten</button>
-    <p class="note" id="meshVertexSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>`;
+    <p class="note" id="meshVertexSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>
+    <div class="field">
+      <label for="meshVertexMoveAxis">Bewegungsachse (Weltkoordinaten)</label>
+      <select id="meshVertexMoveAxis"><option value="x">X</option><option value="y">Y</option><option value="z" selected>Z</option></select>
+    </div>
+    <div class="field">
+      <label for="meshVertexMoveDistance">Verschiebung (mm)</label>
+      <input id="meshVertexMoveDistance" type="number" min="-10000" max="10000" step="0.1" value="1">
+    </div>
+    <button class="wide" id="applyMeshVertexMove" type="button" disabled>↕ Ausgewählten Eckpunkt verschieben</button>`;
   occtFilletPanel.insertAdjacentElement('afterend', meshFacePanel);
   $('toggleMeshFacePick').onclick = toggleMeshFacePickMode;
   updateMeshFaceSelectionControls();
   updateMeshEdgeSelectionControls();
   $('toggleMeshEdgePick').onclick = toggleMeshEdgePickMode;
   $('toggleMeshVertexPick').onclick = toggleMeshVertexPickMode;
+  $('applyMeshVertexMove').onclick = applyMeshVertexMove;
   updateMeshVertexSelectionControls();
   $('loadOcctEdges').onclick = loadSelectedOcctEdges;
   $('occtFaceList').onchange = selectOcctFaceFromList;
@@ -4740,6 +4751,70 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       ' · Z ' + coordinateMM[2].toFixed(2) + ' mm.';
     status.textContent = 'Mesh-Eckpunkt ausgewählt.';
     return true;
+  }
+
+  function applyMeshVertexMove() {
+    const selection = meshVertexSelection;
+    const distanceMM = Number($('meshVertexMoveDistance')?.value);
+    const axis = $('meshVertexMoveAxis')?.value;
+    if (!selection || !Number.isFinite(distanceMM) || distanceMM === 0 ||
+        !['x', 'y', 'z'].includes(axis)) {
+      status.textContent = 'Wähle einen Eckpunkt und gib eine gültige Verschiebung ungleich 0 mm ein.';
+      return;
+    }
+    let mesh = null;
+    const inspect = candidate => {
+      if (!mesh && candidate?.isMesh && candidate.uuid === selection.meshId) mesh = candidate;
+    };
+    if (selected?.isMesh) inspect(selected);
+    else selected?.traverse?.(inspect);
+    if (!mesh?.geometry?.getAttribute?.('position')) {
+      status.textContent = 'Der ausgewählte Mesh-Eckpunkt ist nicht mehr verfügbar.';
+      return;
+    }
+    mesh.updateMatrixWorld(true);
+    const worldDelta = new THREE.Vector3(
+      axis === 'x' ? window.SILMOUnits.mmToWorldUnits(distanceMM) : 0,
+      axis === 'y' ? window.SILMOUnits.mmToWorldUnits(distanceMM) : 0,
+      axis === 'z' ? window.SILMOUnits.mmToWorldUnits(distanceMM) : 0
+    );
+    const inverseLinear = new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld.clone().invert());
+    const localDelta = worldDelta.applyMatrix3(inverseLinear).toArray();
+    const preview = window.SILMOMeshEditing?.moveVertex;
+    if (typeof preview !== 'function') {
+      status.textContent = 'Mesh-Bearbeitungsmodul ist nicht geladen.';
+      return;
+    }
+    const position = mesh.geometry.getAttribute('position');
+    const vertexIndex = selection.vertexIndex;
+    if (!Number.isInteger(vertexIndex) || vertexIndex < 0 || vertexIndex >= position.count) {
+      status.textContent = 'Der ausgewählte Eckpunktindex ist ungültig.';
+      return;
+    }
+    // Der Verlauf speichert den unveränderten Zustand vor der Geometrieänderung.
+    recordHistory();
+    const result = preview(mesh.geometry, vertexIndex, localDelta);
+    if (!result.ok) {
+      status.textContent = 'Mesh-Eckpunkt konnte nicht verschoben werden: ' + result.reason;
+      return;
+    }
+    const local = [
+      position.getX(vertexIndex), position.getY(vertexIndex), position.getZ(vertexIndex)
+    ];
+    const world = mesh.localToWorld(new THREE.Vector3(...local));
+    selection.coordinateMM = world.toArray().map(value => window.SILMOUnits.worldUnitsToMm(value));
+    disposeMeshVertexOverlay(meshVertexSelectedOverlay);
+    meshVertexSelectedOverlay = createMeshVertexOverlay({
+      mesh, vertex: { local }
+    }, 0xffbd4a);
+    $('meshVertexSelectionSummary').textContent =
+      'Eckpunkt verschoben · ' + result.affectedVertexCount +
+      ' zusammengehörige Vertices angepasst · X ' + selection.coordinateMM[0].toFixed(2) +
+      ' · Y ' + selection.coordinateMM[1].toFixed(2) +
+      ' · Z ' + selection.coordinateMM[2].toFixed(2) + ' mm.';
+    status.textContent = 'Mesh-Eckpunkt um ' + distanceMM.toFixed(2) +
+      ' mm entlang der ' + axis.toUpperCase() + '-Achse verschoben.';
+    render();
   }
 
   function disposeMeshEdgeOverlay(overlay) {
