@@ -1402,14 +1402,17 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForOcctRestore(finalFilletUndoGeneration);
   assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-fillet-fixture'), true,
     'Fillet-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
-  const filletCleanupBefore = await page.evaluate(() => ({
-    count: window.__silmoModelingTestSnapshot().objects.length,
-    selectedId: window.__silmoModelingTestSnapshot().selectedId,
-    selected: window.__silmoModelingTestSnapshot().objects.filter(object => object.id === window.__silmoModelingTestSnapshot().selectedId),
-    marked: window.__silmoModelingTestSnapshot().objects.filter(object => object.testMarker === 'visible-fillet-fixture')
-  }));
-  await page.locator('#delete').evaluate(button =>
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const filletCleanupBefore = await page.evaluate(() => window.__silmoModelingTestSnapshot());
+  // Fillet ersetzt den Quellkörper durch ein neues Ergebnisobjekt. Beide gehören
+  // zur isolierten Testszene und müssen über den normalen Löschpfad entfernt werden.
+  for (const objectId of filletCleanupBefore.objects.map(object => object.id)) {
+    assert.equal(await page.evaluate(id => window.__silmoSelectModelingObjectForTest(id), objectId), true,
+      'Ein Fillet-Testobjekt konnte vor dem Szenen-Restore nicht ausgewählt werden: ' + objectId);
+    await page.locator('#delete').evaluate(button =>
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  }
+  assert.equal(await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length), 0,
+    'Die isolierte Fillet-Testszene enthält nach der Bereinigung noch Objekte');
   assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
     'Die zuvor isolierten Szenenobjekte konnten nach dem Fillet-Test nicht wiederhergestellt werden');
   const filletCleanupAfter = await page.evaluate(() => ({
@@ -1549,8 +1552,17 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   await waitForOcctRestore(finalChamferUndoGeneration);
   assert.equal(await page.evaluate(marker => window.__silmoSelectObjectByTestMarker(marker), 'visible-chamfer-fixture'), true,
     'Chamfer-Testkörper konnte nach Undo/Redo nicht wieder ausgewählt werden');
-  await page.locator('#delete').evaluate(button =>
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const chamferCleanupBefore = await page.evaluate(() => window.__silmoModelingTestSnapshot());
+  // Wie beim Fillet kann der Chamfer-Workflow einen Ersatzkörper erzeugen.
+  // Alle Objekte der isolierten Testszene werden deshalb regulär gelöscht.
+  for (const objectId of chamferCleanupBefore.objects.map(object => object.id)) {
+    assert.equal(await page.evaluate(id => window.__silmoSelectModelingObjectForTest(id), objectId), true,
+      'Ein Chamfer-Testobjekt konnte vor dem Szenen-Restore nicht ausgewählt werden: ' + objectId);
+    await page.locator('#delete').evaluate(button =>
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  }
+  assert.equal(await page.evaluate(() => window.__silmoModelingTestSnapshot().objects.length), 0,
+    'Die isolierte Chamfer-Testszene enthält nach der Bereinigung noch Objekte');
   assert.equal(await page.evaluate(() => window.__silmoRestoreModelingObjectsForTest()), true,
     'Die zuvor isolierten Szenenobjekte konnten nach dem Chamfer-Test nicht wiederhergestellt werden');
   assert.equal(await page.locator('#objects .object-row').count(), chamferSceneStart,
