@@ -1458,16 +1458,26 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   console.log('SILMO-OCCT-CHAMFER-EDGE-SCAN', JSON.stringify(chamferEdgeCandidates));
   const suitableChamferEdges = chamferEdgeCandidates.candidates.filter(candidate => candidate.ok);
   let chamferEdgeTarget = null;
+  const chamferScreenDiagnostics = [];
   for (const candidate of suitableChamferEdges) {
     const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
-    if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
-      chamferEdgeTarget = { edgeIndex: candidate.edgeIndex, point };
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      chamferScreenDiagnostics.push({ edgeIndex: candidate.edgeIndex, point: null, hit: null });
+      continue;
+    }
+    const hit = await page.evaluate(point =>
+      window.__silmoOcctFindEdgeAtScreenPoint(point.x + 8, point.y + 6), point);
+    chamferScreenDiagnostics.push({ edgeIndex: candidate.edgeIndex, point, hit });
+    // Eine technisch fasbare Kante genügt nicht: Der echte Sichtbarkeits-
+    // und Bildschirm-Hit-Test muss genau dieselbe Kante treffen.
+    if (hit?.edgeIndex === candidate.edgeIndex) {
+      chamferEdgeTarget = { edgeIndex: candidate.edgeIndex, point, hit };
       break;
     }
   }
   assert.ok(chamferEdgeTarget,
-    'Keine native Quaderkante war gleichzeitig für OCCT-Fase geeignet und sichtbar: ' +
-      JSON.stringify(chamferEdgeCandidates));
+    'Keine native Quaderkante war gleichzeitig fasbar und per echtem 3D-Klick sichtbar: ' +
+      JSON.stringify({ chamferEdgeCandidates, chamferScreenDiagnostics }));
   const { edgeIndex: chamferEdgeIndex, point: chamferEdgePoint } = chamferEdgeTarget;
   // __silmoOcctEdgePickPoint liefert bewusst einen um (8, 6) Pixel
   // versetzten Referenzpunkt. Der tatsächliche Treffer liegt bei (+8, +6).
