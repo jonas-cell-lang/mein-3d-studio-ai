@@ -1439,6 +1439,9 @@ try {
       document.getElementById('toggleMeshEdgePick')?.disabled), false,
       'Mesh-Kantenauswahl bleibt für ein gewöhnliches Mesh deaktiviert');
     await meshFacePage.evaluate(() => document.getElementById('toggleMeshEdgePick').click());
+    const edgeVisibility = await meshFacePage.evaluate(() => window.__silmoMeshEdgeVisibilityTest());
+    assert.ok(edgeVisibility && edgeVisibility.hiddenEdgeKey !== edgeVisibility.selectedEdgeKey,
+      'Eine verdeckte Mesh-Kante konnte durch den Körper hindurch ausgewählt werden: ' + JSON.stringify(edgeVisibility));
     const edgePoint = await meshFacePage.evaluate(() => window.__silmoMeshEdgeTestPoint());
     assert.ok(edgePoint, 'Es wurde keine tatsächlich sichtbare Feature-Kante im Viewport gefunden');
     const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
