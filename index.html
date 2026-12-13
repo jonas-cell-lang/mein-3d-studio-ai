@@ -4352,7 +4352,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     meshFaceHoverFaceIndex = null;
   }
   function clearMeshFaceSelection() {
+    const wasActive = meshFacePickMode;
     meshFacePickMode = false;
+    if (wasActive) canvas.style.cursor = 'grab';
     clearMeshFaceHover();
     disposeMeshFaceOverlay(meshFaceSelectedOverlay);
     meshFaceSelectedOverlay = null;
@@ -4421,6 +4423,9 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       ? 'Mesh-Flächenauswahl aktiv: Fahre über eine Dreiecksfläche und klicke zum Auswählen.'
       : 'Mesh-Flächenauswahl ausgeschaltet.';
   }
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && meshFacePickMode) toggleMeshFacePickMode();
+  });
   function isMeshFacePickable() {
     return !!selected && !window.__silmoOcctObjectHandles?.get(selected) && hasSelectableMesh(selected);
   }
