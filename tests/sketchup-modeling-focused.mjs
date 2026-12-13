@@ -1430,7 +1430,42 @@ try {
     const afterEscape = await meshFacePage.evaluate(() => window.__silmoMeshFaceSelectionSnapshot());
     assert.equal(afterEscape.hasSelectedOverlay, true, 'Escape entfernt die gewählte Fläche statt nur den Auswahlmodus zu beenden');
   }
-  assert.deepEqual(meshFaceErrors, [], 'Mesh-Flächenauswahl erzeugt Browserfehler');
+  // Direkte Feature-Kantenauswahl: echte scharfe Kanten, keine Dreiecksdiagonalen.
+  for (const nonIndexed of [false, true]) {
+    const meshObjectId = await meshFacePage.evaluate(value =>
+      window.__silmoAddMeshFaceSelectionTestObject(value), nonIndexed);
+    assert.ok(meshObjectId, 'Test-Mesh für Kantenauswahl konnte nicht angelegt werden');
+    assert.equal(await meshFacePage.evaluate(() =>
+      document.getElementById('toggleMeshEdgePick')?.disabled), false,
+      'Mesh-Kantenauswahl bleibt für ein gewöhnliches Mesh deaktiviert');
+    await meshFacePage.evaluate(() => document.getElementById('toggleMeshEdgePick').click());
+    const edgePoint = await meshFacePage.evaluate(() => window.__silmoMeshEdgeTestPoint());
+    assert.ok(edgePoint, 'Es wurde keine tatsächlich sichtbare Feature-Kante im Viewport gefunden');
+    const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    await meshFacePage.mouse.move(edgePoint.x, edgePoint.y);
+    await meshFacePage.waitForFunction(({ meshId, edgeKey }) =>
+      window.__silmoMeshEdgeSelectionSnapshot()?.hoveredEdgeKey === meshId + ':' + edgeKey,
+      { meshId: edgePoint.meshId, edgeKey: edgePoint.edgeKey }, { timeout: 5000 });
+    const hoverSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshEdgeSelectionSnapshot());
+    assert.equal(hoverSnapshot.hasHoverOverlay, true, 'Mesh-Kanten-Hover zeigt keine cyanfarbene Vorschau');
+    await meshFacePage.mouse.click(edgePoint.x, edgePoint.y);
+    await meshFacePage.waitForFunction(edgeKey =>
+      window.__silmoMeshEdgeSelectionSnapshot()?.selected?.edgeKey === edgeKey,
+      edgePoint.edgeKey, { timeout: 5000 });
+    const selectedEdgeSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshEdgeSelectionSnapshot());
+    assert.equal(selectedEdgeSnapshot.hasSelectedOverlay, true, 'Ausgewählte Mesh-Kante wird nicht orange hervorgehoben');
+    assert.equal(selectedEdgeSnapshot.hasHoverOverlay, false, 'Kanten-Hover bleibt nach dauerhafter Auswahl liegen');
+    assert.equal(selectedEdgeSnapshot.selected.objectId, meshObjectId, 'Mesh-Kante ist dem falschen SILMO-Objekt zugeordnet');
+    assert.ok(selectedEdgeSnapshot.selected.lengthMM > 0, 'Mesh-Kante besitzt keine berechnete Länge');
+    assert.equal(selectedEdgeSnapshot.selected.boundary, false, 'Würfelkante wurde fälschlich als offene Randkante klassifiziert');
+    const geometryAfter = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    assert.deepEqual(geometryAfter, geometryBefore, 'Reine Kantenauswahl hat die Quellgeometrie verändert');
+    await meshFacePage.keyboard.press('Escape');
+    await meshFacePage.waitForFunction(() => window.__silmoMeshEdgeSelectionSnapshot()?.active === false);
+    const afterEscape = await meshFacePage.evaluate(() => window.__silmoMeshEdgeSelectionSnapshot());
+    assert.equal(afterEscape.hasSelectedOverlay, true, 'Escape entfernt die gewählte Kante statt nur den Auswahlmodus zu beenden');
+  }
+  assert.deepEqual(meshFaceErrors, [], 'Mesh-Flächen- oder Kantenauswahl erzeugt Browserfehler');
   await meshFacePage.close();
 
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
