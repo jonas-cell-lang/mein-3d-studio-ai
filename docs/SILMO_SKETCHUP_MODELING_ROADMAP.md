@@ -689,10 +689,12 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 - Verdeckte Fangpunkte werden durch einen Sichtbarkeitstest verworfen; sichtbare Vergleichspunkte bleiben fangbar.
 - Die Fangpipeline wird mit 36 getrennten Mesh-Objekten geprüft. Kandidatensammlung, Projektion und Sichtbarkeit werden getrennt gemessen. Zusätzlich prüft ein dicht trianguliertes Gitter die Erkennung tatsächlicher Feature-Kanten statt interner Dreieckskanten.
 - Shift-Achsenbindung und automatische Achsenausrichtung werden im echten Maus-/Tastatur-Zeichenablauf geprüft.
-- **Abnahmebelege für Commit `dbbe96ef06bdc106051ecf713cd03b6e91c8459d`:**
-  - SILMO-Code-Checks: Workflow `49091464998` erfolgreich.
-  - Isolierter SketchUp-Modelliertest einschliesslich Fangarten, Verdeckung, Mehrfach-Mesh-Leistung und Achsenbindung: Schritt 10 im Browser-Workflow `49091464944` erfolgreich.
-  - Der anschliessende vollständige Chromium-/WebKit-/Offline-Paketlauf ist noch nicht abgeschlossen. Er bleibt als zusätzliche Gesamtregression offen und wird nicht als bestanden ausgegeben.
+- **Abnahmebelege für den aktuellen Branch-Stand `4336a015bd18675d2ffd0448120a8835d6dd01db`:**
+  - SILMO-Code-Checks: Workflow `49092241206` erfolgreich.
+  - Isolierter OCCT-Kernel-Prototyp: Workflow `49092241264` erfolgreich.
+  - Vollständiger Browser-Workflow: `49092241239` erfolgreich. Der Lauf umfasst den isolierten Modelliertest, Chromium, Safari-kompatibles WebKit sowie den Bau, das Entpacken, den lokalen Start und den Chromium-Smoke-Test des Offline-Pakets.
+  - Die Push/Pull-Volumenprüfung vergleicht das Ergebnis mit der tatsächlich gemessenen Ziehstrecke und der nativen Flächenfläche. Dadurch wird die reale Geometrie geprüft, ohne eine Rundungsabweichung der Mausprojektion fälschlich als exakten Volumenfehler zu melden.
+  - Alle drei Workflows beziehen sich auf denselben aktuellen PR-Commit; sämtliche Jobs und Einzelschritte sind erfolgreich abgeschlossen.
 - Dieser Punkt zählt ausschliesslich für das implementierte und gezielt automatisiert abgenommene Inferenz-/Fangsystem. Er bedeutet nicht, dass sämtliche SketchUp-Inferenzfunktionen oder die allgemeine Bearbeitung beliebiger Mesh-Topologien fertig sind.
 
 **Abnahmepaket: Inferenz- und Fangsystem – 1,0 Punkt.**
