@@ -1469,10 +1469,19 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Keine native Quaderkante war gleichzeitig für OCCT-Fase geeignet und sichtbar: ' +
       JSON.stringify(chamferEdgeCandidates));
   const { edgeIndex: chamferEdgeIndex, point: chamferEdgePoint } = chamferEdgeTarget;
-  await page.mouse.click(chamferEdgePoint.x + 8, chamferEdgePoint.y + 6);
-  await page.waitForFunction(index =>
-    document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true,
-    chamferEdgeIndex, { timeout: 5000 });
+  // Der dynamisch ermittelte Punkt liegt bereits auf der sichtbaren Kante.
+  // Exakt dort klicken; ein zusätzlicher Pixel-Offset kann bei kurzen Kanten
+  // ausserhalb der Auswahl-Toleranz landen.
+  await page.mouse.click(chamferEdgePoint.x, chamferEdgePoint.y);
+  await page.waitForTimeout(300);
+  const chamferEdgePickEventDebug = await page.evaluate(index => ({
+    event: window.__silmoOcctLastEdgePickEvent || null,
+    selected: document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true,
+    selectedIndices: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || [])
+  }), chamferEdgeIndex);
+  assert.ok(chamferEdgePickEventDebug.selected,
+    'Direkter Klick auf den dynamisch ermittelten Chamfer-Kantenpunkt hat die Kante nicht ausgewählt: ' +
+      JSON.stringify(chamferEdgePickEventDebug));
   const chamferViewportSelection = await page.evaluate(index => ({
     selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
     highlight: window.__silmoOcctEdgeOverlay?.group.children
