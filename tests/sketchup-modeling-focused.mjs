@@ -1396,6 +1396,12 @@ try {
   await meshFacePage.route('https://**/*', route => route.abort());
   await meshFacePage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
   await meshFacePage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  // Mesh-Bearbeitung liegt bewusst im Expertenbereich; der Test schaltet
+  // denselben UI-Modus frei, den ein Nutzer dafür aktivieren muss.
+  await meshFacePage.evaluate(() => {
+    document.body.classList.remove('beginner-mode');
+    document.body.classList.add('expert-mode');
+  });
 
   // Direkte Eckpunktauswahl auf indizierten und STL-artigen nicht-indizierten Meshes.
   for (const nonIndexed of [false, true]) {
