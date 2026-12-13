@@ -1388,6 +1388,51 @@ try {
   await page.keyboard.press('Control+y');
   await page.waitForFunction(() => window.__silmoComponentSnapshot?.().length === 2);
 
+  // Direkte Dreiecks-Flächenauswahl auf normalen Meshes und STL-artigen Puffern.
+  const meshFacePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const meshFaceErrors = [];
+  meshFacePage.on('pageerror', error => meshFaceErrors.push(error.stack || error.message));
+  meshFacePage.on('console', message => { if (message.type() === 'error') meshFaceErrors.push(message.text()); });
+  await meshFacePage.route('https://**/*', route => route.abort());
+  await meshFacePage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await meshFacePage.waitForSelector('#viewport canvas', { timeout: 20000 });
+  for (const nonIndexed of [false, true]) {
+    const meshObjectId = await meshFacePage.evaluate(value =>
+      window.__silmoAddMeshFaceSelectionTestObject(value), nonIndexed);
+    assert.ok(meshObjectId, 'Test-Mesh konnte nicht angelegt werden');
+    assert.equal(await meshFacePage.evaluate(() =>
+      document.getElementById('toggleMeshFacePick')?.disabled), false,
+      'Mesh-Flächenauswahl bleibt für ein gewöhnliches Mesh deaktiviert');
+    await meshFacePage.evaluate(() => document.getElementById('toggleMeshFacePick').click());
+    const meshFacePoint = await meshFacePage.evaluate(() => window.__silmoMeshFaceTestPoint());
+    assert.ok(meshFacePoint && meshFacePoint.canvasHit,
+      'Es wurde keine tatsächlich sichtbare Dreiecksfläche im Viewport gefunden: ' + JSON.stringify(meshFacePoint));
+    const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    await meshFacePage.mouse.move(meshFacePoint.x, meshFacePoint.y);
+    await meshFacePage.waitForFunction(faceIndex =>
+      window.__silmoMeshFaceSelectionSnapshot()?.hoveredFaceIndex === faceIndex,
+      meshFacePoint.faceIndex, { timeout: 5000 });
+    const hoverSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshFaceSelectionSnapshot());
+    assert.equal(hoverSnapshot.hasHoverOverlay, true, 'Mesh-Flächen-Hover zeigt keine cyanfarbene Vorschau');
+    await meshFacePage.mouse.click(meshFacePoint.x, meshFacePoint.y);
+    await meshFacePage.waitForFunction(faceIndex =>
+      window.__silmoMeshFaceSelectionSnapshot()?.selected?.faceIndex === faceIndex,
+      meshFacePoint.faceIndex, { timeout: 5000 });
+    const selectedFaceSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshFaceSelectionSnapshot());
+    assert.equal(selectedFaceSnapshot.hasSelectedOverlay, true, 'Ausgewählte Mesh-Fläche wird nicht orange hervorgehoben');
+    assert.equal(selectedFaceSnapshot.hasHoverOverlay, false, 'Hover-Vorschau bleibt nach der dauerhaften Auswahl liegen');
+    assert.equal(selectedFaceSnapshot.selected.objectId, meshObjectId, 'Mesh-Fläche ist dem falschen SILMO-Objekt zugeordnet');
+    assert.ok(selectedFaceSnapshot.selected.areaMM2 > 0, 'Mesh-Fläche besitzt keine berechnete reale Fläche');
+    const geometryAfter = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    assert.deepEqual(geometryAfter, geometryBefore, 'Reine Flächenauswahl hat die Quellgeometrie verändert');
+    await meshFacePage.keyboard.press('Escape');
+    await meshFacePage.waitForFunction(() => window.__silmoMeshFaceSelectionSnapshot()?.active === false);
+    const afterEscape = await meshFacePage.evaluate(() => window.__silmoMeshFaceSelectionSnapshot());
+    assert.equal(afterEscape.hasSelectedOverlay, true, 'Escape entfernt die gewählte Fläche statt nur den Auswahlmodus zu beenden');
+  }
+  assert.deepEqual(meshFaceErrors, [], 'Mesh-Flächenauswahl erzeugt Browserfehler');
+  await meshFacePage.close();
+
   assert.deepEqual(errors, [], 'Browser-Konsole enthält Fehler während der Modellierprüfung');
   await page.screenshot({ path: 'test-results/sketchup-modeling-focused.png', fullPage: true });
   console.log('MODELLIER-KURZTEST BESTANDEN: Tastenkürzel, Hover-Kontur und Objektziehen.');
