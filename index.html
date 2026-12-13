@@ -1007,6 +1007,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   let occtPushPullDragMode = false;
   let meshFacePickMode = false;
   let meshEdgePickMode = false;
+  let meshVertexPickMode = false;
+  let meshVertexHoverOverlay = null;
+  let meshVertexSelectedOverlay = null;
+  let meshVertexSelection = null;
+  let meshVertexHoverKey = null;
+  const meshVertexCache = new WeakMap();
   let meshEdgeHoverOverlay = null;
   let meshEdgeSelectedOverlay = null;
   let meshEdgeSelection = null;
@@ -2826,7 +2832,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   $('projectFileInput').addEventListener('change', event => openProjectFile(event.target.files && event.target.files[0]));
 
   function selectObject(obj) {
-    if (selected !== obj) { clearMeshFaceSelection(); clearMeshEdgeSelection(); }
+    if (selected !== obj) { clearMeshFaceSelection(); clearMeshEdgeSelection(); clearMeshVertexSelection(); }
     if (window.__silmoOcctEdgeOverlay && window.__silmoOcctEdgeOverlay.sourceMesh !== obj) {
       clearOcctEdgeOverlay();
     }
@@ -2840,6 +2846,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     updateMoveGizmo();
     updateMeshFaceSelectionControls();
     updateMeshEdgeSelectionControls();
+    updateMeshVertexSelectionControls();
   }
 
   function updateObjects() {
@@ -3896,12 +3903,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     <h3>Mesh-Kantenauswahl</h3>
     <p class="note">Wählt sichtbare scharfe Kanten und offene Randkanten aus. Interne Dreiecksdiagonalen werden ignoriert.</p>
     <button class="wide" id="toggleMeshEdgePick" type="button" disabled>⌁ Mesh-Kantenauswahl einschalten</button>
-    <p class="note" id="meshEdgeSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>`;
+    <p class="note" id="meshEdgeSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>
+    <div class="panel-rule"></div>
+    <h3>Mesh-Eckpunktauswahl</h3>
+    <p class="note">Wählt sichtbare Mesh-Eckpunkte direkt im 3D-Fenster. Doppelte STL-Vertices an derselben Position werden zusammengefasst.</p>
+    <button class="wide" id="toggleMeshVertexPick" type="button" disabled>• Mesh-Eckpunktauswahl einschalten</button>
+    <p class="note" id="meshVertexSelectionSummary">Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.</p>`;
   occtFilletPanel.insertAdjacentElement('afterend', meshFacePanel);
   $('toggleMeshFacePick').onclick = toggleMeshFacePickMode;
   updateMeshFaceSelectionControls();
   updateMeshEdgeSelectionControls();
   $('toggleMeshEdgePick').onclick = toggleMeshEdgePickMode;
+  $('toggleMeshVertexPick').onclick = toggleMeshVertexPickMode;
+  updateMeshVertexSelectionControls();
   $('loadOcctEdges').onclick = loadSelectedOcctEdges;
   $('occtFaceList').onchange = selectOcctFaceFromList;
   $('toggleOcctFacePick').onclick = toggleOcctFacePickMode;
@@ -4443,6 +4457,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && meshFacePickMode) toggleMeshFacePickMode();
     if (event.key === 'Escape' && meshEdgePickMode) toggleMeshEdgePickMode();
+    if (event.key === 'Escape' && meshVertexPickMode) toggleMeshVertexPickMode();
   });
   function isMeshFacePickable() {
     return !!selected && !window.__silmoOcctObjectHandles?.get(selected) && hasSelectableMesh(selected);
@@ -4530,6 +4545,200 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     $('meshFaceSelectionSummary').textContent =
       'Dreiecksfläche ' + (hit.faceIndex + 1) + ' ausgewählt · ' + areaMM2.toFixed(2) + ' mm².';
     status.textContent = 'Mesh-Fläche ' + (hit.faceIndex + 1) + ' ausgewählt.';
+    return true;
+  }
+
+  function disposeMeshVertexOverlay(overlay) {
+    if (!overlay) return;
+    if (overlay.parent) overlay.parent.remove(overlay);
+    overlay.geometry?.dispose();
+    overlay.material?.dispose();
+  }
+  function clearMeshVertexHover() {
+    disposeMeshVertexOverlay(meshVertexHoverOverlay);
+    meshVertexHoverOverlay = null;
+    meshVertexHoverKey = null;
+  }
+  function clearMeshVertexSelection() {
+    const wasActive = meshVertexPickMode;
+    meshVertexPickMode = false;
+    if (wasActive) canvas.style.cursor = 'grab';
+    clearMeshVertexHover();
+    disposeMeshVertexOverlay(meshVertexSelectedOverlay);
+    meshVertexSelectedOverlay = null;
+    meshVertexSelection = null;
+    const button = $('toggleMeshVertexPick');
+    if (button) button.textContent = '• Mesh-Eckpunktauswahl einschalten';
+    const summary = $('meshVertexSelectionSummary');
+    if (summary) summary.textContent = 'Wähle zuerst ein gewöhnliches Mesh- oder STL-Objekt aus.';
+    updateMeshVertexSelectionControls();
+  }
+  function updateMeshVertexSelectionControls() {
+    const button = $('toggleMeshVertexPick');
+    if (!button) return;
+    const nativeShapeId = selected && window.__silmoOcctObjectHandles?.get(selected);
+    button.disabled = !selected || !!nativeShapeId || !hasSelectableMesh(selected);
+    if (!meshVertexPickMode) button.textContent = '• Mesh-Eckpunktauswahl einschalten';
+    const summary = $('meshVertexSelectionSummary');
+    if (summary && !meshVertexSelection && !meshVertexPickMode) {
+      summary.textContent = button.disabled
+        ? 'Wähle ein gewöhnliches Mesh- oder STL-Objekt ohne native OCCT-Topologie.'
+        : 'Bereit: sichtbare Mesh-Eckpunkte im 3D-Fenster auswählen.';
+    }
+  }
+  function isMeshVertexPickable() {
+    return !!selected && !window.__silmoOcctObjectHandles?.get(selected) && hasSelectableMesh(selected);
+  }
+  function toggleMeshVertexPickMode() {
+    if (!isMeshVertexPickable()) {
+      status.textContent = 'Bitte zuerst ein gewöhnliches Mesh- oder STL-Objekt ohne native OCCT-Topologie auswählen.';
+      return;
+    }
+    if (sketchMode || measurementMode || dragging) {
+      status.textContent = 'Beende zuerst das aktuelle Zeichen-, Mess- oder Ziehverfahren.';
+      return;
+    }
+    meshVertexPickMode = !meshVertexPickMode;
+    if (meshVertexPickMode) {
+      meshFacePickMode = false;
+      meshEdgePickMode = false;
+      clearMeshFaceHover();
+      clearMeshEdgeHover();
+      if ($('toggleMeshFacePick')) $('toggleMeshFacePick').textContent = '△ Mesh-Flächenauswahl einschalten';
+      if ($('toggleMeshEdgePick')) $('toggleMeshEdgePick').textContent = '⌁ Mesh-Kantenauswahl einschalten';
+      occtFacePickMode = false;
+      occtPushPullDragMode = false;
+      occtEdgePickMode = false;
+      if ($('toggleOcctFacePick')) $('toggleOcctFacePick').textContent = '⌖ 3D-Flächenauswahl einschalten';
+      if ($('toggleOcctPushPullDrag')) $('toggleOcctPushPullDrag').textContent = '↕ Push/Pull-Ziehen aktivieren';
+      if ($('toggleOcctEdgePick')) $('toggleOcctEdgePick').textContent = '⌖ 3D-Kantenauswahl einschalten';
+    } else {
+      clearMeshVertexHover();
+    }
+    $('toggleMeshVertexPick').textContent = meshVertexPickMode
+      ? '✓ Mesh-Eckpunktauswahl aktiv'
+      : '• Mesh-Eckpunktauswahl einschalten';
+    canvas.style.cursor = meshVertexPickMode ? 'crosshair' : 'grab';
+    $('meshVertexSelectionSummary').textContent = meshVertexSelection
+      ? 'Eckpunkt ausgewählt · X ' + meshVertexSelection.coordinateMM[0].toFixed(2) +
+        ' · Y ' + meshVertexSelection.coordinateMM[1].toFixed(2) +
+        ' · Z ' + meshVertexSelection.coordinateMM[2].toFixed(2) + ' mm.'
+      : meshVertexPickMode
+        ? 'Klicke einen sichtbaren Eckpunkt des ausgewählten Mesh-Objekts an.'
+        : 'Mesh-Eckpunktauswahl ausgeschaltet.';
+    status.textContent = meshVertexPickMode
+      ? 'Mesh-Eckpunktauswahl aktiv: Fahre über einen sichtbaren Eckpunkt und klicke zum Auswählen.'
+      : 'Mesh-Eckpunktauswahl ausgeschaltet.';
+  }
+  function getMeshVertexCandidates(mesh) {
+    if (!mesh?.isMesh || !mesh.geometry) return [];
+    const position = mesh.geometry.getAttribute?.('position');
+    if (!position || position.itemSize !== 3) return [];
+    const signature = [mesh.geometry.uuid, position.version ?? -1, position.count ?? -1].join(':');
+    const cached = meshVertexCache.get(mesh);
+    if (cached?.signature === signature) return cached.vertices;
+    const tolerance = 1e-5;
+    const seen = new Set();
+    const vertices = [];
+    for (let i = 0; i < position.count; i++) {
+      const local = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (!local.every(Number.isFinite)) continue;
+      const key = local.map(value => Math.round(value / tolerance)).join(':');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      vertices.push({ key, vertexIndex: i, local });
+    }
+    meshVertexCache.set(mesh, { signature, vertices });
+    return vertices;
+  }
+  function meshVertexRootObject(node) {
+    let root = node;
+    while (root && !objects.includes(root)) root = root.parent;
+    return root;
+  }
+  function findMeshVertexHit(event) {
+    if (!event || !selected || !isMeshVertexPickable()) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    selected.updateMatrixWorld(true);
+    const candidates = [];
+    const inspect = mesh => {
+      if (!mesh?.isMesh || !mesh.geometry) return;
+      mesh.updateMatrixWorld(true);
+      for (const vertex of getMeshVertexCandidates(mesh)) {
+        const worldPoint = new THREE.Vector3(...vertex.local).applyMatrix4(mesh.matrixWorld);
+        const projected = worldPoint.clone().project(camera);
+        if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y) ||
+            projected.z < -1 || projected.z > 1) continue;
+        const x = rect.left + (projected.x + 1) * rect.width / 2;
+        const y = rect.top + (1 - projected.y) * rect.height / 2;
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        const distancePx = Math.hypot(event.clientX - x, event.clientY - y);
+        if (distancePx > 12) continue;
+        candidates.push({ mesh, vertex, worldPoint, ndcX: projected.x, ndcY: projected.y, distancePx });
+      }
+    };
+    if (selected.isMesh) inspect(selected);
+    else selected.traverse?.(inspect);
+    candidates.sort((a, b) => a.distancePx - b.distancePx);
+    for (const candidate of candidates) {
+      pointerNDC.set(candidate.ndcX, candidate.ndcY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hit = raycaster.intersectObjects(objects, true)[0];
+      if (!hit || meshVertexRootObject(hit.object) !== selected || !hit.point) continue;
+      const depth = camera.position.distanceTo(candidate.worldPoint);
+      const worldPerPixel = camera.isPerspectiveCamera
+        ? 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / rect.height
+        : Math.abs(camera.top - camera.bottom) / rect.height;
+      if (hit.point.distanceTo(candidate.worldPoint) > Math.max(1e-4, worldPerPixel * 4)) continue;
+      return candidate;
+    }
+    return null;
+  }
+  function createMeshVertexOverlay(hit, color) {
+    if (!hit?.mesh?.isMesh || !hit.vertex?.local) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(hit.vertex.local, 3));
+    const material = new THREE.PointsMaterial({
+      color, size: 12, sizeAttenuation: false, transparent: true, opacity: 1,
+      depthTest: true, depthWrite: false
+    });
+    const overlay = new THREE.Points(geometry, material);
+    overlay.renderOrder = 1002;
+    overlay.frustumCulled = false;
+    overlay.raycast = () => {};
+    hit.mesh.add(overlay);
+    return overlay;
+  }
+  function updateMeshVertexHover(event) {
+    const canHover = meshVertexPickMode && event.pointerType === 'mouse' && !dragging && !sketchMode;
+    if (!canHover) { clearMeshVertexHover(); return; }
+    const hit = findMeshVertexHit(event);
+    if (!hit) { clearMeshVertexHover(); return; }
+    const key = hit.mesh.uuid + ':' + hit.vertex.key;
+    if (key === meshVertexHoverKey) return;
+    clearMeshVertexHover();
+    meshVertexHoverOverlay = createMeshVertexOverlay(hit, 0x63d8ff);
+    meshVertexHoverKey = key;
+    $('meshVertexSelectionSummary').textContent = 'Vorschau: Eckpunkt · X ' +
+      window.SILMOUnits.worldUnitsToMm(hit.worldPoint.x).toFixed(2) +
+      ' · Y ' + window.SILMOUnits.worldUnitsToMm(hit.worldPoint.y).toFixed(2) +
+      ' · Z ' + window.SILMOUnits.worldUnitsToMm(hit.worldPoint.z).toFixed(2) + ' mm.';
+  }
+  function selectMeshVertexFromHit(hit) {
+    clearMeshVertexHover();
+    if (!hit?.mesh || !hit.vertex || !hit.worldPoint) return false;
+    disposeMeshVertexOverlay(meshVertexSelectedOverlay);
+    meshVertexSelectedOverlay = createMeshVertexOverlay(hit, 0xffbd4a);
+    const coordinateMM = hit.worldPoint.toArray().map(value => window.SILMOUnits.worldUnitsToMm(value));
+    meshVertexSelection = {
+      objectId: selected.uuid, meshId: hit.mesh.uuid, vertexIndex: hit.vertex.vertexIndex,
+      vertexKey: hit.vertex.key, coordinateMM
+    };
+    $('meshVertexSelectionSummary').textContent = 'Eckpunkt ausgewählt · X ' +
+      coordinateMM[0].toFixed(2) + ' · Y ' + coordinateMM[1].toFixed(2) +
+      ' · Z ' + coordinateMM[2].toFixed(2) + ' mm.';
+    status.textContent = 'Mesh-Eckpunkt ausgewählt.';
     return true;
   }
 
@@ -4846,10 +5055,12 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   canvas.addEventListener('pointermove', updateHoverOutline);
   canvas.addEventListener('pointermove', updateMeshFaceHover);
   canvas.addEventListener('pointermove', updateMeshEdgeHover);
+  canvas.addEventListener('pointermove', updateMeshVertexHover);
   canvas.addEventListener('pointermove', updateOcctFaceHover);
   canvas.addEventListener('pointerleave', clearHoverOutline);
   canvas.addEventListener('pointerleave', clearMeshFaceHover);
   canvas.addEventListener('pointerleave', clearMeshEdgeHover);
+  canvas.addEventListener('pointerleave', clearMeshVertexHover);
   canvas.addEventListener('pointerleave', clearOcctFaceHover);
   let hoverDebug = { reason: 'Noch keine Mausbewegung', pointerType: null, hitObjectId: null };
   window.__silmoHoverSnapshot = () => ({
@@ -5218,6 +5429,38 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     else selected.traverse?.(inspect);
     return result;
   };
+  window.__silmoMeshVertexSelectionSnapshot = () => ({
+    active: meshVertexPickMode,
+    selected: meshVertexSelection ? { ...meshVertexSelection, coordinateMM: meshVertexSelection.coordinateMM.slice() } : null,
+    hoveredVertexKey: meshVertexHoverKey,
+    hasHoverOverlay: !!meshVertexHoverOverlay,
+    hasSelectedOverlay: !!meshVertexSelectedOverlay
+  });
+  window.__silmoMeshVertexTestPoint = () => {
+    if (!selected || !isMeshVertexPickable()) return null;
+    selected.updateMatrixWorld(true);
+    const rect = canvas.getBoundingClientRect();
+    let result = null;
+    const inspect = mesh => {
+      if (result || !mesh?.isMesh || !mesh.geometry) return;
+      mesh.updateMatrixWorld(true);
+      for (const vertex of getMeshVertexCandidates(mesh)) {
+        const worldPoint = new THREE.Vector3(...vertex.local).applyMatrix4(mesh.matrixWorld);
+        const projected = worldPoint.clone().project(camera);
+        if (projected.z < -1 || projected.z > 1) continue;
+        const x = rect.left + (projected.x + 1) * rect.width / 2;
+        const y = rect.top + (1 - projected.y) * rect.height / 2;
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        const hit = findMeshVertexHit({ clientX: x, clientY: y });
+        if (!hit || hit.mesh !== mesh || hit.vertex.key !== vertex.key) continue;
+        result = { x, y, meshId: mesh.uuid, vertexIndex: hit.vertex.vertexIndex, vertexKey: hit.vertex.key };
+        return;
+      }
+    };
+    if (selected.isMesh) inspect(selected);
+    else selected.traverse?.(inspect);
+    return result;
+  };
   window.__silmoMeshFaceSelectionSnapshot = () => ({
     active: meshFacePickMode,
     selected: meshFaceSelection ? { ...meshFaceSelection } : null,
@@ -5228,6 +5471,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
   window.__silmoAddMeshFaceSelectionTestObject = (nonIndexed = false) => {
     clearMeshFaceSelection();
     clearMeshEdgeSelection();
+    clearMeshVertexSelection();
     for (const object of objects) scene.remove(object);
     objects.splice(0, objects.length);
     const indexedGeometry = new THREE.BoxGeometry(2, 2, 2);
@@ -7709,6 +7953,19 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       const hit = findMeshEdgeHit(e);
       if (!hit) status.textContent = 'Keine sichtbare Feature-Kante des ausgewählten Mesh-Objekts getroffen.';
       else selectMeshEdgeFromHit(hit);
+      dragging = false;
+      draggingObject = false;
+      rotatingView = false;
+      pointerId = null;
+      canvas.style.cursor = 'crosshair';
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (meshVertexPickMode) {
+      const hit = findMeshVertexHit(e);
+      if (!hit) status.textContent = 'Kein sichtbarer Eckpunkt des ausgewählten Mesh-Objekts getroffen.';
+      else selectMeshVertexFromHit(hit);
       dragging = false;
       draggingObject = false;
       rotatingView = false;
