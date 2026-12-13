@@ -4438,8 +4438,17 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     while (root && !objects.includes(root)) root = root.parent;
     return root === selected ? hit : null;
   }
-  function createMeshFaceOverlay(triangle, color, opacity) {
-    const geometry = window.SILMOMeshSelection?.createOverlayGeometry?.(triangle, THREE);
+  function createMeshFaceOverlay(triangle, color, opacity, sourceObject) {
+    if (!sourceObject?.isMesh) return null;
+    // Das Overlay bleibt im lokalen Koordinatensystem des getroffenen Meshes.
+    // Dadurch folgt es späteren Objekttransformationen, statt an der alten
+    // Weltposition stehen zu bleiben.
+    const localTriangle = {
+      ...triangle,
+      vertices: triangle.vertices.map(point =>
+        sourceObject.worldToLocal(new THREE.Vector3(...point)).toArray())
+    };
+    const geometry = window.SILMOMeshSelection?.createOverlayGeometry?.(localTriangle, THREE);
     if (!geometry) return null;
     const material = new THREE.MeshBasicMaterial({
       color, transparent: true, opacity, side: THREE.DoubleSide,
@@ -4449,7 +4458,10 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     const overlay = new THREE.Mesh(geometry, material);
     overlay.renderOrder = 1001;
     overlay.frustumCulled = false;
-    scene.add(overlay);
+    // Das Hilfsdreieck darf bei späteren Raycasts nicht selbst als Modellfläche
+    // getroffen werden.
+    overlay.raycast = () => {};
+    sourceObject.add(overlay);
     return overlay;
   }
   function updateMeshFaceHover(event) {
@@ -4470,7 +4482,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       hit.object.geometry, hit.faceIndex, hit.object.matrixWorld, THREE
     );
     if (!triangle) return;
-    meshFaceHoverOverlay = createMeshFaceOverlay(triangle, 0x63d8ff, 0.42);
+    meshFaceHoverOverlay = createMeshFaceOverlay(triangle, 0x63d8ff, 0.42, hit.object);
     meshFaceHoverKey = key;
     meshFaceHoverFaceIndex = hit.faceIndex;
     $('meshFaceSelectionSummary').textContent =
@@ -4487,7 +4499,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       return false;
     }
     disposeMeshFaceOverlay(meshFaceSelectedOverlay);
-    meshFaceSelectedOverlay = createMeshFaceOverlay(triangle, 0xffbd4a, 0.58);
+    meshFaceSelectedOverlay = createMeshFaceOverlay(triangle, 0xffbd4a, 0.58, hit.object);
     const areaMM2 = window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)) ** 2;
     meshFaceSelection = {
       objectId: selected.uuid,
