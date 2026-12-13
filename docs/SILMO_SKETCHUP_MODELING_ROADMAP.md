@@ -115,7 +115,7 @@ In dieser Reihenfolge entwickeln bzw. vervollständigen:
 
 ## Nächster konkreter Umsetzungsschritt
 
-Das grundlegende Inferenz-/Fangsystem ist inzwischen umgesetzt und als eigener Meilenstein geprüft: Endpunkt-, Kantenmitten-, Kantenprojektions- und Schnittpunktfang sowie Sichtbarkeitsprüfung und Shift-Achsenbindung. Der nächste Entwicklungsschritt ist deshalb die Verfeinerung der Inferenz im vollständigen Modellierablauf: Fangprioritäten und numerische Eingaben müssen über unterschiedliche Kameraabstände, Modellgrössen und kombinierte Werkzeuge hinweg konsistent bleiben. Danach folgen weitere SketchUp-Kernwerkzeuge und die Verallgemeinerung der Bearbeitung auf normale Mesh-Objekte.
+Das Inferenz-/Fangsystem ist umgesetzt und durch die vollständige Chromium-, WebKit- und Offline-Paketregression abgesichert. Auch das Zeichnen auf beliebig ausgerichteten ebenen Modellflächen ist bereits integriert: Der Browser-Test prüft alle sechs Flächenrichtungen eines gedrehten Körpers, echte Flächenklicks, senkrechte Extrusion, Undo/Redo, Projekt-Roundtrip sowie die Ablehnung gekrümmter Flächen. Der nächste grössere Entwicklungsschritt ist deshalb die Verallgemeinerung der direkten Auswahl und Bearbeitung auf gewöhnliche Three.js-Meshes und importierte STL-Netze. Dafür wird zuerst ein gemeinsames Auswahlmodell für native OCCT-B-Rep-Körper und Mesh-Objekte festgelegt; anschliessend folgen echte Mesh-Flächen-/Kantenoperationen mit Topologie- und Undo/Redo-Tests.
 
 
 ## Definition von „fertig“
@@ -694,9 +694,9 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
   - Isolierter OCCT-Kernel-Prototyp: Workflow `49092241264` erfolgreich.
   - Vollständiger Browser-Workflow: `49092241239` erfolgreich. Der Lauf umfasst den isolierten Modelliertest, Chromium, Safari-kompatibles WebKit sowie den Bau, das Entpacken, den lokalen Start und den Chromium-Smoke-Test des Offline-Pakets.
   - Die Push/Pull-Volumenprüfung vergleicht das Ergebnis mit der tatsächlich gemessenen Ziehstrecke und der nativen Flächenfläche. Dadurch wird die reale Geometrie geprüft, ohne eine Rundungsabweichung der Mausprojektion fälschlich als exakten Volumenfehler zu melden.
-  - Alle drei Workflows beziehen sich auf denselben aktuellen PR-Commit; sämtliche Jobs und Einzelschritte sind erfolgreich abgeschlossen.
+  - Alle drei Workflows beziehen sich auf denselben getesteten Code-Commit `4336a015bd18675d2ffd0448120a8835d6dd01db`; sämtliche Jobs und Einzelschritte sind erfolgreich abgeschlossen.
 - Dieser Punkt zählt ausschliesslich für das implementierte und gezielt automatisiert abgenommene Inferenz-/Fangsystem. Er bedeutet nicht, dass sämtliche SketchUp-Inferenzfunktionen oder die allgemeine Bearbeitung beliebiger Mesh-Topologien fertig sind.
 
 **Abnahmepaket: Inferenz- und Fangsystem – 1,0 Punkt.**
 
-**Fortschrittsstand: 17 von 100 Punkten = 17 %.** Die Erhöhung von 16 % auf 17 % beruht auf dem gezielt browsergetesteten Inferenz-/Fangsystem. Vollständige Browser-Gesamtregression, persönliche UI-Abnahme, weitere SketchUp-Kernwerkzeuge und allgemeine Mesh-Bearbeitung bleiben offen.
+**Fortschrittsstand: 17 von 100 Punkten = 17 %.** Die Erhöhung von 16 % auf 17 % beruht auf dem gezielt browsergetesteten Inferenz-/Fangsystem. Persönliche UI-Abnahme, weitere SketchUp-Kernwerkzeuge und allgemeine Mesh-Bearbeitung bleiben offen.
