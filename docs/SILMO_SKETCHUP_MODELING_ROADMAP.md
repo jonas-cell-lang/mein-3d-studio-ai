@@ -700,3 +700,25 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 **Abnahmepaket: Inferenz- und Fangsystem – 1,0 Punkt.**
 
 **Fortschrittsstand: 17 von 100 Punkten = 17 %.** Die Erhöhung von 16 % auf 17 % beruht auf dem gezielt browsergetesteten Inferenz-/Fangsystem. Persönliche UI-Abnahme, weitere SketchUp-Kernwerkzeuge und allgemeine Mesh-Bearbeitung bleiben offen.
+
+
+
+## Abnahmepaket: allgemeine Mesh-Feature-Kantenauswahl – 13. Dezember 2026
+
+- Gewöhnliche Three.js-Meshes können jetzt in einem eigenen Mesh-Kantenauswahlmodus direkt im 3D-Viewport ausgewählt werden. Die Funktion ist von der nativen OCCT-B-Rep-Kantenauswahl getrennt.
+- Die Feature-Kanten-Erkennung unterstützt indizierte und nicht-indizierte Geometrie, darunter STL-ähnliche Meshes. Koplanare interne Dreiecksdiagonalen werden nicht als Modellkanten klassifiziert; offene Grenzen und echte scharfe Kanten werden erkannt.
+- Die Mausinteraktion zeigt eine Hover-Vorschau und eine dauerhafte Auswahlmarkierung. Die Kantenlänge wird in Millimetern angezeigt.
+- Die Trefferprüfung berücksichtigt die Sichtbarkeit. Verdeckte Rückkanten können nicht durch den Mesh-Körper hindurch ausgewählt werden.
+- Escape beendet den Auswahlmodus, ohne die bereits ausgewählte Kante zu verlieren. Das Verlassen des Viewports entfernt nur die Hover-Vorschau.
+- Die Auswahl verändert die Quellgeometrie nicht. Die Tests kontrollieren die unveränderten Ausgangsdaten, die Objektzuordnung und positive Kantenlängen.
+- **Abnahmebelege für Commit `d66259ebe82266fd8a4321503d51a6020268b5a2`:**
+  - SILMO-Code-Checks: Workflow `49111892938` erfolgreich.
+  - Isolierter OCCT-Kern-Prototyp: Workflow `49111893011` erfolgreich.
+  - Vollständiger Browser- und Offline-Paketlauf: Workflow `49111892904` erfolgreich. Isolierter Modelliertest, Chromium, Safari-kompatibles WebKit, Offline-Paketbau, Entpacken, lokaler Start und Chromium-Smoke-Test bestanden.
+  - Alle drei Workflows liefen auf demselben Branch-Commit; sämtliche Jobs und Einzelschritte der abgeschlossenen Läufe waren erfolgreich.
+- Dieses Paket zählt als eigener Punkt für die direkte Auswahl und Bearbeitung gewöhnlicher Mesh-Topologie. Es wird nicht mit der bereits gezählten nativen OCCT-Kantenauswahl doppelt gezählt.
+- Kein Merge, keine Veröffentlichung und kein Deployment.
+
+**Abnahmepaket: allgemeine Mesh-Feature-Kantenauswahl – 1,0 Punkt.**
+
+**Fortschrittsstand: 18 von 100 Punkten = 18 %.** Die Erhöhung von 17 % auf 18 % beruht auf der implementierten und vollständig automatisiert abgenommenen allgemeinen Mesh-Feature-Kantenauswahl. Allgemeine Mesh-Flächenbearbeitung, weitere SketchUp-Kernwerkzeuge und die persönliche UI-Abnahme bleiben offen.
