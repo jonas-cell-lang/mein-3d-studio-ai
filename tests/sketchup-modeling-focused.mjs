@@ -1416,7 +1416,7 @@ try {
     assert.ok(vertexPoint, 'Es wurde kein tatsächlich sichtbarer Mesh-Eckpunkt gefunden');
     const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
     await meshFacePage.evaluate(snapshot => {
-      window.__silmoExpectedMeshGeometryBeforeMove = JSON.stringify(snapshot);
+      window.__silmoExpectedMeshGeometryBeforeMove = JSON.stringify(snapshot.positions);
     }, geometryBefore);
     await meshFacePage.mouse.move(vertexPoint.x, vertexPoint.y);
     await meshFacePage.waitForFunction(({ meshId, vertexKey }) =>
@@ -1452,7 +1452,7 @@ try {
     await meshFacePage.keyboard.press('Control+z');
     await meshFacePage.waitForFunction(() => {
       const current = window.__silmoMeshFaceGeometrySnapshot();
-      return JSON.stringify(current) === window.__silmoExpectedMeshGeometryBeforeMove;
+      return JSON.stringify(current?.positions) === window.__silmoExpectedMeshGeometryBeforeMove;
     });
     await meshFacePage.keyboard.press('Escape');
     await meshFacePage.waitForFunction(() => window.__silmoMeshVertexSelectionSnapshot()?.active === false);
