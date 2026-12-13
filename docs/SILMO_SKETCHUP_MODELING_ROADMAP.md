@@ -722,3 +722,26 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 **Abnahmepaket: allgemeine Mesh-Feature-Kantenauswahl – 1,0 Punkt.**
 
 **Fortschrittsstand: 18 von 100 Punkten = 18 %.** Die Erhöhung von 17 % auf 18 % beruht auf der implementierten und vollständig automatisiert abgenommenen allgemeinen Mesh-Feature-Kantenauswahl. Allgemeine Mesh-Flächenbearbeitung, weitere SketchUp-Kernwerkzeuge und die persönliche UI-Abnahme bleiben offen.
+
+
+
+## Abnahmepaket: direkte Mesh-Dreiecksflächenauswahl – 13. Dezember 2026
+
+- Gewöhnliche Three.js-Meshes und STL-artige Netze unterstützen jetzt eine direkte Auswahl einzelner Dreiecksflächen im 3D-Viewport. Diese Auswahl bleibt von der nativen OCCT-B-Rep-Flächenauswahl getrennt.
+- Die Trefferprüfung verwendet den vordersten tatsächlichen Szenentreffer und ordnet Unter-Meshes dem ausgewählten SILMO-Objekt zu. Flächen anderer oder davorliegender Objekte werden nicht versehentlich ausgewählt.
+- Beim Darüberfahren mit der Maus erscheint eine cyanfarbene Flächenvorschau. Ein Klick übernimmt genau das getroffene Dreieck und markiert es orange.
+- Die ausgewählte Fläche wird mit Dreiecksindex, Vertex-Indizes, Flächennormale und berechneter Fläche in mm² dokumentiert.
+- Das Overlay bleibt im lokalen Koordinatensystem des Quell-Meshes und folgt dadurch späteren Objekttransformationen. Das Hilfs-Overlay nimmt nicht an nachfolgenden Raycasts teil.
+- Die Auswahl ist nicht destruktiv: Die Quellgeometrie bleibt unverändert. Escape beendet nur den Auswahlmodus und erhält die gewählte Fläche.
+- Die Browser-Regression prüft indizierte und nicht-indizierte Geometrie, reale sichtbare Mausklicks, Hover- und Auswahl-Overlays, korrekte Objektzuordnung, positive Flächenwerte, unveränderte Geometriedaten und Escape-Verhalten.
+- **Abnahmebelege für Code-Commit `d66259ebe82266fd8a4321503d51a6020268b5a2`:**
+  - SILMO-Code-Checks: Workflow `49111892938` erfolgreich.
+  - Isolierter OCCT-Kern-Prototyp: Workflow `49111893011` erfolgreich.
+  - Vollständiger Browser- und Offline-Paketlauf: Workflow `49111892904` erfolgreich. Der enthaltene Modellier-Test prüft die Mesh-Flächenauswahl gemeinsam mit der Mesh-Kantenauswahl; Chromium, Safari-kompatibles WebKit und das Offline-Paket bestanden.
+  - Die drei Abnahmeworkflows liefen auf demselben Code-Commit; sämtliche Jobs und Einzelschritte waren erfolgreich.
+- Dieses Paket zählt nur die direkte Auswahl und Anzeige einer gewöhnlichen Mesh-Dreiecksfläche. Es behauptet noch keine Mesh-Flächenverschiebung, Extrusion, Topologieänderung oder allgemeine Mesh-Bearbeitung. Es wird nicht mit der nativen OCCT-Flächenauswahl und Push/Pull doppelt gezählt.
+- Kein Merge, keine Veröffentlichung und kein Deployment.
+
+**Abnahmepaket: direkte Mesh-Dreiecksflächenauswahl – 1,0 Punkt.**
+
+**Fortschrittsstand: 19 von 100 Punkten = 19 %.** Die Erhöhung von 18 % auf 19 % beruht auf der bereits implementierten und vollständig automatisiert abgenommenen direkten Mesh-Flächenauswahl. Allgemeine Mesh-Flächenbearbeitung, weitere SketchUp-Kernwerkzeuge und die persönliche UI-Abnahme bleiben offen.
