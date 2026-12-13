@@ -1000,6 +1000,20 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Für keine sichtbare, nach aussen gerichtete native Fläche konnte ein Push/Pull-Ziehpfad berechnet werden: ' + JSON.stringify(pushPullPoints));
   assert.equal(await page.locator('#occtFaceList').inputValue(), String(pushPullPoints.faceIndex),
     'Der Drag-Test hat die sichtbare Fläche nicht synchron in der Flächenliste ausgewählt');
+  const pushPullBaseline = await page.evaluate(async faceIndex => {
+    const overlay = window.__silmoOcctFaceOverlay;
+    const shapeId = window.__silmoOcctObjectHandles?.get(overlay?.sourceMesh);
+    const face = overlay?.faces?.[faceIndex];
+    if (!Number.isInteger(shapeId) || !face) return null;
+    return {
+      sourceVolumeMM3: await window.__silmoOcctClient.getVolume(shapeId),
+      faceAreaMM2: face.areaMM2
+    };
+  }, pushPullPoints.faceIndex);
+  assert.ok(pushPullBaseline &&
+    Number.isFinite(pushPullBaseline.sourceVolumeMM3) && pushPullBaseline.sourceVolumeMM3 > 0 &&
+    Number.isFinite(pushPullBaseline.faceAreaMM2) && pushPullBaseline.faceAreaMM2 > 0,
+    'Push/Pull-Baseline konnte nicht aus dem nativen OCCT-Körper gelesen werden: ' + JSON.stringify(pushPullBaseline));
   await page.evaluate(() => { window.__silmoLastRotationPointerDown = null; });
   await page.mouse.move(pushPullPoints.start.x, pushPullPoints.start.y);
   await page.mouse.down();
@@ -1024,9 +1038,14 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     ...window.__silmoOcctLastPushPull,
     workerVolumeMM3: await window.__silmoOcctClient.getVolume(window.__silmoOcctLastPushPull.shapeId)
   }));
-  assert.ok(Math.abs(dragPushPullResult.volumeMM3 - 28) < 1e-5 &&
+  const expectedPushPullVolumeMM3 = pushPullBaseline.sourceVolumeMM3 +
+    pushPullBaseline.faceAreaMM2 * dragPushPullResult.distanceMM;
+  assert.ok(Math.abs(dragPushPullResult.distanceMM - pushPullPoints.targetDistanceMM) < 0.02,
+    'Push/Pull-Ziehen hat den projizierten Zielabstand nicht ausreichend genau erreicht: ' + JSON.stringify(dragPushPullResult));
+  assert.ok(Math.abs(dragPushPullResult.volumeMM3 - expectedPushPullVolumeMM3) < 1e-4 &&
     Math.abs(dragPushPullResult.workerVolumeMM3 - dragPushPullResult.volumeMM3) < 1e-7,
-    'Direktes Push/Pull-Ziehen hat keinen gültigen erweiterten OCCT-Solid erzeugt: ' + JSON.stringify(dragPushPullResult));
+    'Direktes Push/Pull-Ziehen hat keinen gültigen OCCT-Solid mit dem aus realem Drag-Abstand und Flächeninhalt erwarteten Volumen erzeugt: ' +
+      JSON.stringify({ dragPushPullResult, pushPullBaseline, expectedPushPullVolumeMM3 }));
   // Nach dem Commit muss SILMO die neue B-Rep-Topologie selbst laden:
   // Der nächste Modellierschritt darf keinen manuellen Reload benötigen.
   await page.waitForFunction(() =>
