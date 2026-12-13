@@ -1388,6 +1388,15 @@ try {
   await page.keyboard.press('Control+y');
   await page.waitForFunction(() => window.__silmoComponentSnapshot?.().length === 2);
 
+  // Direkte Dreiecks-Flächenauswahl auf normalen Meshes und STL-artigen Puffern.
+  const meshFacePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const meshFaceErrors = [];
+  meshFacePage.on('pageerror', error => meshFaceErrors.push(error.stack || error.message));
+  meshFacePage.on('console', message => { if (message.type() === 'error') meshFaceErrors.push(message.text()); });
+  await meshFacePage.route('https://**/*', route => route.abort());
+  await meshFacePage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+  await meshFacePage.waitForSelector('#viewport canvas', { timeout: 20000 });
+
   // Direkte Eckpunktauswahl auf indizierten und STL-artigen nicht-indizierten Meshes.
   for (const nonIndexed of [false, true]) {
     const meshObjectId = await meshFacePage.evaluate(value =>
@@ -1425,14 +1434,6 @@ try {
     assert.equal(afterEscape.hasSelectedOverlay, true, 'Escape entfernt den gewählten Eckpunkt statt nur den Auswahlmodus zu beenden');
   }
 
-  // Direkte Dreiecks-Flächenauswahl auf normalen Meshes und STL-artigen Puffern.
-  const meshFacePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  const meshFaceErrors = [];
-  meshFacePage.on('pageerror', error => meshFaceErrors.push(error.stack || error.message));
-  meshFacePage.on('console', message => { if (message.type() === 'error') meshFaceErrors.push(message.text()); });
-  await meshFacePage.route('https://**/*', route => route.abort());
-  await meshFacePage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
-  await meshFacePage.waitForSelector('#viewport canvas', { timeout: 20000 });
   for (const nonIndexed of [false, true]) {
     const meshObjectId = await meshFacePage.evaluate(value =>
       window.__silmoAddMeshFaceSelectionTestObject(value), nonIndexed);
