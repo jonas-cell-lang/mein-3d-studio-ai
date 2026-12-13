@@ -4478,6 +4478,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
       window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)).toFixed(2) + ' mm Kantenmass.';
   }
   function selectMeshFaceFromHit(hit) {
+    clearMeshFaceHover();
     const triangle = window.SILMOMeshSelection?.resolveTriangle?.(
       hit.object.geometry, hit.faceIndex, hit.object.matrixWorld, THREE
     );
