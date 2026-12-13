@@ -1388,6 +1388,43 @@ try {
   await page.keyboard.press('Control+y');
   await page.waitForFunction(() => window.__silmoComponentSnapshot?.().length === 2);
 
+  // Direkte Eckpunktauswahl auf indizierten und STL-artigen nicht-indizierten Meshes.
+  for (const nonIndexed of [false, true]) {
+    const meshObjectId = await meshFacePage.evaluate(value =>
+      window.__silmoAddMeshFaceSelectionTestObject(value), nonIndexed);
+    assert.ok(meshObjectId, 'Test-Mesh für Eckpunktauswahl konnte nicht angelegt werden');
+    assert.equal(await meshFacePage.evaluate(() =>
+      document.getElementById('toggleMeshVertexPick')?.disabled), false,
+      'Mesh-Eckpunktauswahl bleibt für ein gewöhnliches Mesh deaktiviert');
+    await meshFacePage.evaluate(() => document.getElementById('toggleMeshVertexPick').click());
+    const vertexPoint = await meshFacePage.evaluate(() => window.__silmoMeshVertexTestPoint());
+    assert.ok(vertexPoint, 'Es wurde kein tatsächlich sichtbarer Mesh-Eckpunkt gefunden');
+    const geometryBefore = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    await meshFacePage.mouse.move(vertexPoint.x, vertexPoint.y);
+    await meshFacePage.waitForFunction(({ meshId, vertexKey }) =>
+      window.__silmoMeshVertexSelectionSnapshot()?.hoveredVertexKey === meshId + ':' + vertexKey,
+      { meshId: vertexPoint.meshId, vertexKey: vertexPoint.vertexKey }, { timeout: 5000 });
+    const hoverSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshVertexSelectionSnapshot());
+    assert.equal(hoverSnapshot.hasHoverOverlay, true, 'Mesh-Eckpunkt-Hover zeigt keine cyanfarbene Vorschau');
+    await meshFacePage.mouse.click(vertexPoint.x, vertexPoint.y);
+    await meshFacePage.waitForFunction(vertexKey =>
+      window.__silmoMeshVertexSelectionSnapshot()?.selected?.vertexKey === vertexKey,
+      vertexPoint.vertexKey, { timeout: 5000 });
+    const selectedVertexSnapshot = await meshFacePage.evaluate(() => window.__silmoMeshVertexSelectionSnapshot());
+    assert.equal(selectedVertexSnapshot.hasSelectedOverlay, true, 'Ausgewählter Mesh-Eckpunkt wird nicht orange markiert');
+    assert.equal(selectedVertexSnapshot.hasHoverOverlay, false, 'Eckpunkt-Hover bleibt nach dauerhafter Auswahl liegen');
+    assert.equal(selectedVertexSnapshot.selected.objectId, meshObjectId, 'Mesh-Eckpunkt ist dem falschen SILMO-Objekt zugeordnet');
+    assert.ok(Number.isInteger(selectedVertexSnapshot.selected.vertexIndex), 'Ausgewählter Mesh-Eckpunkt besitzt keinen Quellindex');
+    assert.equal(selectedVertexSnapshot.selected.coordinateMM.length, 3, 'Eckpunktkoordinaten sind unvollständig');
+    assert.ok(selectedVertexSnapshot.selected.coordinateMM.every(Number.isFinite), 'Eckpunktkoordinaten sind nicht endlich');
+    const geometryAfter = await meshFacePage.evaluate(() => window.__silmoMeshFaceGeometrySnapshot());
+    assert.deepEqual(geometryAfter, geometryBefore, 'Reine Eckpunktauswahl hat die Quellgeometrie verändert');
+    await meshFacePage.keyboard.press('Escape');
+    await meshFacePage.waitForFunction(() => window.__silmoMeshVertexSelectionSnapshot()?.active === false);
+    const afterEscape = await meshFacePage.evaluate(() => window.__silmoMeshVertexSelectionSnapshot());
+    assert.equal(afterEscape.hasSelectedOverlay, true, 'Escape entfernt den gewählten Eckpunkt statt nur den Auswahlmodus zu beenden');
+  }
+
   // Direkte Dreiecks-Flächenauswahl auf normalen Meshes und STL-artigen Puffern.
   const meshFacePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const meshFaceErrors = [];
