@@ -4487,7 +4487,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     meshFaceHoverFaceIndex = hit.faceIndex;
     $('meshFaceSelectionSummary').textContent =
       'Vorschau: Dreiecksfläche ' + (hit.faceIndex + 1) + ' · ' +
-      window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)).toFixed(2) + ' mm Kantenmass.';
+      window.SILMOUnits.worldUnits2ToMm2(triangle.areaWorldUnits2).toFixed(2) + ' mm².';
   }
   function selectMeshFaceFromHit(hit) {
     clearMeshFaceHover();
@@ -4500,7 +4500,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     }
     disposeMeshFaceOverlay(meshFaceSelectedOverlay);
     meshFaceSelectedOverlay = createMeshFaceOverlay(triangle, 0xffbd4a, 0.58, hit.object);
-    const areaMM2 = window.SILMOUnits.worldUnitsToMm(Math.sqrt(triangle.areaWorldUnits2)) ** 2;
+    const areaMM2 = window.SILMOUnits.worldUnits2ToMm2(triangle.areaWorldUnits2);
     meshFaceSelection = {
       objectId: selected.uuid,
       meshId: hit.object.uuid,
