@@ -4412,7 +4412,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     $('toggleMeshFacePick').textContent = meshFacePickMode
       ? '✓ Mesh-Flächenauswahl aktiv'
       : '△ Mesh-Flächenauswahl einschalten';
-    canvas.style.cursor = meshFacePickMode ? 'crosshair' : 'default';
+    canvas.style.cursor = meshFacePickMode ? 'crosshair' : 'grab';
     $('meshFaceSelectionSummary').textContent = meshFaceSelection
       ? 'Fläche ' + (meshFaceSelection.faceIndex + 1) + ' ausgewählt · ' +
         meshFaceSelection.areaMM2.toFixed(2) + ' mm².'
@@ -7923,7 +7923,7 @@ body.viewport-expanded main{height:calc(100vh - 96px)}
     dragTargets = [];
     dragStartPositions = [];
     dragStartWorldPositions = [];
-    canvas.style.cursor = 'grab';
+    canvas.style.cursor = meshFacePickMode ? 'crosshair' : 'grab';
   }
   canvas.addEventListener('pointerup', stopDrag);
   canvas.addEventListener('pointercancel', stopDrag);
