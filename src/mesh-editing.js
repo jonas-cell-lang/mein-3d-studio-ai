@@ -36,7 +36,7 @@
         position.getZ(index) + localDelta[2]);
     }
     position.needsUpdate = true;
-    if (geometry.index && typeof geometry.computeVertexNormals === 'function') geometry.computeVertexNormals();
+    if (typeof geometry.computeVertexNormals === 'function') geometry.computeVertexNormals();
     if (typeof geometry.computeBoundingBox === 'function') geometry.computeBoundingBox();
     if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere();
     return {
