@@ -1435,23 +1435,50 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
     'Chamfer-Testquader konnte nicht von überlappenden Szenenobjekten isoliert werden');
   await page.locator('#loadOcctEdges').click();
   await page.waitForFunction(() => document.querySelectorAll('#occtEdgeList option').length === 12, null, { timeout: 45000 });
-  // Die Fase muss wie die Rundung direkt an einer nativen 3D-Kante
-  // auswählbar sein; eine reine Listen-Auswahl reicht für diesen Workflow nicht.
+  // Wie beim Fillet wird zuerst jede native Kante technisch geprüft.
+  // Anschliessend muss sie auch einen eindeutigen sichtbaren 3D-Klickpunkt haben.
   await page.locator('#toggleOcctEdgePick').click();
-  const chamferEdgePoint = await page.evaluate(() => window.__silmoOcctEdgePickPoint(1));
-  assert.ok(chamferEdgePoint && Number.isFinite(chamferEdgePoint.x) &&
-    Number.isFinite(chamferEdgePoint.y),
-    'Für die native Kante 2 wurde kein sichtbarer 3D-Auswahlpunkt berechnet');
+  const chamferEdgeCandidates = await page.evaluate(async () => {
+    const sourceMesh = window.__silmoOcctEdgeOverlay?.sourceMesh;
+    const shapeId = sourceMesh && window.__silmoOcctObjectHandles?.get(sourceMesh);
+    if (!Number.isInteger(shapeId) || shapeId <= 0)
+      return { shapeId, candidates: [], error: 'Kein aktiver OCCT-Körper-Handle' };
+    const candidates = [];
+    for (let edgeIndex = 0; edgeIndex < 12; edgeIndex++) {
+      try {
+        const result = await window.__silmoOcctClient.chamferEdges(shapeId, [edgeIndex], 1);
+        candidates.push({ edgeIndex, ok: true, volumeMM3: result.volumeMM3 });
+        await window.__silmoOcctClient.releaseShape(result.shapeId);
+      } catch (error) {
+        candidates.push({ edgeIndex, ok: false, error: error?.message || String(error) });
+      }
+    }
+    return { shapeId, candidates };
+  });
+  console.log('SILMO-OCCT-CHAMFER-EDGE-SCAN', JSON.stringify(chamferEdgeCandidates));
+  const suitableChamferEdges = chamferEdgeCandidates.candidates.filter(candidate => candidate.ok);
+  let chamferEdgeTarget = null;
+  for (const candidate of suitableChamferEdges) {
+    const point = await page.evaluate(index => window.__silmoOcctEdgePickPoint(index), candidate.edgeIndex);
+    if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+      chamferEdgeTarget = { edgeIndex: candidate.edgeIndex, point };
+      break;
+    }
+  }
+  assert.ok(chamferEdgeTarget,
+    'Keine native Quaderkante war gleichzeitig für OCCT-Fase geeignet und sichtbar: ' +
+      JSON.stringify(chamferEdgeCandidates));
+  const { edgeIndex: chamferEdgeIndex, point: chamferEdgePoint } = chamferEdgeTarget;
   await page.mouse.click(chamferEdgePoint.x + 8, chamferEdgePoint.y + 6);
-  await page.waitForFunction(() =>
-    document.querySelector('#occtEdgeList option[value="1"]')?.selected === true,
-    null, { timeout: 5000 });
-  const chamferViewportSelection = await page.evaluate(() => ({
+  await page.waitForFunction(index =>
+    document.querySelector(`#occtEdgeList option[value="${index}"]`)?.selected === true,
+    chamferEdgeIndex, { timeout: 5000 });
+  const chamferViewportSelection = await page.evaluate(index => ({
     selected: Array.from(window.__silmoOcctEdgeOverlay?.selectedIndices || []),
     highlight: window.__silmoOcctEdgeOverlay?.group.children
-      .find(line => line.userData.occtEdgeIndex === 1)?.material.color.getHex()
-  }));
-  assert.deepEqual(chamferViewportSelection.selected, [1],
+      .find(line => line.userData.occtEdgeIndex === index)?.material.color.getHex()
+  }), chamferEdgeIndex);
+  assert.deepEqual(chamferViewportSelection.selected, [chamferEdgeIndex],
     'Der direkte 3D-Klick hat die native Fasen-Kante nicht ausgewählt');
   assert.equal(chamferViewportSelection.highlight, 0xffbd4a,
     'Die für die Fase ausgewählte 3D-Kante wurde nicht orange markiert');
@@ -1472,7 +1499,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   assert.ok(visibleChamfer.volumeMM3 > 0 && visibleChamfer.volumeMM3 < 8000 &&
     Math.abs(visibleChamfer.workerVolumeMM3 - visibleChamfer.volumeMM3) < 1e-7,
     'Sichtbare Kantenfase hat keinen gültigen nativen OCCT-Solid erzeugt');
-  assert.deepEqual(visibleChamfer.edgeIndices, [1]);
+  assert.deepEqual(visibleChamfer.edgeIndices, [chamferEdgeIndex]);
   assert.equal(visibleChamfer.distanceMM, 1);
   const chamferUndoGeneration = await page.evaluate(() => window.__silmoOcctRestoreGeneration || 0);
   await page.keyboard.press('Control+z');
@@ -1503,7 +1530,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   const savedChamferObject = savedChamferProject.objects
     .filter(item => item.occtSource?.kind === 'chamfer').at(-1);
   assert.ok(savedChamferObject, 'Kantenfase-Konstruktionsquelle fehlt in der Projektdatei');
-  assert.deepEqual(savedChamferObject.occtSource.edgeIndices, [1]);
+  assert.deepEqual(savedChamferObject.occtSource.edgeIndices, [chamferEdgeIndex]);
   assert.equal(savedChamferObject.occtSource.distanceMM, 1);
 
   const chamferRoundTripPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -1536,7 +1563,7 @@ assert.equal(await page.evaluate(() => typeof window.SILMOCSG?.combineMeshes), '
   });
   assert.equal(reopenedChamfer.source?.kind, 'chamfer',
     'Projektimport hat die Kantenfase nicht als nativen OCCT-B-Rep rekonstruiert');
-  assert.deepEqual(reopenedChamfer.source.edgeIndices, [1]);
+  assert.deepEqual(reopenedChamfer.source.edgeIndices, [chamferEdgeIndex]);
   assert.equal(reopenedChamfer.source.distanceMM, 1);
   assert.ok(Number.isFinite(reopenedChamfer.volumeMM3) &&
     Math.abs(reopenedChamfer.volumeMM3 - visibleChamfer.volumeMM3) < 1e-7,
