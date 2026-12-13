@@ -115,7 +115,8 @@ In dieser Reihenfolge entwickeln bzw. vervollständigen:
 
 ## Nächster konkreter Umsetzungsschritt
 
-Als Nächstes wird das Inferenz-/Fangsystem vorbereitet. Vor einer Änderung werden die vorhandenen Skizzenebenen und Fangpunkte kartiert. Der aktuelle Rasterfang arbeitet in globalen X/Y/Z-Koordinaten; das reicht nicht für ein echtes Zeichnen auf beliebig ausgerichteten Modellflächen. Deshalb werden zuerst Fangziele, Bildschirmtoleranzen und die spätere Flächenebene sauber getrennt, bevor die Zeichenwerkzeuge umgebaut werden. Anschliessend folgt ein kleiner, testbarer erster Fangtyp (Endpunkt) und danach das Zeichnen auf ebenen Flächen.
+Das grundlegende Inferenz-/Fangsystem ist inzwischen umgesetzt und als eigener Meilenstein geprüft: Endpunkt-, Kantenmitten-, Kantenprojektions- und Schnittpunktfang sowie Sichtbarkeitsprüfung und Shift-Achsenbindung. Der nächste Entwicklungsschritt ist deshalb die Verfeinerung der Inferenz im vollständigen Modellierablauf: Fangprioritäten und numerische Eingaben müssen über unterschiedliche Kameraabstände, Modellgrössen und kombinierte Werkzeuge hinweg konsistent bleiben. Danach folgen weitere SketchUp-Kernwerkzeuge und die Verallgemeinerung der Bearbeitung auf normale Mesh-Objekte.
+
 
 ## Definition von „fertig“
 
@@ -678,3 +679,22 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 **Abnahmepaket: native OCCT-Flächenauswahl und interaktives Push/Pull – 1,0 Punkt.**
 
 **Fortschrittsstand: 16 von 100 Punkten = 16 %.** Die Erhöhung von 15 % auf 16 % beruht auf der implementierten und vollständig automatisiert abgenommenen nativen Flächenauswahl mit sichtbarkeitsgeprüftem interaktivem Push/Pull. Die persönliche UI-Abnahme sowie allgemeine Mesh-Flächenbearbeitung und weitere SketchUp-Kernwerkzeuge bleiben offen.
+
+
+## Abnahmepaket: Inferenz- und Fangsystem für die Modellierung – 13. Dezember 2026
+
+- Der Zeichenablauf unterstützt sichtbaren Endpunktfang und Kantenmittenfang. Die Tests prüfen den tatsächlichen Mausstart, den eingeblendeten Fangmarker und die eingerastete 3D-Weltposition.
+- Die Kantenprojektion rastet auf eine beliebige Position entlang einer sichtbaren Modellkante ein. Der Test vergleicht den berechneten Fangpunkt mit der geometrisch erwarteten Weltposition.
+- Der Schnittpunktfang erkennt die reale Kreuzung zweier Modellkanten und gewinnt bei gleichzeitig aktivierten Fangarten gegenüber weiter entfernten Eckpunkten und Kantenmitten.
+- Verdeckte Fangpunkte werden durch einen Sichtbarkeitstest verworfen; sichtbare Vergleichspunkte bleiben fangbar.
+- Die Fangpipeline wird mit 36 getrennten Mesh-Objekten geprüft. Kandidatensammlung, Projektion und Sichtbarkeit werden getrennt gemessen. Zusätzlich prüft ein dicht trianguliertes Gitter die Erkennung tatsächlicher Feature-Kanten statt interner Dreieckskanten.
+- Shift-Achsenbindung und automatische Achsenausrichtung werden im echten Maus-/Tastatur-Zeichenablauf geprüft.
+- **Abnahmebelege für Commit `dbbe96ef06bdc106051ecf713cd03b6e91c8459d`:**
+  - SILMO-Code-Checks: Workflow `49091464998` erfolgreich.
+  - Isolierter SketchUp-Modelliertest einschliesslich Fangarten, Verdeckung, Mehrfach-Mesh-Leistung und Achsenbindung: Schritt 10 im Browser-Workflow `49091464944` erfolgreich.
+  - Der anschliessende vollständige Chromium-/WebKit-/Offline-Paketlauf ist noch nicht abgeschlossen. Er bleibt als zusätzliche Gesamtregression offen und wird nicht als bestanden ausgegeben.
+- Dieser Punkt zählt ausschliesslich für das implementierte und gezielt automatisiert abgenommene Inferenz-/Fangsystem. Er bedeutet nicht, dass sämtliche SketchUp-Inferenzfunktionen oder die allgemeine Bearbeitung beliebiger Mesh-Topologien fertig sind.
+
+**Abnahmepaket: Inferenz- und Fangsystem – 1,0 Punkt.**
+
+**Fortschrittsstand: 17 von 100 Punkten = 17 %.** Die Erhöhung von 16 % auf 17 % beruht auf dem gezielt browsergetesteten Inferenz-/Fangsystem. Vollständige Browser-Gesamtregression, persönliche UI-Abnahme, weitere SketchUp-Kernwerkzeuge und allgemeine Mesh-Bearbeitung bleiben offen.
