@@ -60,11 +60,11 @@ async function runMeshVertexEditingRegression() {
   try {
     await editPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
     await editPage.waitForSelector('#viewport canvas', { timeout: 20000 });
-    const expertToggle = editPage.locator('#expertCenterToggle');
-    if (await expertToggle.getAttribute('aria-expanded') !== 'true') await expertToggle.click();
-    await editPage.locator('[data-tab="expert"]').click();
-    const advancedTools = editPage.locator('#pane-expert-left details.advanced-cad-tools');
-    if (!(await advancedTools.evaluate(element => element.open))) await advancedTools.locator('summary').click();
+    // Mesh-Werkzeuge liegen im linken Modellierbereich und werden über den
+    // globalen Expertenmodus eingeblendet. Das Expertenzentrum ist kein eigener
+    // Werkzeug-Tab; deshalb hier bewusst den echten Modusschalter verwenden.
+    const modeToggle = editPage.locator('#modeToggle');
+    if (await modeToggle.getAttribute('aria-pressed') !== 'true') await modeToggle.click();
     await editPage.locator('#toggleMeshVertexPick').waitFor({ state: 'visible', timeout: 10000 });
 
     const fixtureId = await editPage.evaluate(() => window.__silmoAddMeshFaceSelectionTestObject(false));
