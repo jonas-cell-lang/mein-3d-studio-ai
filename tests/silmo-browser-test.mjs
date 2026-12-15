@@ -100,8 +100,8 @@ async function runMeshVertexEditingRegression() {
     await editPage.locator('#meshVertexMoveDistance').fill('1');
     await editPage.locator('#applyMeshVertexMove').click();
     await editPage.waitForFunction(() =>
-      /Mesh-Eckpunkt um 1\\.00 mm entlang der X-Achse verschoben/.test(
-        document.querySelector('#status')?.textContent || ''
+      (document.querySelector('#status')?.textContent || '').includes(
+        'Mesh-Eckpunkt um 1.00 mm entlang der X-Achse verschoben'
       ), null, { timeout: 5000 });
     const after = await editPage.evaluate(() => ({
       geometry: window.__silmoMeshFaceGeometrySnapshot(),
