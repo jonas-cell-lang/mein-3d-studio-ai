@@ -65,6 +65,12 @@ async function runMeshVertexEditingRegression() {
     // Werkzeug-Tab; deshalb hier bewusst den echten Modusschalter verwenden.
     const modeToggle = editPage.locator('#modeToggle');
     if (await modeToggle.getAttribute('aria-pressed') !== 'true') await modeToggle.click();
+    // Auch im isolierten Test den Grundformen-Unterreiter aktivieren: Das
+    // Mesh-Panel wird in diesen linken Modellierbereich eingefügt und andere
+    // Unterreiter blenden es absichtlich aus.
+    await editPage.locator('[data-tab="create"]').click();
+    const createTabs = editPage.locator('#pane-create-left > .inner-tab-nav button');
+    await createTabs.nth(0).click();
     await editPage.locator('#toggleMeshVertexPick').waitFor({ state: 'visible', timeout: 10000 });
 
     const fixtureId = await editPage.evaluate(() => window.__silmoAddMeshFaceSelectionTestObject(false));
