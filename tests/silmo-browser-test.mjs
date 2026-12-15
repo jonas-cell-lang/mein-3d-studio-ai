@@ -49,6 +49,104 @@ async function showExpertBooleanTools() {
   const details = page.locator('#pane-expert-left details.advanced-cad-tools');
   if (!(await details.evaluate(el => el.open))) await details.locator('summary').click();
 }
+async function runMeshVertexEditingRegression() {
+  const editPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const editErrors = [];
+  editPage.on('pageerror', error => editErrors.push(error.stack || error.message));
+  editPage.on('console', message => {
+    if (message.type() === 'error') editErrors.push('console: ' + message.text());
+  });
+  await editPage.route('https://**/*', route => route.abort());
+  try {
+    await editPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+    await editPage.waitForSelector('#viewport canvas', { timeout: 20000 });
+    const expertToggle = editPage.locator('#expertCenterToggle');
+    if (await expertToggle.getAttribute('aria-expanded') !== 'true') await expertToggle.click();
+    await editPage.locator('[data-tab="expert"]').click();
+    const advancedTools = editPage.locator('#pane-expert-left details.advanced-cad-tools');
+    if (!(await advancedTools.evaluate(element => element.open))) await advancedTools.locator('summary').click();
+    await editPage.locator('#toggleMeshVertexPick').waitFor({ state: 'visible', timeout: 10000 });
+
+    const fixtureId = await editPage.evaluate(() => window.__silmoAddMeshFaceSelectionTestObject(false));
+    assert.ok(fixtureId, 'Isoliertes Mesh-Testobjekt für die Eckpunktbearbeitung wurde nicht erstellt');
+    await editPage.locator('#toggleMeshVertexPick').click();
+    const point = await editPage.evaluate(() => window.__silmoMeshVertexTestPoint());
+    assert.ok(point && Number.isFinite(point.x) && Number.isFinite(point.y),
+      'Kein tatsächlich sichtbarer Mesh-Eckpunkt für den Klicktest gefunden');
+    await editPage.mouse.click(point.x, point.y);
+    await editPage.waitForFunction(() => {
+      const selection = window.__silmoMeshVertexSelectionSnapshot()?.selected;
+      return selection && Number.isInteger(selection.vertexIndex);
+    }, null, { timeout: 5000 });
+
+    const before = await editPage.evaluate(() => ({
+      selection: window.__silmoMeshVertexSelectionSnapshot().selected,
+      geometry: window.__silmoMeshFaceGeometrySnapshot()
+    }));
+    assert.equal(before.selection.meshId, fixtureId,
+      'Die Mesh-Eckpunktauswahl gehört nicht zum Testobjekt');
+    const vertexIndex = before.selection.vertexIndex;
+    const origin = before.geometry.positions.slice(vertexIndex * 3, vertexIndex * 3 + 3);
+    const affected = [];
+    for (let index = 0; index < before.geometry.positionCount; index++) {
+      const point = before.geometry.positions.slice(index * 3, index * 3 + 3);
+      if (Math.hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]) <= 1e-6) {
+        affected.push(index);
+      }
+    }
+    assert.ok(affected.length > 0, 'Der ausgewählte Mesh-Eckpunkt besitzt keine gültigen Geometrie-Vertices');
+
+    await editPage.locator('#meshVertexMoveAxis').selectOption('x');
+    await editPage.locator('#meshVertexMoveDistance').fill('1');
+    await editPage.locator('#applyMeshVertexMove').click();
+    await editPage.waitForFunction(() =>
+      /Mesh-Eckpunkt um 1\\.00 mm entlang der X-Achse verschoben/.test(
+        document.querySelector('#status')?.textContent || ''
+      ), null, { timeout: 5000 });
+    const after = await editPage.evaluate(() => ({
+      geometry: window.__silmoMeshFaceGeometrySnapshot(),
+      summary: document.querySelector('#meshVertexSelectionSummary')?.textContent || '',
+      status: document.querySelector('#status')?.textContent || '',
+      delta: window.SILMOUnits.mmToWorldUnits(1)
+    }));
+    assert.match(after.summary, new RegExp(affected.length + ' zusammengehörige Vertices angepasst'),
+      'Zusammengehörige STL-/Mesh-Vertices wurden nicht gemeinsam verschoben');
+    for (let index = 0; index < before.geometry.positionCount; index++) {
+      const oldPoint = before.geometry.positions.slice(index * 3, index * 3 + 3);
+      const newPoint = after.geometry.positions.slice(index * 3, index * 3 + 3);
+      if (affected.includes(index)) {
+        assert.ok(Math.abs(newPoint[0] - oldPoint[0] - after.delta) < 1e-6,
+          'Ausgewählter Vertex wurde nicht um exakt 1 mm entlang der Welt-X-Achse verschoben: ' + index);
+        assert.ok(Math.abs(newPoint[1] - oldPoint[1]) < 1e-6 &&
+          Math.abs(newPoint[2] - oldPoint[2]) < 1e-6,
+          'Mesh-Eckpunktbewegung hat eine nicht ausgewählte Achse verändert: ' + index);
+      } else {
+        assert.deepEqual(newPoint, oldPoint,
+          'Nicht zusammengehöriger Mesh-Vertex wurde unbeabsichtigt verändert: ' + index);
+      }
+    }
+
+    await editPage.keyboard.press('Control+z');
+    await editPage.waitForFunction(expected => {
+      const current = window.__silmoMeshFaceGeometrySnapshot()?.positions;
+      return current && current.length === expected.length &&
+        current.every((value, index) => Math.abs(value - expected[index]) < 1e-6);
+    }, before.geometry.positions, { timeout: 10000 });
+    await editPage.keyboard.press('Control+y');
+    await editPage.waitForFunction(expected => {
+      const current = window.__silmoMeshFaceGeometrySnapshot()?.positions;
+      return current && current.length === expected.length &&
+        current.every((value, index) => Math.abs(value - expected[index]) < 1e-6);
+    }, after.geometry.positions, { timeout: 10000 });
+    assert.deepEqual(editErrors, [], 'Mesh-Eckpunktbearbeitung erzeugte Browserfehler');
+    console.log('SILMO-MESH-VERTEX-EDIT-REGRESSION_OK', JSON.stringify({
+      fixtureId, vertexIndex, affectedVertexCount: affected.length,
+      movedByMM: 1, axis: 'x', undo: true, redo: true
+    }));
+  } finally {
+    await editPage.close();
+  }
+}
 async function showDrawRightSubtab(index) {
   await page.locator('#pane-draw-right > .inner-tab-nav button').nth(index).click();
 }
@@ -110,6 +208,7 @@ try {
     return { available: !!gl, version: gl ? gl.getParameter(gl.VERSION) : null };
   });
   assert.equal(webglInfo.available, true, '3D-Arbeitsfläche besitzt keinen aktiven WebGL-Kontext');
+  await runMeshVertexEditingRegression();
   // Isolierter OCCT-Basistest: Prüft die Kantenrundung an einem frischen Quader,
   // bevor die UI-Sequenz den Körper mehrfach verändert. Bei einem Hänger wird nur
   // dieser Diagnose-Worker beendet; der eigentliche Browser-Test kann weiterlaufen.
