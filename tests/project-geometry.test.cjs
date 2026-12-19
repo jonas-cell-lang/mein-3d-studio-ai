@@ -7,6 +7,42 @@ const schema = require('../src/project-schema.js');
 globalThis.SILMOProjectSchema = schema;
 const projectGeometry = require('../src/project-geometry.js');
 
+test('Geometrieexport weist übergrosse und fehlerhafte Daten vor dem Kopieren zurück', () => {
+  const oversized = new THREE.BufferGeometry();
+  oversized.setAttribute('position', new THREE.BufferAttribute(new Float32Array(1500003), 3));
+  const mismatched = new THREE.BufferGeometry();
+  mismatched.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0], 3));
+  mismatched.setAttribute('normal', new THREE.Float32BufferAttribute([0,0,1], 3));
+  const nonFinite = new THREE.BufferGeometry();
+  nonFinite.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,Infinity], 3));
+  const invalidIndex = new THREE.BufferGeometry();
+  invalidIndex.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0], 3));
+  invalidIndex.setIndex([0, 1, 9]);
+  try {
+    assert.throws(() => projectGeometry.serializeGeometry(oversized), /zu komplex/);
+    assert.throws(() => projectGeometry.serializeGeometry(mismatched), /unterschiedliche Punktanzahlen/);
+    assert.throws(() => projectGeometry.serializeGeometry(nonFinite), /ungültige oder zu grosse Zahlenwerte/);
+    assert.throws(() => projectGeometry.serializeGeometry(invalidIndex), /ungültige oder zu viele Indizes/);
+  } finally {
+    oversized.dispose();
+    mismatched.dispose();
+    nonFinite.dispose();
+    invalidIndex.dispose();
+  }
+});
+
+test('gültige kleine Geometrie bleibt beim Export vollständig erhalten', () => {
+  const geometry = new THREE.BoxGeometry(2, 3, 4);
+  try {
+    const serialized = projectGeometry.serializeGeometry(geometry);
+    assert.equal(serialized.attributes.position.array.length, geometry.attributes.position.array.length);
+    assert.deepEqual(serialized.attributes.position.array, Array.from(geometry.attributes.position.array));
+    assert.equal(serialized.index.array.length, geometry.index.array.length);
+  } finally {
+    geometry.dispose();
+  }
+});
+
 test('Geometriewiederherstellung gibt teilweise aufgebaute Ressourcen bei Fehlern frei', () => {
   const originalSetAttribute = THREE.BufferGeometry.prototype.setAttribute;
   const originalDispose = THREE.BufferGeometry.prototype.dispose;
@@ -105,3 +141,47 @@ test('Geometrie ohne Index wird nach dem Roundtrip weiterhin nicht-indiziert auf
   }
 });
 
+
+test('Teilweise Wiederherstellung eines Verbundobjekts gibt Geometrie und Material frei', () => {
+  const source = new THREE.BufferGeometry();
+  source.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0
+  ], 3));
+  const serialized = projectGeometry.serializeGeometry(source);
+  source.dispose();
+
+  const originalCompute = THREE.BufferGeometry.prototype.computeBoundingBox;
+  const originalGeometryDispose = THREE.BufferGeometry.prototype.dispose;
+  const originalMaterialDispose = THREE.MeshStandardMaterial.prototype.dispose;
+  let computeCalls = 0;
+  let geometryDisposeCalls = 0;
+  let materialDisposeCalls = 0;
+  THREE.BufferGeometry.prototype.computeBoundingBox = function () {
+    computeCalls += 1;
+    if (computeCalls === 2) throw new Error('simulierter Fehler nach Ressourcenaufbau');
+    return originalCompute.call(this);
+  };
+  THREE.BufferGeometry.prototype.dispose = function () {
+    geometryDisposeCalls += 1;
+    return originalGeometryDispose.call(this);
+  };
+  THREE.MeshStandardMaterial.prototype.dispose = function () {
+    materialDisposeCalls += 1;
+    return originalMaterialDispose.call(this);
+  };
+
+  try {
+    assert.throws(() => projectGeometry.restoreObjectForUnion({
+      geometry: serialized,
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1]
+    }), /simulierter Fehler nach Ressourcenaufbau/);
+    assert.equal(geometryDisposeCalls, 1);
+    assert.equal(materialDisposeCalls, 1);
+  } finally {
+    THREE.BufferGeometry.prototype.computeBoundingBox = originalCompute;
+    THREE.BufferGeometry.prototype.dispose = originalGeometryDispose;
+    THREE.MeshStandardMaterial.prototype.dispose = originalMaterialDispose;
+  }
+});

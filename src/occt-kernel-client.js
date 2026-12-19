@@ -135,12 +135,46 @@
         return send("createCylinder", { radiusMM, heightMM });
       },
       async createBox(widthMM, depthMM, heightMM) {
+        if (![widthMM, depthMM, heightMM].every(value =>
+          Number.isFinite(value) && value >= 0.01 && value <= 2000)) {
+          throw new Error("Würfelbreite, -tiefe und -höhe müssen zwischen 0.01 und 2000 mm liegen.");
+        }
         await initialize();
         return send("createBox", { widthMM, depthMM, heightMM });
       },
-      async createExtrusion(loops, heightMM) {
+      async createExtrusion(loops, heightMM, planeFrame = null) {
+        const validLoops = Array.isArray(loops) && loops.length >= 1 && loops.length <= 100 &&
+          loops.every(loop => Array.isArray(loop) && loop.length >= 3 && loop.length <= 10000 &&
+            loop.every(point => Array.isArray(point) && point.length === 2 &&
+              point.every(value => Number.isFinite(value) && Math.abs(value) <= 200000)));
+        const totalPoints = validLoops ? loops.reduce((sum, loop) => sum + loop.length, 0) : 0;
+        const validPlaneFrame = planeFrame === null || (() => {
+          if (!planeFrame || !["u", "v", "normal"].every(key =>
+            Array.isArray(planeFrame[key]) && planeFrame[key].length === 3 &&
+            planeFrame[key].every(Number.isFinite))) return false;
+          const [u, v, normal] = [planeFrame.u, planeFrame.v, planeFrame.normal];
+          const length = vector => Math.hypot(...vector);
+          const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+          const cross = (a, b) => [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]
+          ];
+          const tolerance = 1e-5;
+          const lengths = [length(u), length(v), length(normal)];
+          return lengths.every(value => Math.abs(value - 1) <= tolerance) &&
+            Math.abs(dot(u, v)) <= tolerance &&
+            Math.abs(dot(u, normal)) <= tolerance &&
+            Math.abs(dot(v, normal)) <= tolerance &&
+            dot(cross(u, v), normal) >= 1 - tolerance;
+        })();
+        if (!validLoops || totalPoints > 100000 ||
+            !Number.isFinite(heightMM) || heightMM < 0.01 || heightMM > 2000 ||
+            !validPlaneFrame) {
+          throw new Error("Extrusion benötigt 1 bis 100 gültige Konturen mit je 3 bis 10000 Punkten, höchstens 100000 Punkte insgesamt und eine Höhe von 0,01 bis 2000 mm.");
+        }
         await initialize();
-        return send("createExtrusion", { loops, heightMM });
+        return send("createExtrusion", { loops, heightMM, planeFrame });
       },
       async booleanOperation(operation, shapeIds, transforms = [[0, 0, 0], [0, 0, 0]]) {
         if (!["fuse", "cut", "common"].includes(operation)) {
@@ -230,6 +264,30 @@
             result.triangleCount > 250000 ||
             result.triangleCount !== result.faces.reduce((sum, face) => sum + face.mesh.triangleCount, 0)) {
           throw new Error("OCCT lieferte ungültige native Flächen-Netze.");
+        }
+        return result;
+      },
+      async pushPullFace(shapeId, faceIndex, distanceMM) {
+        if (!Number.isInteger(shapeId) || shapeId <= 0 ||
+            !Number.isInteger(faceIndex) || faceIndex < 0 ||
+            !Number.isFinite(distanceMM) || Math.abs(distanceMM) < 0.01 || Math.abs(distanceMM) > 2000) {
+          throw new Error("Push/Pull benötigt eine gültige Körperkennung, Flächennummer und einen Abstand von 0,01 bis 2000 mm.");
+        }
+        await initialize();
+        const result = await send("pushPullFace", { shapeId, faceIndex, distanceMM });
+        const mesh = result?.mesh;
+        if (!Number.isInteger(result?.shapeId) || result.shapeId <= 0 ||
+            !Number.isFinite(result.volumeMM3) || result.volumeMM3 <= 0 ||
+            result.faceIndex !== faceIndex || result.distanceMM !== distanceMM ||
+            !Array.isArray(result.normal) || result.normal.length !== 3 || !result.normal.every(Number.isFinite) ||
+            !mesh || !(mesh.positions instanceof Float32Array) ||
+            !(mesh.indices instanceof Uint32Array) ||
+            mesh.positions.length < 9 || mesh.positions.length % 3 !== 0 ||
+            mesh.indices.length < 3 || mesh.indices.length % 3 !== 0 ||
+            !mesh.positions.every(Number.isFinite) ||
+            !mesh.indices.every(index => index < mesh.positions.length / 3) ||
+            mesh.triangleCount !== mesh.indices.length / 3) {
+          throw new Error("OCCT lieferte ein ungültiges Push/Pull-Ergebnis.");
         }
         return result;
       },

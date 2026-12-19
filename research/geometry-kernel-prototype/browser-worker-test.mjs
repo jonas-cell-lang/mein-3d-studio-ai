@@ -16,7 +16,7 @@ try {
   }, null, { timeout: 45000 });
   const status = await page.locator("#result").getAttribute("data-status");
   const text = await page.locator("#result").textContent();
-  assert.equal(status, "passed", text || "OCCT worker did not report success");
+  assert.equal(status, "passed", (text || "OCCT worker did not report success") + "\\nBrowser diagnostics: " + JSON.stringify(errors));
   const result = JSON.parse(text || "{}");
   assert.ok(Math.abs(result.volume - 6000) < 1e-7, "worker returned incorrect 10x20x30 box volume");
   assert.ok(result.triangleCount > 0 && result.positionValues > 0 && result.indexValues > 0,
@@ -42,6 +42,19 @@ try {
   assert.ok(Math.abs(result.thinWallStress.volume - result.thinWallStress.expectedVolume) < 1e-6,
     "thin-wall result has incorrect analytic volume");
   assert.ok(result.thinWallStress.triangleCount > 0, "thin-wall result did not tessellate");
+  assert.equal(result.pushPullStress?.status, "passed", "worker did not verify Push/Pull operations");
+  assert.equal(result.pushPullStress?.solidCount, 1, "Push/Pull did not retain one solid in each direction");
+  assert.ok(result.pushPullStress.faceAreaMM2 > 0, "Push/Pull test did not find a planar face");
+  assert.ok(result.pushPullStress.outwardVolumeMM3 > 6000 && result.pushPullStress.inwardVolumeMM3 < 6000,
+    "Push/Pull did not distinguish outward addition from inward removal");
+  assert.equal(result.sequentialPushPullStress?.status, "passed",
+    "worker did not verify two sequential Push/Pull edits on the same B-Rep");
+  assert.equal(result.sequentialPushPullStress?.steps?.length, 2,
+    "sequential Push/Pull did not refresh topology for the second edit");
+  assert.ok(Math.abs(result.sequentialPushPullStress.steps[0].volumeMM3 - 10000) < 1e-6,
+    "first sequential Push/Pull did not produce 10000 mm³");
+  assert.ok(Math.abs(result.sequentialPushPullStress.steps[1].volumeMM3 - 11200) < 1e-6,
+    "second sequential Push/Pull did not produce 11200 mm³");
   assert.equal(result.releaseAndReuse?.status, "passed", "kernel could not be reused after releaseAll");
   assert.ok(Math.abs(result.releaseAndReuse.boxVolume - 8) < 1e-7,
     "kernel reuse returned incorrect geometry");
