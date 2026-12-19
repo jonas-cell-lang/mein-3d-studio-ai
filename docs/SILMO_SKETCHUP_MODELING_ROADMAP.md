@@ -745,3 +745,25 @@ Dieses Paket belegt einen Punkt innerhalb des 20-Punkte-Bereichs für Volumenkö
 **Abnahmepaket: direkte Mesh-Dreiecksflächenauswahl – 1,0 Punkt.**
 
 **Fortschrittsstand: 19 von 100 Punkten = 19 %.** Die Erhöhung von 18 % auf 19 % beruht auf der bereits implementierten und vollständig automatisiert abgenommenen direkten Mesh-Flächenauswahl. Allgemeine Mesh-Flächenbearbeitung, weitere SketchUp-Kernwerkzeuge und die persönliche UI-Abnahme bleiben offen.
+
+## Abnahmepaket: direkte Mesh-Eckpunktbearbeitung – 19. Dezember 2026
+
+- Gewöhnliche Three.js-Meshes unterstützen jetzt die direkte Auswahl eines sichtbaren Eckpunkts im 3D-Viewport. Die Funktion ist getrennt von der nativen OCCT-B-Rep-Auswahl.
+- Die ausgewählte Position kann numerisch entlang einer gewählten Weltachse verschoben werden. Die Regression prüft eine Verschiebung um exakt 1 mm entlang X.
+- Zusammengehörige, deckungsgleiche Mesh-Vertices werden gemeinsam angepasst. Das ist insbesondere für nicht-indizierte STL-ähnliche Netze wichtig, bei denen eine geometrische Ecke mehrfach in den Positionsdaten vorkommen kann.
+- Nicht zusammengehörige Vertices bleiben unverändert; die übrigen Koordinatenachsen bleiben unverändert.
+- Undo und Redo stellen die vollständigen Positionsdaten exakt auf den Zustand vor bzw. nach der Änderung zurück.
+- Der Test läuft in einem isolierten Browserkontext, verwendet einen echten sichtbaren Eckpunktklick und prüft Browserfehler.
+- **Abnahmebelege für Code-Commit `ec1a6324e03ec4e70dbbdcd631550efc72aa1e2e`:**
+  - SILMO-Code-Checks: Workflow `49596189687` erfolgreich.
+  - Isolierter OCCT-Kern-Prototyp: Workflow `49596189678` erfolgreich.
+  - Vollständiger Browser-Workflow: Workflow `49596189723` erfolgreich.
+  - Der Mesh-Eckpunkt-Regressionstest wurde im Chromium- und im Safari-kompatiblen WebKit-Lauf tatsächlich ausgeführt. Beide Protokolle melden `SILMO-MESH-VERTEX-EDIT-REGRESSION_OK`; jeweils wurden drei zusammengehörige Vertices um 1 mm entlang X verschoben und Undo sowie Redo erfolgreich geprüft.
+  - Der Browser-Workflow schloss ausserdem den isolierten SketchUp-Modelliertest, die übrigen Chromium-/WebKit-Interaktionen, den Bau des Offline-Pakets und dessen Start- und Chromium-Smoke-Test erfolgreich ab.
+  - Der Offline-Smoke-Test bestätigte unter anderem den OCCT-WASM-Würfel mit 20 × 20 × 20 mm, 8000 mm³, sechs Flächen und zwölf Kanten sowie HTTP-403-Schutz für interne Dateien.
+- Dieses Paket zählt die numerisch kontrollierte Mesh-Eckpunktbearbeitung einschliesslich gemeinsamer Vertices und Undo/Redo. Es behauptet keine vollständige Mesh-Topologiebearbeitung, keine B-Rep-Konvertierung und keine vollständige SketchUp-Funktionsgleichheit.
+- Kein Merge, keine Veröffentlichung und kein Deployment.
+
+**Abnahmepaket: direkte Mesh-Eckpunktbearbeitung – 1,0 Punkt.**
+
+**Fortschrittsstand: 20 von 100 Punkten = 20 %.** Die Erhöhung von 19 % auf 20 % beruht auf der in Chromium und Safari-kompatiblem WebKit erfolgreich abgenommenen direkten Mesh-Eckpunktbearbeitung mit exakter numerischer Achsenverschiebung, gemeinsamer Anpassung deckungsgleicher Vertices sowie Undo/Redo. Weitere Mesh-Operationen, zahlreiche SketchUp-Kernwerkzeuge und die persönliche UI-Abnahme bleiben offen.
